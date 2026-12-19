@@ -63,7 +63,7 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 - Evento duplicado de pagamento não gera baixa ou expedição duplicada; evento inválido não altera pedido.
 - Pedido pago pode gerar etiqueta válida em ambiente homologado e ser acompanhado pela gestora.
 - Cliente acompanha seus próprios pedidos sem depender de notificações externas; uma pendência acionável pode gerar aviso seletivo, sem alertas redundantes.
-- Cliente não acessa pedidos de terceiros; cliente comum não acessa operações administrativas.
+- Cliente não acessa pedidos de terceiros; cliente comum não acessa operações administrativas. Perfis fixos aprovados: ADMIN (administração integral, usuários, configurações e autorização de estornos), MANAGER (catálogo, stands, kits, estoque, pedidos e expedição) e CUSTOMER (compras e recursos próprios). Novos clientes recebem apenas CUSTOMER; elevação de privilégios explícita. A matriz normativa consta no ADR-006 em ARCHITECTURE.md.
 - Fluxos principais funcionam em celular.
 
 ## Fora do MVP ou pendente
