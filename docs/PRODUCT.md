@@ -39,7 +39,7 @@ Atributos obrigatórios, vocabulários controlados, estrutura taxonômica defini
 
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
-Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A inclusão em produção/MVP depende dos resultados da POC e de aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
+Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A identificação assistida por IA fica explicitamente fora do MVP; POC independente e eventual inclusão pós-MVP dependem de avaliação e aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
 
 ## Regras de negócio (propostas)
 
