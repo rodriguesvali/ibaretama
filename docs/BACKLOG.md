@@ -51,7 +51,9 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 
 - [x] DOM-01 — Aprovar as três dimensões independentes: identidade botânica, modalidade comercial e características descritivas.
 - [ ] DOM-01 — Consolidar atributos obrigatórios, ciclo de vida e invariantes específicas do produto ainda propostas.
-- [ ] DOM-02 — Detalhar classificação botânica e atributos das suculentas; avaliar fontes taxonômicas, cobertura de cultivares, licenças e viabilidade de importação.
+- [x] DOM-02 — Definir cadastro botânico manual pela gestora; base de conhecimento previamente alimentada, importação e APIs externas fora do MVP.
+- [ ] DOM-02 — Consolidar campos botânicos, de cultivo e comerciais, obrigatoriedade e estrutura mínima de cadastro.
+- [ ] Pós-MVP — Reavaliar base de conhecimento botânico e fontes taxonômicas (cobertura, licenças e importação), inclusive para DOM-11; não bloquear MVP.
 - [ ] DOM-03 — Fotografias e apresentação comercial.
 - [ ] DOM-04 — Composição e precificação de kits.
 - [ ] DOM-05 — Conceito de stand virtual.
