@@ -17,11 +17,12 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
 | 010 | Angular Material como biblioteca de componentes visuais | Aceito |
 | 011 | Angular Signals + Services para gerenciamento de estado | Aceito |
-| 012 | Hospedagem em VPS Linux com Docker Compose | Aceito; fornecedor e dimensionamento pendentes |
+| 012 | Hospedagem em VPS Linux com Docker Compose | Aceito; fornecedor e dimensionamento postergados para implantação |
+| 013 | Armazenamento local de imagens em volume persistente Docker | Aceito |
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Armazenamento de fotografias S3 ou compatível é proposta. Docker Compose em VPS Linux é a estratégia aprovada; CI GitHub Actions e PWA são candidatos. Fornecedor, região e versões ainda não escolhidos.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI GitHub Actions e PWA são candidatos. Fornecedor, região e versões ainda não escolhidos.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
 
@@ -61,7 +62,13 @@ GIS: configurar client ID, origens e domínios autorizados; validar login em nav
 
 ## Hospedagem
 
-Uma VPS Linux com Docker Compose hospeda os arquivos estáticos Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Proposta: Caddy como proxy reverso HTTPS, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN. Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento, armazenamento de fotos e destino de backups antes da produção. Sem Kubernetes ou banco gerenciado por padrão.
+Uma VPS Linux com Docker Compose hospeda os arquivos estáticos Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Proposta: Caddy como proxy reverso HTTPS, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN. Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento e destino de backups antes da produção; a escolha da VPS fica para a implantação. Sem Kubernetes ou banco gerenciado por padrão.
+
+## Armazenamento de imagens
+
+Utilizar volume Docker persistente dedicado às fotografias e PostgreSQL para metadados e referências. O backend valida formato, tamanho e dimensões, corrige orientação, remove EXIF (inclusive GPS) e gera variantes WebP otimizadas. Resoluções iniciais sugeridas: 300, 800 e 1600 px no maior lado, sem ampliar a imagem original. Limitar recursos de decodificação, gerar nomes internos seguros e restringir uploads a usuários autorizados. Incluir imagens e metadados em backups externos consistentes, com restauração testada.
+
+Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio independente do sistema de arquivos. Não introduzir MinIO, S3 ou R2 no MVP; reavaliar somente se necessário. Política de retenção de originais e limites de upload será detalhada na implementação.
 
 ## Qualidade e operação
 
