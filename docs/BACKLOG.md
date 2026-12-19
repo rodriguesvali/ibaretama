@@ -60,8 +60,9 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [x] DOM-04 — Aprovar DOM-04.1 a DOM-04.7: composição fixa, STANDARD/UNIQUE, sem kits aninhados, estoque derivado, preço independente, reserva/baixa atômicas e identidade comercial própria.
 - [ ] DOM-04 — Implementar e testar composição, disponibilidade, precificação e histórico dos kits; testar concorrência entre avulsas e kits, componentes comuns, exemplares únicos e indisponibilidade de componentes. Detalhar reserva e persistência nos tópicos subsequentes.
 - [x] DOM-05 — Aprovar DOM-05.1 a DOM-05.9: vitrine temática, N:N, preços/estoque centralizados, URL exclusiva/Open Graph, vídeo opcional, ordenação manual, esgotados visíveis, carrinho compartilhado e atributos conforme PRODUCT.md.
-- [ ] DOM-05 — Implementar e testar associação N:N, ordenação, critérios de publicação, URL/Open Graph, visibilidade de esgotados, consistência de preço/estoque entre stands e carrinho compartilhado. Detalhar ciclo de vida no DOM-06 e agregados no DOM-10.
-- [ ] DOM-06 — Ciclo de vida dos stands.
+- [ ] DOM-05 — Implementar e testar associação N:N, ordenação, critérios de publicação, URL/Open Graph, visibilidade de esgotados, consistência de preço/estoque entre stands e carrinho compartilhado. Seguir ciclo de vida aprovado no DOM-06; detalhar agregados no DOM-10.
+- [x] DOM-06 — Aprovar DOM-06.1 a DOM-06.10: quatro estados, FSM e critérios de publicação, CLOSED terminal, URL preservada/slug imutável, esgotamento independente, edição após publicação, exclusão apenas de rascunhos nunca publicados, sem publicação programada, duplicação como rascunho e independência de produtos/pedidos.
+- [ ] DOM-06 — Implementar e testar FSM, autorização, critérios de publicação/reativação, transições inválidas e concorrentes, visibilidade pública por estado, URLs e Open Graph, edição, exclusão e duplicação. Testar esgotamento e reposição sem transição automática, independência de produtos e preservação de pedidos/reservas. Consolidar comportamento do carrinho na fase de checkout.
 - [ ] DOM-07 — Controle de estoque.
 - [ ] DOM-08 — Reserva de estoque.
 - [ ] DOM-09 — Precificação e disponibilidade.
