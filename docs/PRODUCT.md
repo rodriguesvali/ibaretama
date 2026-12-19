@@ -35,11 +35,18 @@ Separar três dimensões independentes:
 
 Uma identidade botânica pode ser compartilhada por diversos produtos com preços, tamanhos, fotos e estoques distintos. Kits podem reunir identidades botânicas diferentes por meio dos componentes. A identificação botânica não substitui o SKU ou a identidade comercial do produto. Bases taxonômicas externas e catálogo botânico previamente alimentado ficam fora do MVP, conforme DOM-02.
 
-Campos e obrigatoriedade definidos no DOM-02; ciclo de vida aprovado em DOM-01.4 a DOM-01.6 (abaixo); regras de kits/estoque em DOM-04/07/08. Invariantes complementares e estrutura física permanecem pendentes.
+Campos e obrigatoriedade definidos no DOM-02; ciclo de vida aprovado em DOM-01.4 a DOM-01.6 (abaixo); regras de kits/estoque em DOM-04/07/08. Invariantes complementares aprovadas em DOM-01.7 a DOM-01.10; estrutura física permanece pendente.
 
 #### DOM-01.4 a DOM-01.6 — Ciclo de vida do produto
 
-Estados administrativos: DRAFT (rascunho), ACTIVE (habilitado para comercialização), INACTIVE (temporariamente desabilitado) e ARCHIVED (retirado definitivamente). Transições permitidas: DRAFT → ACTIVE; ACTIVE → INACTIVE ou ARCHIVED; INACTIVE → ACTIVE ou ARCHIVED; ARCHIVED terminal. Ativação/reativação deve respeitar os requisitos de comercialização aprovados em DOM-02/03/04/09, sem exigir estoque positivo. Esgotamento e reposição não alteram automaticamente o estado administrativo. Arquivamento preserva identidade e histórico dos pedidos existentes; não reativar produto arquivado. Invariantes restantes, exclusão física e limites de agregados serão consolidados separadamente.
+Estados administrativos: DRAFT (rascunho), ACTIVE (habilitado para comercialização), INACTIVE (temporariamente desabilitado) e ARCHIVED (retirado definitivamente). Transições permitidas: DRAFT → ACTIVE; ACTIVE → INACTIVE ou ARCHIVED; INACTIVE → ACTIVE ou ARCHIVED; ARCHIVED terminal. Ativação/reativação deve respeitar os requisitos de comercialização aprovados em DOM-02/03/04/09, sem exigir estoque positivo. Esgotamento e reposição não alteram automaticamente o estado administrativo. Arquivamento preserva identidade e histórico dos pedidos existentes; não reativar produto arquivado. Invariantes complementares e exclusão física seguem DOM-01.7 a DOM-01.10; limites conceituais dos agregados em DOM-10 (ARCHITECTURE.md).
+
+#### DOM-01.7 a DOM-01.10 — Invariantes complementares
+
+- SKU único em todo o catálogo e imutável após primeira ativação. Modalidade comercial também imutável após primeira ativação.
+- Exclusão física restrita a rascunhos nunca ativados e sem referências. Preservar identidade e histórico do produto arquivado.
+- Kit sem autorreferência, componente duplicado ou kit aninhado; quantidades conforme DOM-04. Fotografias de UNIQUE correspondem ao exemplar real (DOM-03). Identidade botânica pode ser compartilhada entre produtos.
+- Alterações do catálogo não modificam pedidos anteriores. Alteração de modalidade após ativação exige novo produto e movimentações correspondentes, observando regras de transferência ainda pendentes.
 
 ### DOM-02 — Cadastro botânico manual no MVP
 
@@ -88,7 +95,7 @@ Decisões aprovadas DOM-05.1 a DOM-05.9:
 - Gestora define a ordem dos produtos manualmente. Produtos esgotados permanecem visíveis, identificados como esgotados e sem possibilidade de compra enquanto indisponíveis. Carrinho único compartilhado entre stands; não separar pedidos por stand.
 - Atributos: identificador, título, descrição, slug e status obrigatórios; fotografia de capa e pelo menos um produto associado obrigatórios para publicação; ordem dos produtos configurável; link de vídeo opcional; datas de criação, publicação e atualização preenchidas automaticamente quando aplicáveis.
 
-Ciclo de vida, transições e tratamento das URLs seguem DOM-06. Limites de agregados e modelo físico permanecem pendentes.
+Ciclo de vida, transições e tratamento das URLs seguem DOM-06; agregado Stand aprovado no DOM-10. Modelo físico permanece pendente.
 
 ### DOM-06 — Ciclo de vida dos stands
 
@@ -159,7 +166,11 @@ Decisões aprovadas DOM-09.1 a DOM-09.10:
 - Disponibilidade comercial derivada dinamicamente: produto ACTIVE, preço efetivo válido, requisitos comerciais atendidos e estoque suficiente; para KIT, componentes ativos/disponíveis conforme DOM-04. Em um stand, exigir também PUBLISHED; suspensão/encerramento do stand não desabilita venda do produto por outros canais válidos. Esgotamento não é estado administrativo do produto (DOM-01.5).
 - Loja mostra disponibilidade simplificada: disponível, restam poucas unidades (de uma a três unidades, exceto indicação própria de exemplar UNIQUE), exemplar único quando disponível, esgotado quando saldo zero. Não divulgar indiscriminadamente saldos exatos; seletor de quantidade respeita disponibilidade efetiva; portal administrativo mostra quantidades reais. Não criar urgência artificial. Produtos esgotados ativos permanecem visíveis nos stands conforme DOM-05. Estados administrativos e visibilidade não devem ser confundidos com estoque.
 
-Modelo físico, limites dos agregados, demais invariantes de produto e detalhes operacionais de cancelamento/devolução permanecem pendentes.
+Modelo físico e detalhes operacionais de cancelamento/devolução permanecem pendentes. Invariantes de produto e limites conceituais dos agregados seguem DOM-01 e DOM-10.
+
+### DOM-10 — Invariantes e agregados
+
+Decisões DOM-10.1 a DOM-10.10 aprovadas; arquitetura normativa em ARCHITECTURE.md. As regras comerciais aprovadas nesta fase devem ser preservadas pelas fronteiras de consistência e casos de uso. A fase de definição conceitual do domínio de catálogo, stands, estoque e reservas está concluída; implementação, dados, homologação e detalhamento de carrinho, pedidos, pagamentos, expedição e exceções operacionais continuam pendentes.
 
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
