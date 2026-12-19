@@ -19,6 +19,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 011 | Angular Signals + Services para gerenciamento de estado | Aceito |
 | 012 | Hospedagem em VPS Linux com Docker Compose | Aceito; fornecedor e dimensionamento postergados para implantação |
 | 013 | Armazenamento local de imagens em volume persistente Docker | Aceito |
+| 014 | Acompanhamento de pedidos no sistema e notificações seletivas para ações do cliente | Aceito; canal pendente |
 
 ## Estrutura
 
@@ -69,6 +70,10 @@ Uma VPS Linux com Docker Compose hospeda os arquivos estáticos Angular, o backe
 Utilizar volume Docker persistente dedicado às fotografias e PostgreSQL para metadados e referências. O backend valida formato, tamanho e dimensões, corrige orientação, remove EXIF (inclusive GPS) e gera variantes WebP otimizadas. Resoluções iniciais sugeridas: 300, 800 e 1600 px no maior lado, sem ampliar a imagem original. Limitar recursos de decodificação, gerar nomes internos seguros e restringir uploads a usuários autorizados. Incluir imagens e metadados em backups externos consistentes, com restauração testada.
 
 Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio independente do sistema de arquivos. Não introduzir MinIO, S3 ou R2 no MVP; reavaliar somente se necessário. Política de retenção de originais e limites de upload será detalhada na implementação.
+
+## Comunicação com clientes
+
+A área autenticada é a fonte de acompanhamento dos pedidos. Notificações externas somente quando houver ação necessária do cliente ou obrigação legal. Não introduzir comunicação promocional, notificações rotineiras ou plataforma de mensageria. Proposta: porta de notificação com adaptador de um único canal externo, envio confiável e idempotente, sem dados sensíveis na mensagem. Canal e provedor ainda não escolhidos. Webhooks e conciliação dos provedores continuam independentes dessa política.
 
 ## Qualidade e operação
 
