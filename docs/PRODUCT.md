@@ -15,9 +15,9 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 | RF-01 | Criar e publicar stands com suculentas avulsas e kits; fornecer link compartilhável no YouTube. | Aceito |
 | RF-02 | Navegar no catálogo e adicionar itens ao carrinho; concluir compra. | Aceito |
 | RF-03 | Cotar frete, exibir modalidades elegíveis e permitir escolha do cliente. | Aceito |
-| RF-04 | Receber pagamento via Mercado Pago. | Aceito |
+| RF-04 | Receber pagamento via Mercado Pago Checkout Pro hospedado. | Aceito; sujeito à homologação |
 | RF-05 | Contratar frete via SuperFrete e permitir impressão da etiqueta pela gestora. | Aceito, sujeito à homologação |
-| RF-06 | Autenticar usuários via Google Identity Services (GIS). | Aceito |
+| RF-06 | Autenticar usuários exclusivamente via Google Identity Services (GIS), com cadastro automático no primeiro login válido. | Aceito |
 | RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Proposto |
 | RF-08 | Disponibilizar histórico, situação do pedido e rastreamento na área autenticada do cliente. | Aceito |
 | RF-10 | Notificar o cliente seletivamente quando houver ação necessária de sua parte. | Aceito; e-mail por exceção |
@@ -34,7 +34,7 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 
 ### Compra e estoque
 
-- Navegação, carrinho e cotação públicos; autenticação no checkout ou acesso à área pessoal.
+- Navegação, carrinho e cotação públicos; autenticação obrigatória para finalizar compra ou acessar a área pessoal. Login exclusivamente Google no MVP; cadastro automático no primeiro login válido, sem senha própria, magic link ou outros provedores de identidade. Recuperação da conta Google pelo próprio Google.
 - Carrinho não reserva estoque. Ao iniciar checkout, validar preço, disponibilidade e frete no servidor e reservar atomicamente os itens e componentes.
 - Reserva PIX de 15 minutos é hipótese, condicionada ao vencimento suportado pelo gateway. Não liberar estoque enquanto uma cobrança puder ser aprovada sem tratamento de exceção.
 - Pedido mantém fotografia comercial imutável dos itens, quantidades, preços, endereço e modalidade de frete.
@@ -43,7 +43,7 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 
 ### Pagamentos e expedição
 
-- PIX e cartão; parcelamento até três vezes é proposta sujeita às tarifas e políticas da conta.
+- Checkout Pro hospedado aprovado, com redirecionamento ao Mercado Pago; Ibaretama não coleta dados de cartão. PIX e cartão; parcelamento até três vezes é proposta sujeita às tarifas e políticas da conta.
 - Somente confirmação verificada no gateway libera expedição.
 - Gestora prepara embalagem, confirma peso/dimensões, contrata frete escolhido e imprime etiqueta. Divergência relevante de preço/modalidade exige tratamento explícito, não cobrança silenciosa.
 - Somente serviços que aceitem efetivamente o tipo de planta, embalagem, origem e destino podem ser oferecidos.
@@ -68,4 +68,4 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 
 ## Fora do MVP ou pendente
 
-Multitenancy e marketplace excluídos definitivamente do escopo. Magic link, IA, cupons, fidelidade, notificações promocionais e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
+Multitenancy e marketplace excluídos definitivamente do escopo. Magic link e outros métodos de login além de Google ficam fora do MVP. IA, cupons, fidelidade, notificações promocionais e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
