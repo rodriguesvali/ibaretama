@@ -35,7 +35,11 @@ Separar três dimensões independentes:
 
 Uma identidade botânica pode ser compartilhada por diversos produtos com preços, tamanhos, fotos e estoques distintos. Kits podem reunir identidades botânicas diferentes por meio dos componentes. A identificação botânica não substitui o SKU ou a identidade comercial do produto. Bases taxonômicas externas e catálogo botânico previamente alimentado ficam fora do MVP, conforme DOM-02.
 
-Campos e obrigatoriedade definidos no DOM-02; ciclo de vida do produto, invariantes, estrutura física de dados e regras detalhadas de kits/estoque permanecem a definir.
+Campos e obrigatoriedade definidos no DOM-02; ciclo de vida aprovado em DOM-01.4 a DOM-01.6 (abaixo); regras de kits/estoque em DOM-04/07/08. Invariantes complementares e estrutura física permanecem pendentes.
+
+#### DOM-01.4 a DOM-01.6 — Ciclo de vida do produto
+
+Estados administrativos: DRAFT (rascunho), ACTIVE (habilitado para comercialização), INACTIVE (temporariamente desabilitado) e ARCHIVED (retirado definitivamente). Transições permitidas: DRAFT → ACTIVE; ACTIVE → INACTIVE ou ARCHIVED; INACTIVE → ACTIVE ou ARCHIVED; ARCHIVED terminal. Ativação/reativação deve respeitar os requisitos de comercialização aprovados em DOM-02/03/04/09, sem exigir estoque positivo. Esgotamento e reposição não alteram automaticamente o estado administrativo. Arquivamento preserva identidade e histórico dos pedidos existentes; não reativar produto arquivado. Invariantes restantes, exclusão física e limites de agregados serão consolidados separadamente.
 
 ### DOM-02 — Cadastro botânico manual no MVP
 
@@ -144,6 +148,19 @@ ACTIVE e RECONCILING mantêm estoque reservado. CONSUMED, EXPIRED e CANCELLED s�
 
 Worker no backend Rust/Tokio verifica reservas a cada 60 segundos, persistidas em PostgreSQL, com recuperação após reinício, idempotência e controle de concorrência. Detalhar protocolo de integração, cancelamento/estorno, limites de requisições, política de tentativas e escalonamento de conciliações prolongadas na fase de pagamentos/homologação; não presumir capacidades do provedor.
 
+### DOM-09 — Precificação e disponibilidade
+
+Decisões aprovadas DOM-09.1 a DOM-09.10:
+
+- Preço comercial único por produto em BRL, independente de stand e, para KIT, dos preços dos componentes. Preço regular obrigatório e positivo para comercialização. Preço promocional opcional, positivo e inferior ao regular; início e término opcionais, respeitados automaticamente quando definidos, com intervalo válido. Backend determina preço efetivo pela vigência. Custo de aquisição/produção opcional e privado, sem cálculo automático de preço a partir do custo. Cupons, fidelidade, descontos progressivos e motor de descontos fora do MVP.
+- Histórico auditável de mudanças de preços regulares e promocionais, incluindo produto, valores anteriores/novos, tipo, vigência, responsável e data/hora; usar auditoria do ADR-017.
+- Carrinho não garante preço. Revalidar preços no backend antes de confirmar checkout; se houver alteração, informar e exigir aceite explícito do cliente antes de criar pedido/reserva. Preços e valores confirmados ficam protegidos no pedido durante ACTIVE/RECONCILING da reserva e preservados no histórico após pagamento. Alterações posteriores no catálogo não alteram a obrigação financeira daquele pedido.
+- Valores monetários comerciais finais em BRL com duas casas decimais, arredondamento half-up para valores não negativos, precisão decimal conforme TEC-25/ADR-024. Subtotal = preço unitário × quantidade; total = soma dos subtotais + frete + outros valores explicitamente autorizados. Manter precisão intermediária suficiente, sem arredondamentos sucessivos.
+- Disponibilidade comercial derivada dinamicamente: produto ACTIVE, preço efetivo válido, requisitos comerciais atendidos e estoque suficiente; para KIT, componentes ativos/disponíveis conforme DOM-04. Em um stand, exigir também PUBLISHED; suspensão/encerramento do stand não desabilita venda do produto por outros canais válidos. Esgotamento não é estado administrativo do produto (DOM-01.5).
+- Loja mostra disponibilidade simplificada: disponível, restam poucas unidades (de uma a três unidades, exceto indicação própria de exemplar UNIQUE), exemplar único quando disponível, esgotado quando saldo zero. Não divulgar indiscriminadamente saldos exatos; seletor de quantidade respeita disponibilidade efetiva; portal administrativo mostra quantidades reais. Não criar urgência artificial. Produtos esgotados ativos permanecem visíveis nos stands conforme DOM-05. Estados administrativos e visibilidade não devem ser confundidos com estoque.
+
+Modelo físico, limites dos agregados, demais invariantes de produto e detalhes operacionais de cancelamento/devolução permanecem pendentes.
+
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
 Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A identificação assistida por IA fica explicitamente fora do MVP; POC independente e eventual inclusão pós-MVP dependem de avaliação e aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
@@ -193,4 +210,4 @@ Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a pa
 
 ## Fora do MVP ou pendente
 
-Multitenancy e marketplace excluídos definitivamente do escopo. Magic link e outros métodos de login além de Google ficam fora do MVP. IA em produção (POC DOM-11 aprovada), cupons, fidelidade, notificações promocionais e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
+Multitenancy e marketplace excluídos definitivamente do escopo. Magic link e outros métodos de login além de Google ficam fora do MVP. IA em produção (POC DOM-11 aprovada), cupons, fidelidade, descontos progressivos e motor de descontos (DOM-09), notificações promocionais e funcionalidades fiscais automatizadas ficam fora do MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
