@@ -19,7 +19,8 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 | RF-05 | Contratar frete via SuperFrete e permitir impressão da etiqueta pela gestora. | Aceito, sujeito à homologação |
 | RF-06 | Autenticar usuários via Google Identity Services (GIS). | Aceito |
 | RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Proposto |
-| RF-08 | Mostrar histórico de pedidos e rastreamento ao cliente. | Proposto |
+| RF-08 | Disponibilizar histórico, situação do pedido e rastreamento na área autenticada do cliente. | Aceito |
+| RF-10 | Notificar o cliente seletivamente quando houver ação necessária de sua parte. | Aceito; canal e gatilhos a definir |
 | RF-09 | Confirmar pagamentos automaticamente, permitir estornos e conciliação. | Proposto |
 
 ## Regras de negócio (propostas)
@@ -48,6 +49,12 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 - Somente serviços que aceitem efetivamente o tipo de planta, embalagem, origem e destino podem ser oferecidos.
 - Carteira logística e conta de pagamentos são independentes; considerar saldo e capital de giro.
 
+### Acompanhamento e comunicação
+
+- O cliente acompanha seus próprios pedidos no sistema, incluindo pagamentos, preparação, despacho, rastreamento e eventuais ocorrências.
+- Não enviar notificações rotineiras de mudança de status nem mensagens promocionais no MVP. Notificar seletivamente quando uma ação do cliente for necessária para resolver uma pendência do pedido. Exemplos candidatos: corrigir endereço, regularizar pagamento ou resolver uma ocorrência de entrega. Canal, gatilhos, prazos e política de reenvio ainda serão definidos.
+- A pendência e a ação solicitada devem estar disponíveis na área autenticada. Validar obrigações legais de confirmação e comunicação antes da produção; comunicações obrigatórias são exceções à política de redução de notificações.
+
 ## Critérios mínimos de aceitação
 
 - Um stand publicado possui URL acessível e permite comprar avulsas e kits.
@@ -55,9 +62,10 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 - Checkout apresenta total dos produtos e frete escolhido e preserva seus valores no pedido.
 - Evento duplicado de pagamento não gera baixa ou expedição duplicada; evento inválido não altera pedido.
 - Pedido pago pode gerar etiqueta válida em ambiente homologado e ser acompanhado pela gestora.
+- Cliente acompanha seus próprios pedidos sem depender de notificações externas; uma pendência acionável pode gerar aviso seletivo, sem alertas redundantes.
 - Cliente não acessa pedidos de terceiros; cliente comum não acessa operações administrativas.
 - Fluxos principais funcionam em celular.
 
 ## Fora do MVP ou pendente
 
-Multitenancy e marketplace excluídos definitivamente do escopo. Magic link, IA, cupons, fidelidade, notificações WhatsApp e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
+Multitenancy e marketplace excluídos definitivamente do escopo. Magic link, IA, cupons, fidelidade, notificações promocionais e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
