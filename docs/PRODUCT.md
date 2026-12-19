@@ -118,7 +118,7 @@ Somente ADMIN e MANAGER podem executar as operações. Publicação e reativaç�
 - Publicação programada fora do MVP.
 - Suspensão e encerramento não desativam produtos nem cancelam automaticamente pedidos ou reservas existentes. Produtos podem continuar à venda em outros stands ou no catálogo geral, conforme suas próprias condições comerciais.
 
-O comportamento detalhado do carrinho diante de mudanças de estado será consolidado nas regras de carrinho/checkout; implementação e modelo físico permanecem pendentes.
+O comportamento do carrinho diante de mudanças de estado segue COM-01; implementação e modelo físico permanecem pendentes.
 
 ### DOM-07 — Controle de estoque
 
@@ -175,6 +175,22 @@ Decisões DOM-10.1 a DOM-10.10 aprovadas; arquitetura normativa em ARCHITECTURE.
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
 Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A identificação assistida por IA fica explicitamente fora do MVP; POC independente e eventual inclusão pós-MVP dependem de avaliação e aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
+
+## Fase 3 — Decisões comerciais aprovadas
+
+### COM-01 — Conceito e ciclo de vida do carrinho
+
+Decisões aprovadas COM-01.1 a COM-01.11:
+
+- Carrinho representa intenção de compra, sem reserva ou garantia de preço/estoque. Navegação, inclusão de itens, revisão e cotação de frete públicas; autenticação Google obrigatória na confirmação do checkout. Um carrinho ativo por cliente autenticado, compartilhado entre catálogo e stands; identificação e unificação dos carrinhos anônimos a detalhar no COM-02.
+- Cart é raiz de agregado com CartId, CustomerId quando autenticado, CartItem (ProductId e quantidade), CartStatus, CreatedAt, UpdatedAt e controle de versão. Avulsas e kits são referenciados por ProductId, sem duplicar a composição do kit como itens comerciais do carrinho.
+- FSM: ACTIVE (permite edição, inclusive vazio) → CONVERTED (pedido e reserva criados atomicamente) ou EXPIRED (inatividade). CONVERTED e EXPIRED terminais; não criar estado EMPTY. Conversão não significa pagamento confirmado. Nova compra utiliza novo carrinho.
+- Consolidar produtos repetidos em um único item, incrementando quantidade; UNIQUE máximo de uma unidade. Rejeitar inclusão de indisponíveis ou aumento acima da disponibilidade; validar demanda agregada por SKU de avulsas e componentes de kits. Remover item e esvaziar carrinho por ação explícita. Disponibilidade continua sujeita à revalidação transacional no checkout.
+- Sinalizar alterações externas: preço ou promoção alterados, estoque insuficiente/esgotado, produto inativado/arquivado e composição de kit modificada. Não remover itens nem reduzir quantidades silenciosamente. Exigir aceite explícito dos preços e da composição modificados e resolução das divergências antes da confirmação. Se o stand for suspenso/encerrado, manter item quando comercializável por outro canal válido; suspensão do stand não cancela pedido/reserva existentes.
+- Na confirmação autenticada, converter carrinho, criar pedido e reserva e registrar movimentações em uma transação local atômica; preservar snapshot comercial independente do carrinho. Confirmações repetidas não criam pedidos duplicados. Controlar alterações concorrentes por versão e garantir idempotência no backend.
+- Permitir recuperar itens de compras não concluídas em novo carrinho, sujeitos a preços, composição e disponibilidade vigentes; não reabrir carrinho convertido nem reserva terminal, não contornar o limite de uma reserva não finalizada por cliente (DOM-08).
+
+COM-02 detalhará persistência, identificação anônima, sincronização, unificação após login e prazos de inatividade/expiração. COM-03 e tópicos subsequentes detalharão checkout, pedidos, pagamentos e recuperação de compras. Modelo físico e implementação pendentes.
 
 ## Regras de negócio (propostas)
 
