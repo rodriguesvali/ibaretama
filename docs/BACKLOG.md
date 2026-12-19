@@ -1,6 +1,6 @@
 # Backlog inicial e decisões pendentes
 
-Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, não compromisso de prazo.
+Planejamento conceitual aprovado. Nenhum item implementado. FIN-01 define a ordem de execução. Os épicos E01–E09 agrupam o escopo e não definem outra sequência. As aprovações de COM-02–10, LOG-01–10, UX-01–06 e DAT-01–08 estão consolidadas em FIN-05. As caixas abertas nas fases 3 a 6 exigem implementação, testes e homologação quando aplicável. Os cenários destacados complementam as regras de PRODUCT.md e ARCHITECTURE.md.
 
 | Épico | Entrega / saída esperada |
 |---|---|
@@ -39,7 +39,7 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [ ] Homologar Mercado Pago: checkout, taxas efetivas, PIX, cartão, parcelamento, expiração, webhook, estorno e conciliação.
 - [ ] Validar stack Rust: compilação e execução Docker, transações concorrentes SQLx, sessão PostgreSQL e bibliotecas de segurança.
 - [ ] Homologar GIS: origens, login móvel, proteção CSRF e recuperação de sessão.
-- [ ] Implementar login exclusivamente Google e cadastro automático conforme ADR-026; homologar fluxo em dispositivos móveis e navegadores de aplicativos, especialmente YouTube. Alternativas de login ficam fora do MVP.
+- [ ] Implementar login exclusivamente Google e cadastro automático conforme ADR-026; homologar o percurso UX-03 a partir do YouTube em dispositivos móveis. Alternativas de login ficam fora do MVP.
 - [ ] Implementar e testar RBAC aprovado (ADR-006), propriedade de recursos, negação por padrão, atribuição explícita de privilégios, invalidação de sessões e criação segura do primeiro ADMIN.
 - [ ] Homologar tower-sessions com PostgreSQL: compatibilidade, expiração, rotação, logout, revogação, limpeza e proteção CSRF; validar política aprovada no TEC-24/ADR-023 (inatividade, duração absoluta e sessões simultâneas).
 - [ ] Implementar e validar estoque, kits, stands, embalagem, cancelamentos e devoluções conforme DOM/COM/LOG aprovados; homologar procedimentos operacionais com a gestora.
@@ -60,7 +60,7 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [x] DOM-03 — Aprovar fotografias e apresentação comercial conforme PRODUCT.md.
 - [ ] DOM-03 — Implementar galeria de 1 a 6 fotografias, principal, ordenação, substituição, captura móvel, ampliação e identificação representativa/real; validar regras por modalidade e processamento TEC-23.
 - [x] DOM-04 — Aprovar DOM-04.1 a DOM-04.7: composição fixa, STANDARD/UNIQUE, sem kits aninhados, estoque derivado, preço independente, reserva/baixa atômicas e identidade comercial própria.
-- [ ] DOM-04 — Implementar e testar composição, disponibilidade, precificação e histórico dos kits; testar concorrência entre avulsas e kits, componentes comuns, exemplares únicos e indisponibilidade de componentes. Detalhar reserva e persistência nos tópicos subsequentes.
+- [ ] DOM-04 — Implementar e testar composição, disponibilidade, precificação e histórico dos kits; testar concorrência entre avulsas e kits, componentes comuns, exemplares únicos e indisponibilidade de componentes. Aplicar DOM-08 e DAT-01/02.
 - [x] DOM-05 — Aprovar DOM-05.1 a DOM-05.9: vitrine temática, N:N, preços/estoque centralizados, URL exclusiva/Open Graph, vídeo opcional, ordenação manual, esgotados visíveis, carrinho compartilhado e atributos conforme PRODUCT.md.
 - [ ] DOM-05 — Implementar e testar associação N:N, ordenação, critérios de publicação, URL/Open Graph, visibilidade de esgotados, consistência de preço/estoque entre stands e carrinho compartilhado. Seguir ciclo de vida aprovado no DOM-06; respeitar agregado Stand aprovado no DOM-10.
 - [x] DOM-06 — Aprovar DOM-06.1 a DOM-06.10: quatro estados, FSM e critérios de publicação, CLOSED terminal, URL preservada/slug imutável, esgotamento independente, edição após publicação, exclusão apenas de rascunhos nunca publicados, sem publicação programada, duplicação como rascunho e independência de produtos/pedidos.
@@ -68,9 +68,9 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [x] DOM-07 — Aprovar DOM-07.1 a DOM-07.10: estoque centralizado, saldos físico/reservado/vendido/disponível, movimentações tipadas e imutáveis, regras por modalidade, perdas/reposições/ajustes, escopo comercial, consistência transacional, saldos materializados sem Event Sourcing e baixas comercial/física separadas.
 - [ ] DOM-07 — Implementar e testar Inventory/InventoryMovement, movimentações compensatórias, transações concorrentes, saldos e invariantes, compras avulsas e kits, idempotência de pagamento/expedição e rastreabilidade. Implementar tratamento conforme LOG-06 e COM-09; não confundir perdas com liberação de estoque.
 - [x] DOM-08 — Aprovar DOM-08.1 a DOM-08.11: reserva na confirmação do checkout, prazo inicial de 30 minutos sujeito à homologação, FSM de cinco estados, conciliação segura, pagamentos tardios excepcionais, worker Tokio/PostgreSQL a cada 60 segundos, uma reserva não finalizada por cliente, idempotência/recuperação, atomicidade de avulsas e kits e sem renovação automática.
-- [ ] DOM-08 — Implementar e testar FSM, transações, concorrência, unicidade por cliente, recuperação após reinício, worker, webhooks duplicados, vencimento, indisponibilidade do gateway e pagamentos tardios. Homologar vencimentos da preferência e modalidades de pagamento Checkout Pro, segurança de liberação inclusive múltiplas tentativas, criação de preferência com resultado incerto; implementar retry/backoff, escalonamento, rate limiting e estorno conforme COM-08/09 e DAT-05. Não liberar estoque apenas pelo prazo local.
+- [ ] DOM-08 — Implementar e testar FSM, transações, concorrência, unicidade por cliente, recuperação após reinício, worker, webhooks duplicados, vencimento, indisponibilidade do gateway e pagamentos tardios. Homologar vencimentos da sessão e das tentativas na variante de Checkout Pro escolhida, segurança de liberação inclusive múltiplas tentativas, criação de sessão com resultado incerto; implementar retry/backoff, escalonamento, rate limiting e estorno conforme COM-08/09 e DAT-05. Não liberar estoque apenas pelo prazo local.
 - [x] DOM-09 — Aprovar DOM-09.1 a DOM-09.10: preço único BRL, promoção opcional com vigência, custo privado opcional, auditoria, revalidação/aceite no checkout, proteção do preço reservado, precisão de duas casas/half-up, disponibilidade derivada, visibilidade simplificada e exclusão de cupons/motor de descontos.
-- [ ] DOM-09 — Implementar e testar preço efetivo, vigência promocional, privacidade do custo, auditoria, mudanças concorrentes de preço, aceite explícito e snapshot do pedido, cálculos decimais/limites, disponibilidade de avulsas/kits/stands e indicadores reais de estoque; detalhar casos financeiros restantes nas fases subsequentes.
+- [ ] DOM-09 — Implementar e testar preço efetivo, vigência promocional, privacidade do custo, auditoria, mudanças concorrentes de preço, aceite explícito e snapshot do pedido, cálculos decimais/limites, disponibilidade de avulsas/kits/stands e indicadores reais de estoque; aplicar LOG-09.
 - [x] DOM-10 — Aprovar DOM-10.1 a DOM-10.10: sete contextos, quatro agregados, Value Objects/Newtypes, arquitetura hexagonal modular, independência do núcleo, transações ACID multiagregado quando necessárias, Domain/Application Services, repositórios específicos, consultas sem CQRS completo e eventos/outbox seletivos.
 - [ ] DOM-10 — Implementar fronteiras e invariantes conforme ARCHITECTURE.md, com testes unitários e transacionais de concorrência; implementar modelo lógico DAT-01/02, contratos DAT-03 e agregados COM-10/LOG-05; detalhar migrações e schemas finais. Não criar infraestrutura especulativa.
 
@@ -81,82 +81,49 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 ## Fase 3 — Carrinho, checkout, pagamentos e pedidos
 
 - [x] COM-01 — Aprovar COM-01.1 a COM-01.11: intenção de compra sem reserva, acesso anônimo, carrinho compartilhado, Cart Aggregate Root, FSM de três estados, consolidação de itens, disponibilidade agregada, divergências explícitas, conversão atômica, recuperação e concorrência/idempotência.
-- [ ] COM-01 — Implementar e testar agregado Cart, regras de quantidade e composição, divergências de preço/estoque/kit, produtos e stands alterados, conversão atômica com pedido/reserva e idempotência, recuperação sem reabertura de estados terminais.
-- [x] COM-02 — Aprovar persistência e recuperação do carrinho conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-02 — Implementar, testar e homologar quando aplicável.
-- [x] COM-03 — Aprovar fluxo de checkout conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-03 — Implementar, testar e homologar quando aplicável.
-- [x] COM-04 — Aprovar formação e identidade do pedido conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-04 — Implementar, testar e homologar quando aplicável.
-- [x] COM-05 — Aprovar máquina de estados do pedido conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-05 — Implementar, testar e homologar quando aplicável.
-- [x] COM-06 — Aprovar integração com mercado pago conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-06 — Implementar, testar e homologar quando aplicável.
-- [x] COM-07 — Aprovar modalidades e tentativas de pagamento conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-07 — Implementar, testar e homologar quando aplicável.
-- [x] COM-08 — Aprovar webhooks e conciliação financeira conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-08 — Implementar, testar e homologar quando aplicável.
-- [x] COM-09 — Aprovar cancelamentos e estornos conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-09 — Implementar, testar e homologar quando aplicável.
-- [x] COM-10 — Aprovar invariantes e agregados do domínio comercial conforme relatório v0.1 e PRODUCT.md/ARCHITECTURE.md.
-- [ ] COM-10 — Implementar, testar e homologar quando aplicável.
+- [ ] COM-01 — Implementar e testar agregado Cart, regras de quantidade e composição, divergências de preço/estoque/kit, produtos e stands alterados, conversão atômica com pedido/reserva e idempotência, recuperação sem reabertura de estados terminais. Trocar um componente do kit mantendo o preço e reabrir o carrinho duas vezes. Manter o aviso até o aceite explícito.
+- [ ] COM-02 — Vincular visitante a cliente sem carrinho e manter ACTIVE. Com carrinho existente, unificar uma vez, expirar só a origem e repetir login sem somar novamente. Testar logout e expiração.
+- [ ] COM-03 — Confirmar com oferta vigente. Repetir clique sem duplicar pedido. Oferta vencida ou alterada exige revisão. Sem frete elegível, preservar carrinho e não cobrar.
+- [ ] COM-04 — Alterar catálogo, foto e endereço após compra. Manter o histórico original e rastrear revisões autorizadas.
+- [ ] COM-05 — Testar transições válidas e inválidas e negar despacho pendente, cancelado, bloqueado ou sem documento obrigatório.
+- [ ] COM-06 — Homologar uma variante de Checkout Pro. Simular timeout após criação remota e recuperar a tentativa sem cobrança paralela.
+- [ ] COM-07 — Verificar PIX e cartão, vencimentos e múltiplas tentativas. Aplicar só uma aprovação ao pedido e registrar cobranças extras como exceção.
+- [ ] COM-08 — Testar assinatura inválida, duplicação, atraso, divergência, queda e reinício. Conciliar todas as tentativas antes de liberar saldo.
+- [ ] COM-09 — Simular cancelamento simultâneo ao pagamento ou ao despacho. Testar estorno parcial, incerto e repetido, autorização e limite capturado. Reintegrar apenas devolução apta.
+- [ ] COM-10 — Rastrear do carrinho ao estorno. Simular falha durante a confirmação e comprovar reversão integral dos efeitos locais.
 
 ## Fase 4 — Logística, clientes e financeiro
 
-- [x] LOG-01 — Aprovar envio em raiz nua e elegibilidade (relatório v0.1).
-- [ ] LOG-01 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-02 — Aprovar embalagem e cálculo de frete (relatório v0.1).
-- [ ] LOG-02 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-03 — Aprovar cotação e escolha (relatório v0.1).
-- [ ] LOG-03 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-04 — Aprovar contratação, etiqueta e despacho (relatório v0.1).
-- [ ] LOG-04 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-05 — Aprovar rastreamento e fsm logística (relatório v0.1).
-- [ ] LOG-05 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-06 — Aprovar perdas, bloqueios e transferências (relatório v0.1).
-- [ ] LOG-06 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-07 — Aprovar identidade, endereço e privacidade (relatório v0.1).
-- [ ] LOG-07 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-08 — Aprovar atendimento e notificações (relatório v0.1).
-- [ ] LOG-08 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-09 — Aprovar financeiro operacional (relatório v0.1).
-- [ ] LOG-09 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] LOG-10 — Aprovar fiscal e conformidade (relatório v0.1).
-- [ ] LOG-10 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
+- [ ] LOG-01 — Evidenciar autorização por espécie, rota, modalidade e documentos. Bloquear combinações sem evidência, inclusive em kits mistos.
+- [ ] LOG-02 — Validar com a gestora um volume com kit e avulsa. Medir peso bruto e caixa, sem dupla embalagem. Recusar conjunto sem caixa adequada.
+- [ ] LOG-03 — Testar CEP inválido, serviço indisponível, cotação vencida e recotação com endereço real.
+- [ ] LOG-04 — Simular timeout e reimpressão sem segunda compra de etiqueta. Registrar uma única saída física, mesmo com despacho repetido.
+- [ ] LOG-05 — Validar rastreio e entrega por evidência. Testar atraso, cancelamento de etiqueta e reemissão sem dois envios ativos.
+- [ ] LOG-06 — Testar quarentena, transferência, perda e realocação. Se o único exemplar reservado for perdido e o pagamento chegar, manter saldo apto zero, reclassificar o déficit como vendido e bloquear despacho até resolução. Cancelar sem criar saldo fictício.
+- [ ] LOG-07 — Validar primeiro ADMIN, revogação, isolamento entre clientes e alteração de endereço sem mudar pedido anterior.
+- [ ] LOG-08 — Testar atendimento, aviso acionável, exceção obrigatória, tentativas e falha visível. Pagamento rejeitado não gera e-mail.
+- [ ] LOG-09 — Conciliar pedido com estorno parcial, taxa e diferença de frete. Custo ausente continua desconhecido. Negar custos, relatórios e CSV ao MANAGER.
+- [ ] LOG-10 — Registrar evidência fiscal e vegetal aplicável. Bloquear despacho com documentação obrigatória ausente e testar acesso restrito.
 
 ## Fase 5 — UX/UI
 
-- [x] UX-01 — Aprovar identidade e navegação (relatório v0.1).
-- [ ] UX-01 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] UX-02 — Aprovar catálogo e stands (relatório v0.1).
-- [ ] UX-02 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] UX-03 — Aprovar compra e acompanhamento (relatório v0.1).
-- [ ] UX-03 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] UX-04 — Aprovar administração mobile first (relatório v0.1).
-- [ ] UX-04 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] UX-05 — Aprovar acessibilidade (relatório v0.1).
-- [ ] UX-05 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] UX-06 — Aprovar estados de interface e validação de fluxos (relatório v0.1).
-- [ ] UX-06 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
+- [ ] UX-01 — Navegar no celular entre home, stand, catálogo, carrinho e conta em pt-BR. Validar moeda e datas locais.
+- [ ] UX-02 — Testar filtros, paginação, galeria, links antigos e prévias. Garantir que rascunhos e custos permaneçam privados.
+- [ ] UX-03 — Abrir link do YouTube no celular com carrinho vazio e com itens. Concluir login em navegador compatível, recuperar itens uma vez e consultar o pedido pendente.
+- [ ] UX-04 — Gestora cadastra produto com foto, publica stand, prepara pedido e trata ocorrência pelo celular. Validar rascunhos e confirmação de ações irreversíveis.
+- [ ] UX-05 — Verificar o fluxo principal desde 360 px, teclado, foco, contraste, rótulos, textos alternativos e anúncio de erros.
+- [ ] UX-06 — Testar vazio, demora, erro e perda de rede. Recuperar sem simular sucesso nem duplicar operações.
 
 ## Fase 6 — Dados, FSM, APIs e NFRs
 
-- [x] DAT-01 — Aprovar modelo lógico de persistência (relatório v0.1).
-- [ ] DAT-01 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-02 — Aprovar constraints, índices e concorrência (relatório v0.1).
-- [ ] DAT-02 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-03 — Aprovar rest e contratos (relatório v0.1).
-- [ ] DAT-03 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-04 — Aprovar fsm, eventos e coordenação (relatório v0.1).
-- [ ] DAT-04 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-05 — Aprovar segurança (relatório v0.1).
-- [ ] DAT-05 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-06 — Aprovar privacidade e retenção (relatório v0.1).
-- [ ] DAT-06 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-07 — Aprovar metas operacionais (relatório v0.1).
-- [ ] DAT-07 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
-- [x] DAT-08 — Aprovar testes e ci/cd (relatório v0.1).
-- [ ] DAT-08 — Executar, implementar, testar e homologar conforme PRODUCT.md/ARCHITECTURE.md, quando aplicável.
+- [ ] DAT-01 — Testar migrações SQLx do zero e sobre versão anterior. Conferir a responsabilidade de escrita por contexto.
+- [ ] DAT-02 — Disputar o mesmo UNIQUE em duas compras simultâneas, uma avulsa e outra em kit. Uma reserva vence e a outra não deixa efeitos parciais. Validar unicidade, saldos e histórico.
+- [ ] DAT-03 — Validar schemas por entrega no OpenAPI. Repetir chave e conteúdo com o mesmo resultado. Alterar conteúdo com a mesma chave retorna 409.
+- [ ] DAT-04 — Reiniciar worker durante processamento, retomar sem efeito duplicado e sinalizar divergência na conferência diária.
+- [ ] DAT-05 — Validar sessão, CSRF, limites, mudança de privilégios e acesso por proprietário. Testar requisições anônimas e autenticadas.
+- [ ] DAT-06 — Verificar minimização, retenção, expurgo após restauração e ausência de dados sensíveis nos logs.
+- [ ] DAT-07 — Medir latência, carga, LCP e recuperação nos cenários definidos. Registrar ambiente, resultados e divergências.
+- [ ] DAT-08 — Demonstrar gates do PR, cobertura, artefato por digest, aprovação manual e compatibilidade de rollback.
 
 ## Fase 7 — Revisão final e entrega
 
@@ -170,13 +137,23 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 
 | Onda | Entrega verificável | Dependência |
 |---|---|---|
-| 0 | POCs de risco: GIS no YouTube, Mercado Pago, frete raiz nua, SMTP, concorrência SQLx, embalagem e compliance | Escopo aprovado; credenciais de teste e respostas oficiais |
-| 1 | Fundação: monólito, Angular, PostgreSQL, Compose dev, CI, migrações, sessões, RBAC, auditoria | Onda 0 parcial e stack validada |
-| 2 | Catálogo, fotos, botânica manual, preço, kits, stands, links/OG | Fundação, DOM-01–06/09 |
-| 3 | Estoque, movimentos, reserva, concorrência, perdas e administração | Catálogo, DOM-07/08/10 e LOG-06 |
-| 4 | Carrinho, merge, checkout, pedido, frete estimado, pagamento sandbox | Estoque, COM-01–08, LOG-02/03 |
+| 0 | Provas de conceito e evidências de risco conforme critérios abaixo | Escopo aprovado. Contas de teste e respostas oficiais conforme cada prova |
+| 1 | Fundação: monólito, Angular, PostgreSQL, Compose dev, CI, migrações, sessões, RBAC, auditoria | Prova técnica da onda 0 aprovada |
+| 2 | Catálogo, fotos, botânica manual, preço, kits, stands e links/OG. Incluir entrada inicial auditada e consulta de disponibilidade por SKU avulso | Fundação, DOM-01–07/09 |
+| 3 | Demais movimentos, perdas, administração e regras de reserva com testes de concorrência | Onda 2, DOM-07/08/10 e LOG-06 |
+| 4 | Carrinho, merge, checkout, pedido e reserva atômicos, frete estimado e definitivo, pagamento sandbox | Estoque, COM-01–08, LOG-01–03 |
 | 5 | Expedição, etiqueta, rastreamento, atendimento, estornos, financeiro, área cliente | Onda 4, COM-09/10, LOG-04–10 |
 | 6 | UX final, carga, segurança, restore, homologação real, documentação e release piloto | Todas as anteriores, gates FIN-04 |
+
+#### Onda 0 — Critérios de saída
+
+- [ ] Para iniciar a fundação, compilar aplicações mínimas nas versões escolhidas de Rust e Angular, executar migração e teste SQLx no PostgreSQL real, validar sessão persistida e demonstrar que duas transações disputando a última unidade produzem um único compromisso. Registrar versões e resultado reproduzível.
+- [ ] Em paralelo, registrar resultados e impedimentos de UX-03, COM-06–08, LOG-01–03, LOG-08 e LOG-10. Cada pendência condiciona o fluxo correspondente. Manter vendas reais bloqueadas até FIN-04.
+
+#### Ondas 2 a 4 — Da vitrine à reserva
+
+- [ ] Na onda 2, pelo celular, a gestora ativa um UNIQUE com foto real. O sistema impede publicar o stand enquanto o único produto estiver sem saldo. A gestora registra a entrada de uma unidade, publica o stand e compartilha o link. O visitante vê foto, preço, indicação de exemplar único e envio em raiz nua. O custo permanece privado.
+- [ ] Na onda 3, testar as regras da reserva de forma isolada. Na onda 4, integrar sua criação ao pedido na mesma transação de checkout. Não expor uma operação de reserva independente do checkout.
 
 Entregar verticalmente; testar compra antes de finalizar todas as telas. Definition of Done por história: ID aprovado, testes, revisão, documentação, sem regressão, evidência de homologação quando aplicável. Não estimar prazo/custo sem capacidade, carga e propostas de fornecedores.
 
@@ -201,7 +178,7 @@ Entregar verticalmente; testar compra antes de finalizar todas as telas. Definit
 ### FIN-04 — Gates de produção (todos pendentes)
 
 - [ ] Legal/vegetal: contador, IMA/MAPA, enquadramento, documentos espécie/UF, CDC/LGPD, confirmação escrita de transportadora para raiz nua.
-- [ ] Integrações: GIS mobile/WebView, Checkout Pro variante/expiração/métodos/tarifas/estorno, SuperFrete elegibilidade/cotação/etiqueta/rastreio, Gmail SMTP; testes reais controlados.
+- [ ] Integrações: login Google em navegador compatível a partir do YouTube (UX-03), Checkout Pro variante/expiração/métodos/tarifas/estorno, SuperFrete elegibilidade/cotação/etiqueta/rastreio, Gmail SMTP; testes reais controlados.
 - [ ] Operação: embalagem validada pela gestora, perdas/devoluções, saldos/conciliação, restore medido, domínio/VPS/backup/custos/segredos configurados.
 - [ ] Qualidade: ADR-018, segurança/RBAC, desempenho DAT-07, acesso comprador/gestora, documentação e aceite explícito do release.
 
