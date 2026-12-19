@@ -84,7 +84,30 @@ Decisões aprovadas DOM-05.1 a DOM-05.9:
 - Gestora define a ordem dos produtos manualmente. Produtos esgotados permanecem visíveis, identificados como esgotados e sem possibilidade de compra enquanto indisponíveis. Carrinho único compartilhado entre stands; não separar pedidos por stand.
 - Atributos: identificador, título, descrição, slug e status obrigatórios; fotografia de capa e pelo menos um produto associado obrigatórios para publicação; ordem dos produtos configurável; link de vídeo opcional; datas de criação, publicação e atualização preenchidas automaticamente quando aplicáveis.
 
-Ciclo de vida, transições, regras de alteração após publicação e encerramento, publicação programada e tratamento de URLs nessas situações serão decididos no DOM-06. Limites de agregados e modelo físico permanecem pendentes.
+Ciclo de vida, transições e tratamento das URLs seguem DOM-06. Limites de agregados e modelo físico permanecem pendentes.
+
+### DOM-06 — Ciclo de vida dos stands
+
+Decisões aprovadas DOM-06.1 a DOM-06.10. Estados: DRAFT (rascunho privado), PUBLISHED (vitrine pública habilitada para vendas), SUSPENDED (vendas temporariamente interrompidas) e CLOSED (encerrado definitivamente, estado terminal).
+
+| Estado atual | Operação | Próximo estado |
+|---|---|---|
+| DRAFT | Publicar | PUBLISHED |
+| PUBLISHED | Suspender | SUSPENDED |
+| PUBLISHED | Encerrar | CLOSED |
+| SUSPENDED | Reativar | PUBLISHED |
+| SUSPENDED | Encerrar | CLOSED |
+| CLOSED | Nenhuma | — |
+
+Somente ADMIN e MANAGER podem executar as operações. Publicação e reativação exigem título, descrição, slug exclusivo, capa, pelo menos um produto associado e pelo menos um produto ativo e disponível para venda. Esgotamento posterior, mesmo de todos os produtos, não altera automaticamente o estado do stand; reposição pode restaurar a disponibilidade comercial.
+
+- Após a primeira publicação, o slug permanece imutável e a URL é preservada. Permitir edição de título, descrição, capa, produtos e ordenação após publicação, sem mudar o slug. CLOSED não pode ser reativado.
+- PUBLISHED: página pública com compras conforme disponibilidade dos produtos. SUSPENDED e CLOSED: preservar acesso pela URL, apresentar mensagem adequada ao estado, desabilitar compra pelo stand e oferecer navegação para outros stands disponíveis. Não listar stands suspensos ou encerrados na página inicial. DRAFT não é acessível ao público.
+- Exclusão definitiva somente de rascunhos nunca publicados. Permitir duplicação de stand como novo DRAFT, com identidade e slug próprios, sem duplicar produtos, estoque ou preços.
+- Publicação programada fora do MVP.
+- Suspensão e encerramento não desativam produtos nem cancelam automaticamente pedidos ou reservas existentes. Produtos podem continuar à venda em outros stands ou no catálogo geral, conforme suas próprias condições comerciais.
+
+O comportamento detalhado do carrinho diante de mudanças de estado será consolidado nas regras de carrinho/checkout; implementação e modelo físico permanecem pendentes.
 
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
@@ -96,8 +119,8 @@ Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a pa
 
 - Produto avulso pode representar estoque de exemplares semelhantes ou um exemplar único com fotografia real.
 - Kits seguem as regras aprovadas em DOM-04; sem estoque duplicado.
-- Stands seguem as regras aprovadas em DOM-05; estados e transições ainda serão definidos no DOM-06.
-- Kits personalizados ficam fora do MVP conforme DOM-04. Publicação programada permanece pendente de avaliação.
+- Stands seguem as regras aprovadas em DOM-05 e DOM-06.
+- Kits personalizados e publicação programada de stands ficam fora do MVP conforme DOM-04 e DOM-06.
 
 ### Compra e estoque
 
