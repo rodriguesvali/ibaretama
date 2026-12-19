@@ -23,6 +23,20 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 | RF-10 | Notificar o cliente seletivamente quando houver ação necessária de sua parte. | Aceito; e-mail por exceção |
 | RF-09 | Confirmar pagamentos automaticamente, permitir estornos e conciliação. | Proposto |
 
+## Decisões de domínio aprovadas
+
+### DOM-01 — Dimensões de classificação do produto
+
+Separar três dimensões independentes:
+
+- Identidade botânica: família, gênero, espécie, eventual classificação infraespecífica, cultivar e híbrido, conforme identificação conhecida. Cultivares e híbridos não são obrigatoriamente subordinados a uma espécie; admitir identificação incompleta sem inventar taxonomia.
+- Modalidade comercial: STANDARD (plantas comercialmente equivalentes), UNIQUE (exemplar individualizado) e KIT (composição de produtos).
+- Características descritivas e comerciais: porte, cor, hábito de crescimento, luminosidade, dificuldade de cultivo, raridade comercial, variegação, cristatação e outras pertinentes. Não confundir atributos com níveis taxonômicos.
+
+Uma identidade botânica pode ser compartilhada por diversos produtos com preços, tamanhos, fotos e estoques distintos. Kits podem reunir identidades botânicas diferentes por meio dos componentes. A identificação botânica não substitui o SKU ou a identidade comercial do produto. Avaliar bases taxonômicas externas (POWO, WFO, GBIF, Flora e Funga do Brasil) como auxílio de cadastro, sem integração ou fornecedor aprovados nesta etapa.
+
+Atributos obrigatórios, vocabulários controlados, estrutura taxonômica definitiva, ciclo de vida do produto e regras detalhadas de kits/estoque permanecem a definir.
+
 ## Regras de negócio (propostas)
 
 ### Catálogo e stands
