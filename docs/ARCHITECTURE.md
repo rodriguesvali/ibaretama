@@ -17,10 +17,11 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
 | 010 | Angular Material como biblioteca de componentes visuais | Aceito |
 | 011 | Angular Signals + Services para gerenciamento de estado | Aceito |
+| 012 | Hospedagem em VPS Linux com Docker Compose | Aceito; fornecedor e dimensionamento pendentes |
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Armazenamento de fotografias S3 ou compatível é proposta. Docker, CI GitHub Actions e PWA são candidatos; provedor de hospedagem e versões ainda não escolhidos.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Armazenamento de fotografias S3 ou compatível é proposta. Docker Compose em VPS Linux é a estratégia aprovada; CI GitHub Actions e PWA são candidatos. Fornecedor, região e versões ainda não escolhidos.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
 
@@ -57,6 +58,10 @@ Mercado Pago: porta PaymentProvider para iniciar checkout, consultar, cancelar q
 SuperFrete: porta ShippingProvider para cotar, contratar, obter etiqueta, rastrear e cancelar quando suportado. Persistir identificação do serviço e cotação escolhida. Validar dimensões, peso, saldo, vigência da cotação e elegibilidade de plantas. Evitar duplicidade na compra de etiquetas; reconciliar chamadas de resultado incerto. Não presumir autorização para transporte de plantas vivas.
 
 GIS: configurar client ID, origens e domínios autorizados; validar login em navegadores móveis, inclusive acesso originado do YouTube. Documentação complementar: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+
+## Hospedagem
+
+Uma VPS Linux com Docker Compose hospeda os arquivos estáticos Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Proposta: Caddy como proxy reverso HTTPS, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN. Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento, armazenamento de fotos e destino de backups antes da produção. Sem Kubernetes ou banco gerenciado por padrão.
 
 ## Qualidade e operação
 
