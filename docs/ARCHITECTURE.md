@@ -15,12 +15,17 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 007 | Sessão server-side PostgreSQL com cookie; tower-sessions como candidato | Proposto |
 | 008 | Checkout Pro hospedado | Proposto |
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
+| 010 | Angular Material como biblioteca de componentes visuais | Aceito |
 
 ## Estrutura
 
 Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Armazenamento de fotografias S3 ou compatível é proposta. Docker, CI GitHub Actions e PWA são candidatos; provedor de hospedagem e versões ainda não escolhidos.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
+
+## Stack frontend
+
+Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. Tailwind CSS, Signals, aplicação única com layouts separados, CSR e ferramentas de testes permanecem propostas a confirmar. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
 
 ## Stack backend
 
