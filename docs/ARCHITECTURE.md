@@ -19,7 +19,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 011 | Angular Signals + Services para gerenciamento de estado | Aceito |
 | 012 | Hospedagem em VPS Linux com Docker Compose | Aceito; fornecedor e dimensionamento postergados para implantação |
 | 013 | Armazenamento local de imagens em volume persistente Docker | Aceito |
-| 014 | Acompanhamento de pedidos no sistema e notificações seletivas para ações do cliente | Aceito; canal pendente |
+| 014 | Acompanhamento de pedidos no sistema e notificações seletivas para ações do cliente | Aceito; e-mail por exceção |
 
 ## Estrutura
 
@@ -73,7 +73,7 @@ Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio in
 
 ## Comunicação com clientes
 
-A área autenticada é a fonte de acompanhamento dos pedidos. Notificações externas somente quando houver ação necessária do cliente ou obrigação legal. Não introduzir comunicação promocional, notificações rotineiras ou plataforma de mensageria. Proposta: porta de notificação com adaptador de um único canal externo, envio confiável e idempotente, sem dados sensíveis na mensagem. Canal e provedor ainda não escolhidos. Webhooks e conciliação dos provedores continuam independentes dessa política.
+A área autenticada é a fonte de acompanhamento dos pedidos. Notificações externas somente quando houver ação necessária do cliente ou obrigação legal. Não introduzir comunicação promocional, notificações rotineiras ou plataforma de mensageria. Canal externo aprovado: e-mail. Não notificar rejeição de pagamento por e-mail. Proposta: porta de notificação com adaptador de e-mail, envio confiável e idempotente, sem dados sensíveis na mensagem. Provedor ainda não escolhido. Webhooks e conciliação dos provedores continuam independentes dessa política.
 
 ## Qualidade e operação
 
