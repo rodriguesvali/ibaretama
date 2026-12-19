@@ -55,7 +55,8 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [x] DOM-02 — Aprovar campos botânicos, de cultivo e comerciais e obrigatoriedade conforme PRODUCT.md; excluir coloração e permitir autocomplete de referências cadastradas manualmente.
 - [ ] DOM-02 — Implementar cadastro e filtros aprovados; detalhar estrutura física e validação das referências taxonômicas na fase de dados.
 - [ ] Pós-MVP — Reavaliar base de conhecimento botânico e fontes taxonômicas (cobertura, licenças e importação), inclusive para DOM-11; não bloquear MVP.
-- [ ] DOM-03 — Fotografias e apresentação comercial.
+- [x] DOM-03 — Aprovar fotografias e apresentação comercial conforme PRODUCT.md.
+- [ ] DOM-03 — Implementar galeria de 1 a 6 fotografias, principal, ordenação, substituição, captura móvel, ampliação e identificação representativa/real; validar regras por modalidade e processamento TEC-23.
 - [ ] DOM-04 — Composição e precificação de kits.
 - [ ] DOM-05 — Conceito de stand virtual.
 - [ ] DOM-06 — Ciclo de vida dos stands.
