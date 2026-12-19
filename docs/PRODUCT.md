@@ -121,7 +121,28 @@ Decisões aprovadas DOM-07.1 a DOM-07.10:
 - Reserva reduz disponibilidade sem reduzir físico; confirmação verificada do pagamento converte reservado em vendido uma única vez (baixa comercial definitiva, sem nova redução da disponibilidade); expedição reduz físico e vendido na mesma quantidade. Liberação segura de reserva reduz reservado e restaura disponibilidade. Entradas, perdas e ajustes de unidades livres alteram físico e disponível. Perdas de unidades comprometidas exigem tratamento explícito do pedido/reserva, sem ocultar divergências ou liberar estoque indevidamente.
 - Saldos atuais materializados e histórico de movimentações, sem Event Sourcing. Atualizar saldos e histórico atomicamente, com validação de disponibilidade dentro da transação e controle de concorrência. Consolidar demandas por SKU em pedidos com avulsas e kits, impedindo venda duplicada ou saldo negativo.
 
-DOM-08 detalhará reserva, expiração, liberação e condições de conciliação. Regras de cancelamento, devolução, perdas comprometidas e transferências entre SKUs continuam pendentes; não presumir sua aprovação.
+Reserva, expiração, liberação e condições de conciliação seguem DOM-08. Regras de cancelamento, devolução, perdas comprometidas e transferências entre SKUs continuam pendentes; não presumir sua aprovação.
+
+### DOM-08 — Reserva de estoque
+
+Decisões aprovadas DOM-08.1 a DOM-08.11:
+
+- Carrinho e seleção de frete não reservam estoque. Após autenticação e confirmação do checkout, validar preço, disponibilidade e frete no backend e criar pedido e reserva integralmente em transação local. Consolidar quantidades por SKU de avulsas e componentes de kits; rejeitar toda a operação se qualquer quantidade for insuficiente.
+- Prazo inicial de 30 minutos, configurável pela administração, sujeito à homologação dos vencimentos de preferência e pagamentos do Checkout Pro. Sem prorrogação pelo cliente ou renovação automática. Prazo local não garante impossibilidade de aprovação externa.
+- Uma única reserva não finalizada por cliente (ACTIVE ou RECONCILING), com idempotência de criação; nova tentativa após estado terminal exige nova reserva. Autenticação e rate limiting; limites de unidades por compra permanecem a avaliar.
+
+| Estado atual | Condição | Próximo estado |
+|---|---|---|
+| ACTIVE | Prazo atingido ou resultado incerto | RECONCILING |
+| ACTIVE | Pagamento verificado e confirmado | CONSUMED |
+| ACTIVE | Cancelamento seguro confirmado | CANCELLED |
+| RECONCILING | Pagamento verificado e confirmado | CONSUMED |
+| RECONCILING | Vencimento e impossibilidade segura de pagamento | EXPIRED |
+| RECONCILING | Cancelamento seguro confirmado | CANCELLED |
+
+ACTIVE e RECONCILING mantêm estoque reservado. CONSUMED, EXPIRED e CANCELLED são terminais. Consumir uma única vez, transferindo reservado para vendido conforme DOM-07; liberar somente quando conciliação demonstrar que não existe pagamento aprovado, em processamento ou ainda passível de aprovação para a tentativa. Rejeição de uma tentativa isolada não basta se outras tentativas continuarem possíveis. Se provedor indisponível ou resultado incerto, manter reserva e repetir conciliação. Pagamento confirmado após liberação gera ocorrência financeira para tratamento de estorno; não reativar reserva terminal nem consumir estoque automaticamente. Webhooks duplicados não repetem movimentações.
+
+Worker no backend Rust/Tokio verifica reservas a cada 60 segundos, persistidas em PostgreSQL, com recuperação após reinício, idempotência e controle de concorrência. Detalhar protocolo de integração, cancelamento/estorno, limites de requisições, política de tentativas e escalonamento de conciliações prolongadas na fase de pagamentos/homologação; não presumir capacidades do provedor.
 
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
@@ -139,10 +160,10 @@ Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a pa
 ### Compra e estoque
 
 - Navegação, carrinho e cotação públicos; autenticação obrigatória para finalizar compra ou acessar a área pessoal. Login exclusivamente Google no MVP; cadastro automático no primeiro login válido, sem senha própria, magic link ou outros provedores de identidade. Recuperação da conta Google pelo próprio Google.
-- Carrinho não reserva estoque. Ao iniciar checkout, validar preço, disponibilidade e frete no servidor e reservar atomicamente os itens e componentes.
-- Reserva PIX de 15 minutos é hipótese, condicionada ao vencimento suportado pelo gateway. Não liberar estoque enquanto uma cobrança puder ser aprovada sem tratamento de exceção.
+- Carrinho não reserva estoque. Na confirmação do checkout autenticado, validar preço, disponibilidade e frete no servidor e reservar atomicamente os itens e componentes, conforme DOM-08.
+- Prazo inicial de reserva de 30 minutos, sujeito à homologação do Checkout Pro; liberação somente após conciliação segura conforme DOM-08.
 - Pedido mantém fotografia comercial imutável dos itens, quantidades, preços, endereço e modalidade de frete.
-- Conforme DOM-07, pagamento confirmado converte reserva em quantidade vendida uma única vez (baixa comercial); baixa física somente na expedição. Expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado exige reconciliação e eventual estorno; detalhar no DOM-08.
+- Conforme DOM-07, pagamento confirmado converte reserva em quantidade vendida uma única vez (baixa comercial); baixa física somente na expedição. Expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado segue DOM-08; fluxo financeiro de estorno a detalhar.
 - Valores calculados no servidor; nunca confiar em totais enviados pelo navegador.
 
 ### Pagamentos e expedição
