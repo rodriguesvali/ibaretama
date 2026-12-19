@@ -14,6 +14,7 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Valide autorização no servidor, integridade monetária, concorrência de estoque, idempotência e tratamento de falhas.
 - Execute os testes disponíveis e informe resultados e limitações; não declare homologação sem evidência.
 - Não inicie funcionalidades ainda indefinidas sem esclarecer os critérios de aceitação.
+- Fases 1–7 aprovadas integralmente em 19/12/2026 (relatório v0.1). Seguir COM-01–10, LOG-01–10, UX-01–06, DAT-01–08 e FIN-01–05 nos documentos normativos. Parâmetros sujeitos à homologação não são garantias de provedores; não iniciar produção sem gates FIN-04. IA (DOM-11) fora do MVP. Expedição exclusivamente em raiz nua, bloquear rotas/modalidades/documentação não homologadas.
 
 ## Diretrizes arquiteturais e de qualidade
 
@@ -39,6 +40,9 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Considerar essas diretrizes na implementação, refatoração e revisão de código.
 
 ## Fluxo de entrega
+
+- Executar por ondas FIN-01 em BACKLOG.md, começando pelas POCs de risco; entregar verticalmente, com cenários FIN-02 e Definition of Done por história. Registrar evidências e falhas sem segredos. Não marcar item de execução como concluído apenas por aprovação conceitual.
+- Respeitar COM-02/03/08/09, LOG-06 e DAT-02/03: merge e confirmação idempotentes, snapshots, inbox/outbox duráveis quando necessárias, conciliação antes de liberar reserva ou repetir cobrança/etiqueta, déficit explícito de estoque comprometido e estornos autorizados. Não tratar retorno de navegador como prova de pagamento. Usar contratos representativos DAT-03 e detalhar schemas antes da implementação.
 
 - Alterações de código via pull request em branches feature/*, fix/* ou hotfix/*, com main estável e quality gates conforme ADR-016. Não criar branch develop permanente.
 - Não implantar em produção sem aprovação manual explícita. Utilizar imagens versionadas do GHCR, Docker Compose e segredos externos; respeitar compatibilidade das migrações e validar health checks. Não declarar deploy ou rollback bem-sucedido sem evidência.
