@@ -50,9 +50,10 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 ## Fase 2 — Modelagem do domínio
 
 - [x] DOM-01 — Aprovar as três dimensões independentes: identidade botânica, modalidade comercial e características descritivas.
-- [ ] DOM-01 — Consolidar atributos obrigatórios, ciclo de vida e invariantes específicas do produto ainda propostas.
+- [ ] DOM-01 — Consolidar ciclo de vida e invariantes específicas do produto ainda propostas; atributos aprovados no DOM-02.
 - [x] DOM-02 — Definir cadastro botânico manual pela gestora; base de conhecimento previamente alimentada, importação e APIs externas fora do MVP.
-- [ ] DOM-02 — Consolidar campos botânicos, de cultivo e comerciais, obrigatoriedade e estrutura mínima de cadastro.
+- [x] DOM-02 — Aprovar campos botânicos, de cultivo e comerciais e obrigatoriedade conforme PRODUCT.md; excluir coloração e permitir autocomplete de referências cadastradas manualmente.
+- [ ] DOM-02 — Implementar cadastro e filtros aprovados; detalhar estrutura física e validação das referências taxonômicas na fase de dados.
 - [ ] Pós-MVP — Reavaliar base de conhecimento botânico e fontes taxonômicas (cobertura, licenças e importação), inclusive para DOM-11; não bloquear MVP.
 - [ ] DOM-03 — Fotografias e apresentação comercial.
 - [ ] DOM-04 — Composição e precificação de kits.
