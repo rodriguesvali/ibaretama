@@ -32,6 +32,8 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 024 | Precisão monetária decimal (TEC-25) | Aceito |
 | 025 | Configuração e segredos (TEC-26) | Aceito |
 | 026 | Login Google exclusivo e cadastro automático (TEC-28) | Aceito |
+| 027 | Tailwind CSS e Angular CDK complementares ao Angular Material (TEC-13) | Aceito |
+| 028 | CSR com Open Graph dinâmico via Rust (TEC-15) | Aceito |
 
 ## Estrutura
 
@@ -41,11 +43,15 @@ Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout
 
 ## Stack frontend
 
-Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS e CSR permanecem propostas a confirmar; ferramentas de testes definidas no ADR-018. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
+Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK complementa os componentes conforme necessidade (TEC-13). O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS para layout, espaçamento, responsividade e estilização complementar; utilizar a API pública de temas do Angular Material e evitar sobrescrever estruturas internas. CSR aprovado no TEC-15; ferramentas de testes definidas no ADR-018. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
 
 ### Organização frontend (ADR-019 / TEC-14)
 
-Uma única aplicação Angular, com Standalone Components, Angular Router, Reactive Forms e HttpClient. Layouts storefront (/) e administration (/admin) independentes visualmente, com lazy loading por feature e sem preloading administrativo para visitantes. Estrutura Feature First: core para serviços transversais, shared para componentes efetivamente reutilizados, layouts para shells de navegação e features para funcionalidades coesas (incluindo administration). Criar pastas e abstrações conforme necessidade. Autenticação compartilhada na mesma origem; guards de navegação não substituem RBAC e autorização por recurso no backend. Um build e uma imagem Docker frontend; Caddy permanece proposta de proxy/servidor estático (TEC-17). A estratégia CSR/SSR permanece pendente (TEC-15). Separação física futura somente se justificada.
+Uma única aplicação Angular, com Standalone Components, Angular Router, Reactive Forms e HttpClient. Layouts storefront (/) e administration (/admin) independentes visualmente, com lazy loading por feature e sem preloading administrativo para visitantes. Estrutura Feature First: core para serviços transversais, shared para componentes efetivamente reutilizados, layouts para shells de navegação e features para funcionalidades coesas (incluindo administration). Criar pastas e abstrações conforme necessidade. Autenticação compartilhada na mesma origem; guards de navegação não substituem RBAC e autorização por recurso no backend. Um build e uma imagem Docker frontend; Caddy permanece proposta de proxy/servidor estático (TEC-17). CSR é a estratégia aprovada (TEC-15), com arquivos estáticos e sem runtime Node.js em produção. Separação física futura somente se justificada.
+
+### Renderização e compartilhamento (ADR-028 / TEC-15)
+
+CSR no MVP: Angular executa no navegador e consome a API REST; Node.js apenas para desenvolvimento, build e testes. Para URLs públicas de stands e produtos, o backend Rust fornece o shell HTML inicial com metadados Open Graph específicos (título, descrição, imagem pública e URL canônica), escapando conteúdo não confiável e sem incluir dados privados. A aplicação Angular mantém a renderização do conteúdo e sua interatividade no cliente. Não implementar SSR completo nem distinguir conteúdo por user-agent. Validar prévias nos canais de compartilhamento, navegação direta, estados indisponíveis e cache/invalidação; não presumir garantia de indexação ou prévias imediatas. SSR/híbrido poderá ser reavaliado se SEO ou desempenho justificarem. A escolha do proxy reverso continua pendente (TEC-17).
 
 ## Stack backend
 
@@ -128,7 +134,7 @@ OpenAPI 3.1 gerado do código Rust via utoipa, Swagger UI em desenvolvimento e r
 
 ### Baseline de versões (TEC-21/29)
 
-Referências aprovadas, não matriz homologada: Angular 22.3.x, Angular Material/CDK 22.x, Node.js 24 LTS, Rust 1.100.x (Edition 2024), PostgreSQL 18.x, OpenAPI 3.1, Docker Compose V2, Ubuntu Server 26.04 LTS. Tailwind CSS 4.x é referência somente se TEC-13 for aprovado. Confirmar disponibilidade, suporte de segurança e compatibilidade antes de fixar versões; registrar ajustes necessários. Versionar Cargo.lock, package-lock.json, rust-toolchain.toml e .nvmrc; fixar versões/digests das imagens Docker, sem latest em produção.
+Referências aprovadas, não matriz homologada: Angular 22.3.x, Angular Material/CDK 22.x, Node.js 24 LTS, Rust 1.100.x (Edition 2024), PostgreSQL 18.x, OpenAPI 3.1, Docker Compose V2, Ubuntu Server 26.04 LTS. Tailwind CSS 4.x é referência aprovada; validar integração com Angular Material/CDK. Confirmar disponibilidade, suporte de segurança e compatibilidade antes de fixar versões; registrar ajustes necessários. Versionar Cargo.lock, package-lock.json, rust-toolchain.toml e .nvmrc; fixar versões/digests das imagens Docker, sem latest em produção.
 
 ### Configuração e segredos (TEC-26)
 
@@ -136,7 +142,7 @@ Desenvolvimento: .env local não versionado; .env.example sem segredos. CI/CD: G
 
 ### Decisões ainda pendentes
 
-TEC-13 Tailwind CSS e CDK como estratégia complementar; TEC-15 CSR/SSR; TEC-16 PWA; TEC-17 Caddy; TEC-18 Cloudflare; TEC-22 Restic/pg_dump, frequência, retenção, RPO e RTO. Nenhuma dessas propostas foi aprovada neste bloco. Fornecedor, região, dimensionamento e contratação da VPS ficam para implantação.
+TEC-16 PWA; TEC-17 Caddy; TEC-18 Cloudflare; TEC-22 Restic/pg_dump, frequência, retenção, RPO e RTO. Essas quatro propostas permanecem pendentes. Fornecedor, região, dimensionamento e contratação da VPS ficam para implantação.
 
 ## Qualidade e operação
 
