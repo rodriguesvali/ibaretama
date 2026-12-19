@@ -11,12 +11,13 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 | E05 — Stands | Publicação de vitrines e links compartilháveis |
 | E06 — Checkout | Carrinho, cotação elegível, reserva transacional e pedido |
 | E07 — Pagamentos | Checkout Pro, confirmação verificada, estorno e conciliação |
-| E08 — Expedição | Contratação, impressão de etiqueta, status e rastreamento |
+| E08 — Expedição | Contratação, impressão de etiqueta, status e rastreamento na área autenticada |
 | E09 — Operação | Homologação ponta a ponta, requisitos legais, privacidade, implantação e recuperação |
 
 ## Pendências prioritárias
 
 - [ ] Confirmar SuperFrete e transportadoras autorizadas para suculentas, inclusive raiz nua, documentação, origem/destino e responsabilidade por avarias; bloquear modalidades não elegíveis.
+- [ ] Definir canal, provedor e gatilhos de notificações acionáveis, regras de reenvio e comunicações obrigatórias ao consumidor; sem avisos rotineiros.
 - [ ] Validar obrigações fiscais e fitossanitárias (IMA/RENASEM e trânsito vegetal conforme atividade e destino).
 - [ ] Homologar cotação, contratação, etiqueta e rastreamento SuperFrete; confirmar saldo e custos.
 - [ ] Homologar Mercado Pago: checkout, taxas efetivas, PIX, cartão, parcelamento, expiração, webhook, estorno e conciliação.
