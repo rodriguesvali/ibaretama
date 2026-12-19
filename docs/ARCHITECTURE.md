@@ -23,6 +23,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 015 | Gmail SMTP com Lettre para e-mails transacionais | Aceito; sujeito à homologação |
 | 016 | GitHub Actions, GHCR, GitHub Flow e deploy manualmente autorizado | Aceito |
 | 017 | Observabilidade enxuta com tracing, health checks e auditoria PostgreSQL | Aceito |
+| 018 | Pirâmide de testes e quality gates automatizados | Aceito |
 
 ## Estrutura
 
@@ -32,7 +33,7 @@ Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout
 
 ## Stack frontend
 
-Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS, aplicação única com layouts separados, CSR e ferramentas de testes permanecem propostas a confirmar. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
+Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS, aplicação única com layouts separados, CSR permanecem propostas a confirmar; ferramentas de testes definidas no ADR-018. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
 
 ## Stack backend
 
@@ -91,7 +92,7 @@ A área autenticada é a fonte de acompanhamento dos pedidos. Notificações ext
 
 ## CI/CD (ADR-016)
 
-GitHub Flow: main estável, branches feature/*, fix/* e hotfix/*, tags vX.Y.Z para releases, sem develop permanente. Alterações de código via pull request e quality gates antes do merge. CI verifica formatação, lint, TypeScript, testes e builds Angular/Rust, auditoria de dependências e testes de integração PostgreSQL/E2E dos fluxos críticos. Ferramentas específicas de testes serão decididas no TEC-12.
+GitHub Flow: main estável, branches feature/*, fix/* e hotfix/*, tags vX.Y.Z para releases, sem develop permanente. Alterações de código via pull request e quality gates antes do merge. CI verifica formatação, lint, TypeScript, testes e builds Angular/Rust, auditoria de dependências e testes de integração PostgreSQL/E2E dos fluxos críticos. Ferramentas e critérios de testes definidos no ADR-018.
 
 Após merge, construir imagens Docker e publicar no GitHub Container Registry (GHCR), identificadas por commit e digest imutável; releases versionadas. Deploy na VPS via Docker Compose somente após autorização manual, utilizando credenciais de privilégio mínimo e segredos externos. Controlar migrações, validar health checks e prever rollback de imagens quando compatível com o esquema; não presumir reversibilidade de migrações. Ambientes: desenvolvimento local, testes efêmeros na CI e produção na VPS. Staging permanente somente se necessário. Configuração de proteção de branches, workflows, acesso à VPS e estratégia de aprovação serão homologados antes da produção.
 
@@ -100,6 +101,12 @@ Após merge, construir imagens Docker e publicar no GitHub Container Registry (G
 Utilizar tracing, tracing-subscriber e tower-http para logs estruturados JSON em stdout, com request ID, duração, status HTTP e níveis configuráveis. Docker deve limitar tamanho e retenção dos logs. Não registrar tokens, cookies, credenciais ou dados pessoais desnecessários. Endpoints /health/live e /health/ready verificam respectivamente vitalidade e prontidão (incluindo PostgreSQL), sem expor detalhes sensíveis. Monitoramento HTTP externo simples e acompanhamento de recursos da VPS; fornecedor, limites e retenção a definir na implantação. Monitorar falhas de integrações e backups.
 
 Auditoria de negócio persistida em PostgreSQL, distinta dos logs técnicos: alterações de preço, estoque e privilégios, cancelamentos, autorização de estornos, confirmações de pagamento e contratação de frete. Registrar ator (usuário ou sistema), operação, recurso e data/hora, com acesso restrito e política de retenção a definir. Prometheus, Grafana, Loki, Jaeger, Elasticsearch e OpenTelemetry Collector ficam fora do MVP.
+
+## Estratégia de testes (ADR-018)
+
+Pirâmide de testes: Cargo Test no backend; Vitest e Angular TestBed no frontend; Testcontainers com PostgreSQL real para integração; wiremock para simulação de APIs externas em Rust; Playwright para E2E; k6 para carga. Cobertura com cargo-llvm-cov e Vitest Coverage. Homologação de serviços externos separada dos testes simulados. Testar concorrência de estoque e kits, alterações de preço, cálculos monetários, idempotência de pagamentos e contratação de frete, autorização por recurso, expiração e revogação de sessões, CSRF, notificações e validação de uploads.
+
+Quality gates no GitHub Actions: formatação/lint sem violações, compilação obrigatória, todos os testes unitários, de integração e E2E críticos aprovados, nenhuma vulnerabilidade crítica conhecida sem tratamento. Metas iniciais de cobertura: 80% geral e 90% ou superior nas regras críticas, sem substituir a análise de cenários. Exigir testes de regressão para defeitos corrigidos. Definir configuração de cobertura, critérios de carga e versões compatíveis durante implementação e homologação.
 
 ## Qualidade e operação
 
