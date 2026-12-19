@@ -1,0 +1,63 @@
+# Produto — visão e requisitos iniciais
+
+Status: especificação inicial, 2026-12-19. Requisitos centrais abaixo derivam das decisões discutidas; regras marcadas como proposta precisam de aprovação.
+
+## Visão (MRD)
+
+Permitir que uma pequena loja de suculentas transforme a audiência do YouTube em vendas, com operação simples pelo celular. Público: colecionadores e iniciantes. A loja deve permitir comprar sem negociação manual de cada pedido, e à gestora administrar catálogo, estoque, pagamentos e expedição.
+
+Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: conversão, pedidos pagos, abandono do checkout, tempo até despacho e divergências de estoque. Metas quantitativas ainda não definidas.
+
+## Requisitos (PRD)
+
+| ID | Requisito | Estado |
+|---|---|---|
+| RF-01 | Criar e publicar stands com suculentas avulsas e kits; fornecer link compartilhável no YouTube. | Aceito |
+| RF-02 | Navegar no catálogo e adicionar itens ao carrinho; concluir compra. | Aceito |
+| RF-03 | Cotar frete, exibir modalidades elegíveis e permitir escolha do cliente. | Aceito |
+| RF-04 | Receber pagamento via Mercado Pago. | Aceito |
+| RF-05 | Contratar frete via SuperFrete e permitir impressão da etiqueta pela gestora. | Aceito, sujeito à homologação |
+| RF-06 | Autenticar usuários via Google Identity Services (GIS). | Aceito |
+| RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Proposto |
+| RF-08 | Mostrar histórico de pedidos e rastreamento ao cliente. | Proposto |
+| RF-09 | Confirmar pagamentos automaticamente, permitir estornos e conciliação. | Proposto |
+
+## Regras de negócio (propostas)
+
+### Catálogo e stands
+
+- Produto avulso pode representar estoque de exemplares semelhantes ou um exemplar único com fotografia real.
+- Kit representa uma composição de produtos; o modelo deve impedir venda duplicada de componentes.
+- Stand é uma vitrine que referencia produtos, sem duplicar estoque. Nome, descrição, capa, URL, vídeo opcional e estados rascunho/publicado/encerrado são candidatos ao modelo.
+- Publicação programada e kits personalizados não fazem parte do escopo aprovado; avaliar separadamente.
+
+### Compra e estoque
+
+- Navegação, carrinho e cotação públicos; autenticação no checkout ou acesso à área pessoal.
+- Carrinho não reserva estoque. Ao iniciar checkout, validar preço, disponibilidade e frete no servidor e reservar atomicamente os itens e componentes.
+- Reserva PIX de 15 minutos é hipótese, condicionada ao vencimento suportado pelo gateway. Não liberar estoque enquanto uma cobrança puder ser aprovada sem tratamento de exceção.
+- Pedido mantém fotografia comercial imutável dos itens, quantidades, preços, endereço e modalidade de frete.
+- Pagamento confirmado converte reserva em baixa de estoque uma única vez; expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado exige reconciliação e eventual estorno.
+- Valores calculados no servidor; nunca confiar em totais enviados pelo navegador.
+
+### Pagamentos e expedição
+
+- PIX e cartão; parcelamento até três vezes é proposta sujeita às tarifas e políticas da conta.
+- Somente confirmação verificada no gateway libera expedição.
+- Gestora prepara embalagem, confirma peso/dimensões, contrata frete escolhido e imprime etiqueta. Divergência relevante de preço/modalidade exige tratamento explícito, não cobrança silenciosa.
+- Somente serviços que aceitem efetivamente o tipo de planta, embalagem, origem e destino podem ser oferecidos.
+- Carteira logística e conta de pagamentos são independentes; considerar saldo e capital de giro.
+
+## Critérios mínimos de aceitação
+
+- Um stand publicado possui URL acessível e permite comprar avulsas e kits.
+- Duas compras concorrentes não vendem o mesmo exemplar único nem consomem estoque abaixo de zero.
+- Checkout apresenta total dos produtos e frete escolhido e preserva seus valores no pedido.
+- Evento duplicado de pagamento não gera baixa ou expedição duplicada; evento inválido não altera pedido.
+- Pedido pago pode gerar etiqueta válida em ambiente homologado e ser acompanhado pela gestora.
+- Cliente não acessa pedidos de terceiros; cliente comum não acessa operações administrativas.
+- Fluxos principais funcionam em celular.
+
+## Fora do MVP ou pendente
+
+Multitenancy e marketplace excluídos definitivamente do escopo. Magic link, IA, cupons, fidelidade, notificações WhatsApp e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
