@@ -12,7 +12,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 004 | Google Identity Services para autenticação | Aceito |
 | 005 | Loja única, sem multitenancy ou marketplace | Aceito |
 | 006 | RBAC simples ADMIN, MANAGER, CUSTOMER | Proposto |
-| 007 | Sessão server-side PostgreSQL com cookie; tower-sessions como candidato | Proposto |
+| 007 | Sessão server-side PostgreSQL com cookie e tower-sessions | Aceito; sujeito à homologação |
 | 008 | Checkout Pro hospedado | Proposto |
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
 | 010 | Angular Material como biblioteca de componentes visuais | Aceito |
@@ -40,7 +40,7 @@ Rust, Axum, Tokio e SQLx são a base escolhida. Um único crate Cargo, organizad
 
 GIS estabelece identidade; o backend controla autorização. Proposta: Angular recebe ID token, backend verifica assinatura, emissor, audiência, expiração e nonce vinculado ao login quando aplicável, protege contra CSRF e cria sessão própria. Identidade externa identificada por (issuer, subject), não por e-mail. Não vincular contas automaticamente por coincidência de e-mail. Escopos mínimos; não pedir acesso a Gmail, Drive ou YouTube.
 
-Cadastro automático de clientes é proposta; privilégios administrativos concedidos explicitamente. RBAC no servidor e verificação de propriedade dos pedidos. Sessão server-side com cookie HttpOnly, Secure e SameSite=Lax; rotação após login, expiração e revogação. Não armazenar credenciais de sessão em localStorage. MFA nas contas administrativas é recomendação, não garantia de MFA verificável pelo GIS.
+Cadastro automático de clientes é proposta; privilégios administrativos concedidos explicitamente. RBAC no servidor e verificação de propriedade dos pedidos. Sessão server-side aprovada com tower-sessions e persistência PostgreSQL (tower-sessions-sqlx-store, compatibilidade a homologar). Cookie contém identificador opaco de sessão, com HttpOnly, Secure e SameSite=Lax; rotação após login e mudança de privilégio, expiração, revogação no logout e limpeza de sessões expiradas. Proteger operações mutáveis contra CSRF. Não utilizar Redis nem JWT próprio para sessões. Tempos de expiração e política de sessões simultâneas serão definidos posteriormente. Não armazenar credenciais de sessão em localStorage. MFA nas contas administrativas é recomendação, não garantia de MFA verificável pelo GIS.
 
 ## Domínio e persistência
 
