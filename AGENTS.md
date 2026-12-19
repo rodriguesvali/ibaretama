@@ -23,6 +23,8 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Organizar módulos por domínio de negócio, com linguagem ubíqua, regras e invariantes explícitas.
 - Manter domínio e casos de uso independentes de Axum, SQLx, banco de dados e serviços externos; dependências apontam para o núcleo. Adaptadores implementam as portas necessárias.
 - Aplicar DDD de forma pragmática: não criar camadas, traits ou abstrações sem necessidade concreta.
+- Respeitar DOM-10 em ARCHITECTURE.md: sete contextos, agregados Product, Stand, Inventory e StockReservation, Value Objects/Newtypes e repositórios específicos. Sem GenericRepository, CQRS completo, Event Bus genérico ou Event Sourcing. Usar consultas otimizadas por portas e outbox somente quando necessário.
+- Casos de uso coordenam transações ACID locais envolvendo múltiplos agregados quando exigido pelas invariantes; não realizar chamadas externas com transações/bloqueios de banco abertos. Preservar propriedade dos dados por contexto, atomicidade de saldos/histórico e idempotência. Não implementar regras ou agregados ainda pendentes. Seguir invariantes DOM-01.7 a DOM-01.10 em PRODUCT.md.
 
 ### Frontend — Feature First
 
