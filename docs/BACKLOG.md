@@ -57,7 +57,8 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [ ] Pós-MVP — Reavaliar base de conhecimento botânico e fontes taxonômicas (cobertura, licenças e importação), inclusive para DOM-11; não bloquear MVP.
 - [x] DOM-03 — Aprovar fotografias e apresentação comercial conforme PRODUCT.md.
 - [ ] DOM-03 — Implementar galeria de 1 a 6 fotografias, principal, ordenação, substituição, captura móvel, ampliação e identificação representativa/real; validar regras por modalidade e processamento TEC-23.
-- [ ] DOM-04 — Composição e precificação de kits.
+- [x] DOM-04 — Aprovar DOM-04.1 a DOM-04.7: composição fixa, STANDARD/UNIQUE, sem kits aninhados, estoque derivado, preço independente, reserva/baixa atômicas e identidade comercial própria.
+- [ ] DOM-04 — Implementar e testar composição, disponibilidade, precificação e histórico dos kits; testar concorrência entre avulsas e kits, componentes comuns, exemplares únicos e indisponibilidade de componentes. Detalhar reserva e persistência nos tópicos subsequentes.
 - [ ] DOM-05 — Conceito de stand virtual.
 - [ ] DOM-06 — Ciclo de vida dos stands.
 - [ ] DOM-07 — Controle de estoque.
