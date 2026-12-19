@@ -18,14 +18,14 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 
 ### Decisões tecnológicas ainda abertas
 
-- [ ] TEC-13 — Tailwind CSS e Angular CDK como estratégia complementar.
-- [ ] TEC-15 — Estratégia de renderização CSR/SSR.
 - [ ] TEC-16 — PWA.
 - [ ] TEC-17 — Caddy como proxy reverso.
 - [ ] TEC-18 — Cloudflare para DNS/CDN/proteção.
 - [ ] TEC-22 — Restic, pg_dump, frequência, retenção, RPO e RTO.
 
 ### Implementação e homologação
+
+- [ ] Implementar Angular Material + Tailwind CSS + CDK (ADR-027), validando temas, resets CSS, acessibilidade e responsividade; adotar CSR e metadados Open Graph dinâmicos via Rust para URLs públicas de stands e produtos (ADR-028), testando navegação direta, escaping, cache e prévias em redes sociais. Sem runtime Node.js em produção.
 
 - [ ] Implementar e validar bibliotecas Rust e documentação OpenAPI/Swagger (ADR-020), baseline e sistema operacional (ADR-021), processamento de imagens (ADR-022), sessões (ADR-023), precisão monetária (ADR-024), configuração e segredos (ADR-025) e login Google exclusivo (ADR-026). Verificar compatibilidade, licenças e segurança; validar qualidade de imagens, limites de upload, serialização decimal e tratamento de segredos. Homologar Checkout Pro (ADR-008).
 
