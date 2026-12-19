@@ -46,3 +46,10 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Implementar testes junto às funcionalidades, cobrindo cenários positivos, negativos, limites e regras críticas. Criar testes de regressão para defeitos corrigidos.
 - Seguir ADR-018: testes unitários Cargo Test/Vitest/Angular TestBed, integração PostgreSQL real com Testcontainers, APIs externas simuladas com wiremock e E2E críticos com Playwright; homologar integrações reais separadamente. Testes de carga com k6.
 - Respeitar quality gates e metas de cobertura do ADR-018. Não desabilitar, enfraquecer ou contornar testes para satisfazer o pipeline. Executar verificações relevantes e informar resultados e limitações; não declarar validação sem evidência.
+
+## Stack complementar
+
+- Seguir ADR-019 a ADR-026 e ADR-008; consultar a arquitetura antes de adicionar dependências, definir versões ou implementar autenticação, pagamentos, imagens e sessões. Adicionar bibliotecas aprovadas somente conforme necessidade; validar compatibilidade e licenças. Versionar lockfiles e configurações de toolchain; não usar latest em imagens de produção.
+- Manter cálculos monetários de negócio em decimal de precisão fixa, sem ponto flutuante; backend é fonte de verdade. Representar valores monetários REST como strings decimais.
+- Validar configuração obrigatória no startup; usar .env.example sem segredos, GitHub Secrets e Compose Secrets conforme ambiente. Não registrar segredos.
+- Não introduzir Tailwind, estratégia complementar CDK, PWA, Caddy, Cloudflare, Restic ou assumir CSR/SSR como decisão final enquanto TEC-13/15/16/17/18/22 estiverem pendentes.
