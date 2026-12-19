@@ -63,6 +63,18 @@ Kits não possuem taxonomia própria; usam a dos componentes. Não exigir taxono
 
 Cada produto comercializável deve possuir de uma a seis fotografias, com uma imagem principal obrigatória e complementares opcionais. Permitir captura pelo celular, seleção da galeria, substituição e ordenação manual pela gestora; permitir ampliação pelo comprador. STANDARD utiliza imagens representativas de plantas comercialmente equivalentes; UNIQUE exige fotografias do exemplar exato; KIT utiliza imagens representativas ou reais do conjunto conforme a natureza dos componentes. Informar claramente ao comprador quando as imagens são representativas e quando correspondem ao exemplar ou conjunto real. Usar acervo próprio ou imagens com autorização de uso; não usar imagens geradas por IA para representar produtos comercializados nem filtros que alterem artificialmente a aparência. Processamento conforme TEC-23/ADR-022.
 
+### DOM-04 — Composição e precificação de kits
+
+Decisões aprovadas DOM-04.1 a DOM-04.7:
+
+- Kits de composição fixa no MVP, definida pela gestora, com pelo menos duas unidades de plantas; quantidades inteiras positivas por componente. Sem personalização pelo comprador.
+- Componentes podem ser produtos STANDARD ou UNIQUE; um exemplar UNIQUE não pode aparecer em quantidade superior a uma unidade. Não permitir kits dentro de kits.
+- Kit tem identidade comercial própria: SKU, nome, descrição, fotografias e preço. Preço definido independentemente dos valores avulsos; alterações nos preços dos componentes não alteram automaticamente o preço do kit. A soma dos valores avulsos pode auxiliar a gestora na precificação.
+- Kit não possui estoque independente. Disponibilidade calculada a partir do estoque disponível de cada componente, dividindo pela quantidade exigida e arredondando para baixo; o menor resultado limita a quantidade de kits. Componente inativo ou indisponível impede a venda do kit. Venda avulsa afeta todos os kits que usam o componente, sem duplicação de estoque.
+- Reserva e baixa dos componentes devem ser atômicas, inclusive quando o carrinho reúne avulsas e kits ou múltiplos kits com componentes comuns. Não vender além da disponibilidade. Alterações de composição não modificam pedidos anteriores; preservar composição comercial no pedido.
+
+Detalhes de concorrência, expiração e liberação de reservas, ciclo de vida e modelo físico serão consolidados nos tópicos posteriores; implementação pendente.
+
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
 Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A identificação assistida por IA fica explicitamente fora do MVP; POC independente e eventual inclusão pós-MVP dependem de avaliação e aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
@@ -72,9 +84,9 @@ Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a pa
 ### Catálogo e stands
 
 - Produto avulso pode representar estoque de exemplares semelhantes ou um exemplar único com fotografia real.
-- Kit representa uma composição de produtos; o modelo deve impedir venda duplicada de componentes.
+- Kits seguem as regras aprovadas em DOM-04; sem estoque duplicado.
 - Stand é uma vitrine que referencia produtos, sem duplicar estoque. Nome, descrição, capa, URL, vídeo opcional e estados rascunho/publicado/encerrado são candidatos ao modelo.
-- Publicação programada e kits personalizados não fazem parte do escopo aprovado; avaliar separadamente.
+- Kits personalizados ficam fora do MVP conforme DOM-04. Publicação programada permanece pendente de avaliação.
 
 ### Compra e estoque
 
