@@ -40,3 +40,9 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 
 - Alterações de código via pull request em branches feature/*, fix/* ou hotfix/*, com main estável e quality gates conforme ADR-016. Não criar branch develop permanente.
 - Não implantar em produção sem aprovação manual explícita. Utilizar imagens versionadas do GHCR, Docker Compose e segredos externos; respeitar compatibilidade das migrações e validar health checks. Não declarar deploy ou rollback bem-sucedido sem evidência.
+
+## Estratégia de testes
+
+- Implementar testes junto às funcionalidades, cobrindo cenários positivos, negativos, limites e regras críticas. Criar testes de regressão para defeitos corrigidos.
+- Seguir ADR-018: testes unitários Cargo Test/Vitest/Angular TestBed, integração PostgreSQL real com Testcontainers, APIs externas simuladas com wiremock e E2E críticos com Playwright; homologar integrações reais separadamente. Testes de carga com k6.
+- Respeitar quality gates e metas de cobertura do ADR-018. Não desabilitar, enfraquecer ou contornar testes para satisfazer o pipeline. Executar verificações relevantes e informar resultados e limitações; não declarar validação sem evidência.
