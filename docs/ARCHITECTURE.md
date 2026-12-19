@@ -20,6 +20,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 012 | Hospedagem em VPS Linux com Docker Compose | Aceito; fornecedor e dimensionamento postergados para implantação |
 | 013 | Armazenamento local de imagens em volume persistente Docker | Aceito |
 | 014 | Acompanhamento de pedidos no sistema e notificações seletivas para ações do cliente | Aceito; e-mail por exceção |
+| 015 | Gmail SMTP com Lettre para e-mails transacionais | Aceito; sujeito à homologação |
 
 ## Estrutura
 
@@ -73,7 +74,7 @@ Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio in
 
 ## Comunicação com clientes
 
-A área autenticada é a fonte de acompanhamento dos pedidos. Notificações externas somente quando houver ação necessária do cliente ou obrigação legal. Não introduzir comunicação promocional, notificações rotineiras ou plataforma de mensageria. Canal externo aprovado: e-mail. Não notificar rejeição de pagamento por e-mail. Proposta: porta de notificação com adaptador de e-mail, envio confiável e idempotente, sem dados sensíveis na mensagem. Provedor ainda não escolhido. Webhooks e conciliação dos provedores continuam independentes dessa política.
+A área autenticada é a fonte de acompanhamento dos pedidos. Notificações externas somente quando houver ação necessária do cliente ou obrigação legal. Não introduzir comunicação promocional, notificações rotineiras ou plataforma de mensageria. Canal externo aprovado: e-mail. Não notificar rejeição de pagamento por e-mail. Proposta: porta de notificação com adaptador de e-mail, envio confiável e idempotente, sem dados sensíveis na mensagem. Provedor inicial aprovado: conta Gmail exclusiva do Ibaretama, SMTP autenticado com STARTTLS (smtp.gmail.com:587), autenticação em duas etapas e senha de aplicativo, se disponível na conta. Utilizar Lettre no adaptador SMTP genérico da porta EmailProvider. Manter credenciais fora do código, GitHub e logs. Validar disponibilidade da senha de aplicativo, cotas, termos de uso, entregabilidade e acesso SMTP de saída na VPS antes da produção. Persistir tentativas e falhas, aplicar reenvio limitado e evitar duplicidades; aceitação SMTP não garante entrega. Resend, Brevo e SES ficam fora do MVP, salvo impedimento na homologação. Webhooks e conciliação dos provedores continuam independentes dessa política.
 
 ## Qualidade e operação
 
