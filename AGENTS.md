@@ -14,3 +14,24 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Valide autorização no servidor, integridade monetária, concorrência de estoque, idempotência e tratamento de falhas.
 - Execute os testes disponíveis e informe resultados e limitações; não declare homologação sem evidência.
 - Não inicie funcionalidades ainda indefinidas sem esclarecer os critérios de aceitação.
+
+## Diretrizes arquiteturais e de qualidade
+
+### Backend — Arquitetura Hexagonal + DDD
+
+- Combinar Arquitetura Hexagonal (Ports and Adapters) com Domain-Driven Design (DDD), preservando o monólito modular.
+- Organizar módulos por domínio de negócio, com linguagem ubíqua, regras e invariantes explícitas.
+- Manter domínio e casos de uso independentes de Axum, SQLx, banco de dados e serviços externos; dependências apontam para o núcleo. Adaptadores implementam as portas necessárias.
+- Aplicar DDD de forma pragmática: não criar camadas, traits ou abstrações sem necessidade concreta.
+
+### Frontend — Feature First
+
+- Organizar o frontend por funcionalidades de negócio (Feature First), agrupando componentes, rotas, serviços, modelos, estado e testes relacionados à mesma feature, conforme necessário.
+- Manter funcionalidades coesas, com fronteiras claras. Compartilhar somente elementos efetivamente reutilizáveis; evitar organização global exclusivamente por tipo técnico.
+
+### Regra geral — Clean Code e SOLID
+
+- Adotar Clean Code e SOLID como premissas obrigatórias de desenvolvimento no backend e frontend.
+- Priorizar nomes expressivos, responsabilidades bem definidas, baixo acoplamento, alta coesão, funções legíveis e código testável.
+- Aplicar os princípios SOLID de forma idiomática à linguagem, respeitando KISS e YAGNI; não introduzir abstrações ou complexidade apenas para reproduzir padrões.
+- Considerar essas diretrizes na implementação, refatoração e revisão de código.
