@@ -13,7 +13,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 005 | Loja única, sem multitenancy ou marketplace | Aceito |
 | 006 | RBAC simples ADMIN, MANAGER, CUSTOMER | Aceito |
 | 007 | Sessão server-side PostgreSQL com cookie e tower-sessions | Aceito; sujeito à homologação |
-| 008 | Checkout Pro hospedado | Proposto |
+| 008 | Checkout Pro hospedado (TEC-27) | Aceito; sujeito à homologação |
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
 | 010 | Angular Material como biblioteca de componentes visuais | Aceito |
 | 011 | Angular Signals + Services para gerenciamento de estado | Aceito |
@@ -25,10 +25,17 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 017 | Observabilidade enxuta com tracing, health checks e auditoria PostgreSQL | Aceito |
 | 018 | Pirâmide de testes e quality gates automatizados | Aceito |
 | 019 | Frontend Angular único, layouts separados e lazy loading por feature (TEC-14) | Aceito |
+| 020 | Bibliotecas Rust e OpenAPI (TEC-19/20) | Aceito |
+| 021 | Baseline de versões e Ubuntu Server LTS (TEC-21/29) | Aceito; compatibilidade a validar |
+| 022 | Processamento de imagens (TEC-23) | Aceito |
+| 023 | Política de sessões (TEC-24) | Aceito |
+| 024 | Precisão monetária decimal (TEC-25) | Aceito |
+| 025 | Configuração e segredos (TEC-26) | Aceito |
+| 026 | Login Google exclusivo e cadastro automático (TEC-28) | Aceito |
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA permanece candidato. Fornecedor, região e versões ainda não escolhidos.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA permanece candidato. Fornecedor, região e capacidade da VPS postergados para implantação; baseline de versões no ADR-021.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
 
@@ -42,13 +49,13 @@ Uma única aplicação Angular, com Standalone Components, Angular Router, React
 
 ## Stack backend
 
-Rust, Axum, Tokio e SQLx são a base escolhida. Um único crate Cargo, organizado por módulos de negócio, com SQL explícito e migrações SQLx. Bibliotecas candidatas: Serde, Reqwest, Tower, openidconnect, tower-sessions, tower-sessions-sqlx-store, rust_decimal, thiserror, tracing e utoipa. Validar versões compatíveis e segurança nas POCs; não adicionar dependências sem necessidade.
+Rust, Axum, Tokio e SQLx são a base escolhida. Um único crate Cargo, organizado por módulos de negócio, com SQL explícito e migrações SQLx. Seleção aprovada (TEC-19): axum, tokio, sqlx, serde, serde_json, reqwest, tower, tower-http, openidconnect, tower-sessions, tower-sessions-sqlx-store, rust_decimal, uuid, chrono, thiserror, anyhow (fronteiras da aplicação), validator, lettre, image, webp (quando necessário), tracing, tracing-subscriber, utoipa e utoipa-swagger-ui. Validar versões compatíveis e segurança nas POCs; não adicionar dependências sem necessidade.
 
 ## Identidade e segurança
 
-GIS estabelece identidade; o backend controla autorização. Proposta: Angular recebe ID token, backend verifica assinatura, emissor, audiência, expiração e nonce vinculado ao login quando aplicável, protege contra CSRF e cria sessão própria. Identidade externa identificada por (issuer, subject), não por e-mail. Não vincular contas automaticamente por coincidência de e-mail. Escopos mínimos; não pedir acesso a Gmail, Drive ou YouTube.
+GIS é o único provedor de login no MVP; cadastro automático no primeiro login válido, catálogo público e autenticação obrigatória para finalizar compra ou acessar área pessoal. Sem senha própria, magic link, Apple ou Facebook. Recuperação da conta Google pelo próprio Google. GIS estabelece identidade; o backend controla autorização. Fluxo aprovado: Angular recebe ID token, backend verifica assinatura, emissor, audiência, expiração e nonce vinculado ao login quando aplicável, protege contra CSRF e cria sessão própria. Identidade externa identificada por (issuer, subject), não por e-mail. Não vincular contas automaticamente por coincidência de e-mail. Escopos mínimos; não pedir acesso a Gmail, Drive ou YouTube.
 
-Novos clientes recebem exclusivamente CUSTOMER; privilégios administrativos concedidos explicitamente. RBAC no servidor e verificação de propriedade dos pedidos. Sessão server-side aprovada com tower-sessions e persistência PostgreSQL (tower-sessions-sqlx-store, compatibilidade a homologar). Cookie contém identificador opaco de sessão, com HttpOnly, Secure e SameSite=Lax; rotação após login e mudança de privilégio, expiração, revogação no logout e limpeza de sessões expiradas. Proteger operações mutáveis contra CSRF. Não utilizar Redis nem JWT próprio para sessões. Tempos de expiração e política de sessões simultâneas serão definidos posteriormente. Não armazenar credenciais de sessão em localStorage. MFA nas contas administrativas é recomendação, não garantia de MFA verificável pelo GIS.
+Novos clientes recebem exclusivamente CUSTOMER; privilégios administrativos concedidos explicitamente. RBAC no servidor e verificação de propriedade dos pedidos. Sessão server-side aprovada com tower-sessions e persistência PostgreSQL (tower-sessions-sqlx-store, compatibilidade a homologar). Cookie contém identificador opaco de sessão, com HttpOnly, Secure e SameSite=Lax; rotação após login e mudança de privilégio, expiração, revogação no logout e limpeza de sessões expiradas. Proteger operações mutáveis contra CSRF. Não utilizar Redis nem JWT próprio para sessões. TEC-24: clientes com expiração por inatividade de 7 dias e duração absoluta de 30 dias; ADMIN/MANAGER com 30 minutos de inatividade e duração absoluta de 12 horas. Sessões simultâneas permitidas; aplicar ambos os limites no servidor, revogar no logout e invalidar sessões afetadas por alteração de privilégio. Não armazenar credenciais de sessão em localStorage. MFA nas contas administrativas é recomendação, não garantia de MFA verificável pelo GIS.
 
 ### Matriz de autorização (ADR-006)
 
@@ -59,13 +66,13 @@ Novos clientes recebem exclusivamente CUSTOMER; privilégios administrativos con
 | Autorizar estornos e alterar configurações comerciais | Sim | Não | Não |
 | Gerenciar usuários e atribuir privilégios | Sim | Não | Não |
 
-RBAC nativo, sem Keycloak ou permissões dinâmicas no MVP. Negar por padrão operações não autorizadas; validar propriedade de recursos no backend. Route Guards Angular apenas para navegação. Invalidar sessões afetadas por mudanças de privilégios. Definir procedimento seguro de criação do primeiro ADMIN antes da produção. A política de cadastro e alternativa ao login Google permanecem a detalhar.
+RBAC nativo, sem Keycloak ou permissões dinâmicas no MVP. Negar por padrão operações não autorizadas; validar propriedade de recursos no backend. Route Guards Angular apenas para navegação. Invalidar sessões afetadas por mudanças de privilégios. Definir procedimento seguro de criação do primeiro ADMIN antes da produção. Cadastro automático e login exclusivamente Google aprovados no ADR-026; sem alternativa de login no MVP.
 
 ## Domínio e persistência
 
 Entidades candidatas: User, UserIdentity, CustomerProfile, Address, Product, KitComponent, Stand, StandItem, Inventory, StockReservation, Cart, Order, OrderItem, Payment, Refund, Shipment. Sem StoreMembership ou tenant_id. Configuração comercial global. Modelo final depende das regras de kits e estoque.
 
-PostgreSQL: integridade referencial, restrições de unicidade, transações para reservas e operações financeiras. rust_decimal::Decimal/NUMERIC ou valores inteiros em centavos com arredondamento explícito. Estados de pagamento, pedido e envio separados. Auditoria sem registrar segredos ou dados pessoais desnecessários.
+PostgreSQL: integridade referencial, restrições de unicidade, transações para reservas e operações financeiras. TEC-25: rust_decimal::Decimal no Rust, NUMERIC no PostgreSQL, strings decimais em JSON/REST, strings decimais ou centavos inteiros no Angular para apresentação. Cálculos definitivos no backend; não usar ponto flutuante em cálculos monetários de negócio. Definir escala e arredondamento explícitos conforme regras comerciais. Estados de pagamento, pedido e envio separados. Auditoria sem registrar segredos ou dados pessoais desnecessários.
 
 ## Integrações
 
@@ -75,7 +82,7 @@ PostgreSQL: integridade referencial, restrições de unicidade, transações par
 | Mercado Pago | https://www.mercadopago.com.br/developers/pt |
 | SuperFrete | https://developers.superfrete.com/ |
 
-Mercado Pago: porta PaymentProvider para iniciar checkout, consultar, cancelar quando suportado, estornar e validar notificações. Verificar assinatura, consultar estado oficial e conferir pedido, valor e moeda; usar idempotência e conciliação. Não armazenar PAN/CVV. Redirecionamento do navegador não prova pagamento. Validar tarifas, expiração e modalidades em POC.
+Mercado Pago: Checkout Pro hospedado aprovado (ADR-008), sem coleta direta de dados de cartão. Porta PaymentProvider para iniciar checkout, consultar, cancelar quando suportado, estornar e validar notificações. Verificar assinatura, consultar estado oficial e conferir pedido, valor e moeda; usar idempotência e conciliação. Não armazenar PAN/CVV. Redirecionamento do navegador não prova pagamento. Validar tarifas, expiração e modalidades em POC.
 
 SuperFrete: porta ShippingProvider para cotar, contratar, obter etiqueta, rastrear e cancelar quando suportado. Persistir identificação do serviço e cotação escolhida. Validar dimensões, peso, saldo, vigência da cotação e elegibilidade de plantas. Evitar duplicidade na compra de etiquetas; reconciliar chamadas de resultado incerto. Não presumir autorização para transporte de plantas vivas.
 
@@ -83,13 +90,13 @@ GIS: configurar client ID, origens e domínios autorizados; validar login em nav
 
 ## Hospedagem
 
-Uma VPS Linux com Docker Compose hospeda os arquivos estáticos Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Proposta: Caddy como proxy reverso HTTPS, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN. Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento e destino de backups antes da produção; a escolha da VPS fica para a implantação. Sem Kubernetes ou banco gerenciado por padrão.
+Uma VPS Linux (Ubuntu Server 26.04 LTS como referência) com Docker Compose hospeda o frontend Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Proposta: Caddy como proxy reverso HTTPS, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN. Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento e destino de backups antes da produção; a escolha da VPS fica para a implantação. Sem Kubernetes ou banco gerenciado por padrão.
 
 ## Armazenamento de imagens
 
 Utilizar volume Docker persistente dedicado às fotografias e PostgreSQL para metadados e referências. O backend valida formato, tamanho e dimensões, corrige orientação, remove EXIF (inclusive GPS) e gera variantes WebP otimizadas. Resoluções iniciais sugeridas: 300, 800 e 1600 px no maior lado, sem ampliar a imagem original. Limitar recursos de decodificação, gerar nomes internos seguros e restringir uploads a usuários autorizados. Incluir imagens e metadados em backups externos consistentes, com restauração testada.
 
-Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio independente do sistema de arquivos. Não introduzir MinIO, S3 ou R2 no MVP; reavaliar somente se necessário. Política de retenção de originais e limites de upload será detalhada na implementação.
+Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio independente do sistema de arquivos. Não introduzir MinIO, S3 ou R2 no MVP; reavaliar somente se necessário. TEC-23: image para decodificação, orientação, validação e redimensionamento; webp para compressão ajustável quando necessário. Aceitar JPEG, PNG e WebP, até 15 MB por foto e 50 megapixels; gerar WebP com qualidade inicial 85%, ajustável após validação visual. Preservar proporções e fidelidade cromática, sem filtros que alterem a aparência das plantas. Não reter originais. Aplicar limites de memória/CPU e validar conteúdo real, não apenas extensão.
 
 ## Comunicação com clientes
 
@@ -112,6 +119,24 @@ Auditoria de negócio persistida em PostgreSQL, distinta dos logs técnicos: alt
 Pirâmide de testes: Cargo Test no backend; Vitest e Angular TestBed no frontend; Testcontainers com PostgreSQL real para integração; wiremock para simulação de APIs externas em Rust; Playwright para E2E; k6 para carga. Cobertura com cargo-llvm-cov e Vitest Coverage. Homologação de serviços externos separada dos testes simulados. Testar concorrência de estoque e kits, alterações de preço, cálculos monetários, idempotência de pagamentos e contratação de frete, autorização por recurso, expiração e revogação de sessões, CSRF, notificações e validação de uploads.
 
 Quality gates no GitHub Actions: formatação/lint sem violações, compilação obrigatória, todos os testes unitários, de integração e E2E críticos aprovados, nenhuma vulnerabilidade crítica conhecida sem tratamento. Metas iniciais de cobertura: 80% geral e 90% ou superior nas regras críticas, sem substituir a análise de cenários. Exigir testes de regressão para defeitos corrigidos. Definir configuração de cobertura, critérios de carga e versões compatíveis durante implementação e homologação.
+
+## Decisões complementares aprovadas
+
+### Documentação REST (TEC-20)
+
+OpenAPI 3.1 gerado do código Rust via utoipa, Swagger UI em desenvolvimento e restrito ou desabilitado em produção. Validar conformidade e compatibilidade da geração; não publicar segredos ou exemplos com dados reais.
+
+### Baseline de versões (TEC-21/29)
+
+Referências aprovadas, não matriz homologada: Angular 22.3.x, Angular Material/CDK 22.x, Node.js 24 LTS, Rust 1.100.x (Edition 2024), PostgreSQL 18.x, OpenAPI 3.1, Docker Compose V2, Ubuntu Server 26.04 LTS. Tailwind CSS 4.x é referência somente se TEC-13 for aprovado. Confirmar disponibilidade, suporte de segurança e compatibilidade antes de fixar versões; registrar ajustes necessários. Versionar Cargo.lock, package-lock.json, rust-toolchain.toml e .nvmrc; fixar versões/digests das imagens Docker, sem latest em produção.
+
+### Configuração e segredos (TEC-26)
+
+Desenvolvimento: .env local não versionado; .env.example sem segredos. CI/CD: GitHub Secrets. Produção: Docker Compose Secrets (arquivos montados, protegidos no host) e variáveis de ambiente para configurações não sensíveis. Validar configuração obrigatória ao inicializar, falhar de forma segura e não registrar valores secretos. Não presumir criptografia automática de segredos pelo Compose.
+
+### Decisões ainda pendentes
+
+TEC-13 Tailwind CSS e CDK como estratégia complementar; TEC-15 CSR/SSR; TEC-16 PWA; TEC-17 Caddy; TEC-18 Cloudflare; TEC-22 Restic/pg_dump, frequência, retenção, RPO e RTO. Nenhuma dessas propostas foi aprovada neste bloco. Fornecedor, região, dimensionamento e contratação da VPS ficam para implantação.
 
 ## Qualidade e operação
 
