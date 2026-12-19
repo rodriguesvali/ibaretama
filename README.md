@@ -11,7 +11,7 @@ E-commerce de loja única especializado na comercialização de suculentas avuls
 
 ## Estado
 
-Concepção inicial. Não há implementação ou integração homologada. As especificações distinguem decisões aceitas de propostas e pendências. A documentação é a fonte de verdade compartilhada entre ChatGPT e Codex.
+Planejamento conceitual das fases 1–7 aprovado integralmente em 19/12/2026 após revisão do relatório v0.1. Não há implementação, integração homologada ou produção autorizada. As especificações distinguem decisões aprovadas, parâmetros condicionais e pendências de execução. A documentação é a fonte de verdade compartilhada entre ChatGPT e Codex. A próxima etapa é a onda 0 (POCs de risco), seguida pelas ondas FIN-01 de BACKLOG.md. Envio de suculentas exclusivamente em raiz nua, condicionado à elegibilidade e documentação aplicáveis; DOM-11 (IA) permanece pós-MVP.
 
 ## Escopo negativo
 
