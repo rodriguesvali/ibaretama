@@ -22,6 +22,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 014 | Acompanhamento de pedidos no sistema e notificações seletivas para ações do cliente | Aceito; e-mail por exceção |
 | 015 | Gmail SMTP com Lettre para e-mails transacionais | Aceito; sujeito à homologação |
 | 016 | GitHub Actions, GHCR, GitHub Flow e deploy manualmente autorizado | Aceito |
+| 017 | Observabilidade enxuta com tracing, health checks e auditoria PostgreSQL | Aceito |
 
 ## Estrutura
 
@@ -93,6 +94,12 @@ A área autenticada é a fonte de acompanhamento dos pedidos. Notificações ext
 GitHub Flow: main estável, branches feature/*, fix/* e hotfix/*, tags vX.Y.Z para releases, sem develop permanente. Alterações de código via pull request e quality gates antes do merge. CI verifica formatação, lint, TypeScript, testes e builds Angular/Rust, auditoria de dependências e testes de integração PostgreSQL/E2E dos fluxos críticos. Ferramentas específicas de testes serão decididas no TEC-12.
 
 Após merge, construir imagens Docker e publicar no GitHub Container Registry (GHCR), identificadas por commit e digest imutável; releases versionadas. Deploy na VPS via Docker Compose somente após autorização manual, utilizando credenciais de privilégio mínimo e segredos externos. Controlar migrações, validar health checks e prever rollback de imagens quando compatível com o esquema; não presumir reversibilidade de migrações. Ambientes: desenvolvimento local, testes efêmeros na CI e produção na VPS. Staging permanente somente se necessário. Configuração de proteção de branches, workflows, acesso à VPS e estratégia de aprovação serão homologados antes da produção.
+
+## Observabilidade (ADR-017)
+
+Utilizar tracing, tracing-subscriber e tower-http para logs estruturados JSON em stdout, com request ID, duração, status HTTP e níveis configuráveis. Docker deve limitar tamanho e retenção dos logs. Não registrar tokens, cookies, credenciais ou dados pessoais desnecessários. Endpoints /health/live e /health/ready verificam respectivamente vitalidade e prontidão (incluindo PostgreSQL), sem expor detalhes sensíveis. Monitoramento HTTP externo simples e acompanhamento de recursos da VPS; fornecedor, limites e retenção a definir na implantação. Monitorar falhas de integrações e backups.
+
+Auditoria de negócio persistida em PostgreSQL, distinta dos logs técnicos: alterações de preço, estoque e privilégios, cancelamentos, autorização de estornos, confirmações de pagamento e contratação de frete. Registrar ator (usuário ou sistema), operação, recurso e data/hora, com acesso restrito e política de retenção a definir. Prometheus, Grafana, Loki, Jaeger, Elasticsearch e OpenTelemetry Collector ficam fora do MVP.
 
 ## Qualidade e operação
 
