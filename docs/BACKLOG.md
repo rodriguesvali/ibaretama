@@ -5,7 +5,7 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 | Épico | Entrega / saída esperada |
 |---|---|
 | E01 — Validação externa | POCs GIS, Mercado Pago e SuperFrete; evidências e limitações documentadas |
-| E02 — Fundação | Estrutura modular, banco, migrações, configuração, CI e testes básicos |
+| E02 — Fundação | Crate Rust/Axum modular, SQLx/PostgreSQL, migrações, configuração, CI e testes básicos |
 | E03 — Identidade | Login GIS, sessão, autorização e proteção de recursos |
 | E04 — Catálogo | Cadastro mobile de produtos, fotografias, kits e estoque |
 | E05 — Stands | Publicação de vitrines e links compartilháveis |
@@ -20,6 +20,7 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 - [ ] Validar obrigações fiscais e fitossanitárias (IMA/RENASEM e trânsito vegetal conforme atividade e destino).
 - [ ] Homologar cotação, contratação, etiqueta e rastreamento SuperFrete; confirmar saldo e custos.
 - [ ] Homologar Mercado Pago: checkout, taxas efetivas, PIX, cartão, parcelamento, expiração, webhook, estorno e conciliação.
+- [ ] Validar stack Rust: compilação e execução Docker, transações concorrentes SQLx, sessão PostgreSQL e bibliotecas de segurança.
 - [ ] Homologar GIS: origens, login móvel, proteção CSRF e recuperação de sessão.
 - [ ] Aprovar RBAC, sessão, política de cadastro e alternativa para usuários sem Google.
 - [ ] Detalhar estoque, kits, stands, embalagem, cancelamentos e devoluções com a gestora.
