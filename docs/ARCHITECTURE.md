@@ -80,6 +80,8 @@ RBAC nativo, sem Keycloak ou permissões dinâmicas no MVP. Negar por padrão op
 
 ## Domínio e persistência
 
+DOM-01: separar identidade botânica reutilizável, modalidade comercial e atributos descritivos, conforme PRODUCT.md. Product é o conceito comercial comum às modalidades STANDARD, UNIQUE e KIT. BotanicalFamily, BotanicalGenus, BotanicalSpecies e PlantIdentity são conceitos candidatos, não tabelas ou agregados aprovados; representar cultivares, híbridos e identificações incompletas sem exigir uma espécie artificial. A taxonomia não determina preço, estoque ou SKU. Definir cardinalidades, atributos, fontes de referência e limites de agregados nos próximos tópicos de domínio.
+
 Entidades candidatas: User, UserIdentity, CustomerProfile, Address, Product, KitComponent, Stand, StandItem, Inventory, StockReservation, Cart, Order, OrderItem, Payment, Refund, Shipment. Sem StoreMembership ou tenant_id. Configuração comercial global. Modelo final depende das regras de kits e estoque.
 
 PostgreSQL: integridade referencial, restrições de unicidade, transações para reservas e operações financeiras. TEC-25: rust_decimal::Decimal no Rust, NUMERIC no PostgreSQL, strings decimais em JSON/REST, strings decimais ou centavos inteiros no Angular para apresentação. Cálculos definitivos no backend; não usar ponto flutuante em cálculos monetários de negócio. Definir escala e arredondamento explícitos conforme regras comerciais. Estados de pagamento, pedido e envio separados. Auditoria sem registrar segredos ou dados pessoais desnecessários.
