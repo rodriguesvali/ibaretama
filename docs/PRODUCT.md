@@ -33,9 +33,13 @@ Separar três dimensões independentes:
 - Modalidade comercial: STANDARD (plantas comercialmente equivalentes), UNIQUE (exemplar individualizado) e KIT (composição de produtos).
 - Características descritivas e comerciais: porte, cor, hábito de crescimento, luminosidade, dificuldade de cultivo, raridade comercial, variegação, cristatação e outras pertinentes. Não confundir atributos com níveis taxonômicos.
 
-Uma identidade botânica pode ser compartilhada por diversos produtos com preços, tamanhos, fotos e estoques distintos. Kits podem reunir identidades botânicas diferentes por meio dos componentes. A identificação botânica não substitui o SKU ou a identidade comercial do produto. Avaliar bases taxonômicas externas (POWO, WFO, GBIF, Flora e Funga do Brasil) como auxílio de cadastro, sem integração ou fornecedor aprovados nesta etapa.
+Uma identidade botânica pode ser compartilhada por diversos produtos com preços, tamanhos, fotos e estoques distintos. Kits podem reunir identidades botânicas diferentes por meio dos componentes. A identificação botânica não substitui o SKU ou a identidade comercial do produto. Bases taxonômicas externas e catálogo botânico previamente alimentado ficam fora do MVP, conforme DOM-02.
 
 Atributos obrigatórios, vocabulários controlados, estrutura taxonômica definitiva, ciclo de vida do produto e regras detalhadas de kits/estoque permanecem a definir.
+
+### DOM-02 — Cadastro botânico manual no MVP
+
+A gestora possui conhecimento suficiente para cadastrar corretamente as plantas. Não construir base de conhecimento botânico independente ou previamente alimentada, importador taxonômico, integração com APIs botânicas ou enciclopédia no MVP. Preservar as três dimensões aprovadas no DOM-01 e admitir identificação incompleta. Priorizar cadastro manual simples; campos obrigatórios, estrutura de persistência e eventual reutilização de informações entre produtos ainda serão definidos. WCVP e demais fontes externas podem ser reavaliados pós-MVP, inclusive no contexto do DOM-11.
 
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
