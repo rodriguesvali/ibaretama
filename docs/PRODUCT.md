@@ -20,7 +20,7 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 | RF-06 | Autenticar usuários via Google Identity Services (GIS). | Aceito |
 | RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Proposto |
 | RF-08 | Disponibilizar histórico, situação do pedido e rastreamento na área autenticada do cliente. | Aceito |
-| RF-10 | Notificar o cliente seletivamente quando houver ação necessária de sua parte. | Aceito; canal e gatilhos a definir |
+| RF-10 | Notificar o cliente seletivamente quando houver ação necessária de sua parte. | Aceito; e-mail por exceção |
 | RF-09 | Confirmar pagamentos automaticamente, permitir estornos e conciliação. | Proposto |
 
 ## Regras de negócio (propostas)
@@ -52,7 +52,7 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 ### Acompanhamento e comunicação
 
 - O cliente acompanha seus próprios pedidos no sistema, incluindo pagamentos, preparação, despacho, rastreamento e eventuais ocorrências.
-- Não enviar notificações rotineiras de mudança de status nem mensagens promocionais no MVP. Notificar seletivamente quando uma ação do cliente for necessária para resolver uma pendência do pedido. Exemplos candidatos: corrigir endereço, regularizar pagamento ou resolver uma ocorrência de entrega. Canal, gatilhos, prazos e política de reenvio ainda serão definidos.
+- Não enviar notificações rotineiras de mudança de status nem mensagens promocionais no MVP. Notificar seletivamente quando uma ação do cliente for necessária para resolver uma pendência do pedido. Enviar e-mail quando for necessário corrigir endereço, intervir em ocorrência de entrega, decidir sobre indisponibilidade de produto ou retirar encomenda em agência. Pagamento rejeitado é tratado no checkout e consultável na área autenticada, sem e-mail; resultados assíncronos também são refletidos no sistema. Prazos e política de reenvio ainda serão definidos.
 - A pendência e a ação solicitada devem estar disponíveis na área autenticada. Validar obrigações legais de confirmação e comunicação antes da produção; comunicações obrigatórias são exceções à política de redução de notificações.
 
 ## Critérios mínimos de aceitação
