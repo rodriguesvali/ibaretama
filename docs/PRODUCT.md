@@ -75,6 +75,17 @@ Decisões aprovadas DOM-04.1 a DOM-04.7:
 
 Detalhes de concorrência, expiração e liberação de reservas, ciclo de vida e modelo físico serão consolidados nos tópicos posteriores; implementação pendente.
 
+### DOM-05 — Conceito de stand virtual
+
+Decisões aprovadas DOM-05.1 a DOM-05.9:
+
+- Stand é uma vitrine comercial temática, contendo referências a plantas avulsas e kits cadastrados. Relacionamento N:N: um produto pode participar de vários stands simultaneamente, sem duplicação de cadastro, preço ou estoque. Preços e disponibilidade são provenientes do produto e das regras de estoque/kit; não há preços nem estoque próprios do stand.
+- Cada stand possui URL exclusiva com slug amigável e metadados Open Graph próprios, conforme TEC-15/ADR-028. Link de vídeo do YouTube opcional; integração com API do YouTube desnecessária no MVP.
+- Gestora define a ordem dos produtos manualmente. Produtos esgotados permanecem visíveis, identificados como esgotados e sem possibilidade de compra enquanto indisponíveis. Carrinho único compartilhado entre stands; não separar pedidos por stand.
+- Atributos: identificador, título, descrição, slug e status obrigatórios; fotografia de capa e pelo menos um produto associado obrigatórios para publicação; ordem dos produtos configurável; link de vídeo opcional; datas de criação, publicação e atualização preenchidas automaticamente quando aplicáveis.
+
+Ciclo de vida, transições, regras de alteração após publicação e encerramento, publicação programada e tratamento de URLs nessas situações serão decididos no DOM-06. Limites de agregados e modelo físico permanecem pendentes.
+
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
 Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A identificação assistida por IA fica explicitamente fora do MVP; POC independente e eventual inclusão pós-MVP dependem de avaliação e aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
@@ -85,7 +96,7 @@ Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a pa
 
 - Produto avulso pode representar estoque de exemplares semelhantes ou um exemplar único com fotografia real.
 - Kits seguem as regras aprovadas em DOM-04; sem estoque duplicado.
-- Stand é uma vitrine que referencia produtos, sem duplicar estoque. Nome, descrição, capa, URL, vídeo opcional e estados rascunho/publicado/encerrado são candidatos ao modelo.
+- Stands seguem as regras aprovadas em DOM-05; estados e transições ainda serão definidos no DOM-06.
 - Kits personalizados ficam fora do MVP conforme DOM-04. Publicação programada permanece pendente de avaliação.
 
 ### Compra e estoque
