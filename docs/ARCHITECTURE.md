@@ -24,6 +24,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 016 | GitHub Actions, GHCR, GitHub Flow e deploy manualmente autorizado | Aceito |
 | 017 | Observabilidade enxuta com tracing, health checks e auditoria PostgreSQL | Aceito |
 | 018 | Pirâmide de testes e quality gates automatizados | Aceito |
+| 019 | Frontend Angular único, layouts separados e lazy loading por feature (TEC-14) | Aceito |
 
 ## Estrutura
 
@@ -33,7 +34,11 @@ Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout
 
 ## Stack frontend
 
-Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS, aplicação única com layouts separados, CSR permanecem propostas a confirmar; ferramentas de testes definidas no ADR-018. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
+Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS e CSR permanecem propostas a confirmar; ferramentas de testes definidas no ADR-018. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
+
+### Organização frontend (ADR-019 / TEC-14)
+
+Uma única aplicação Angular, com Standalone Components, Angular Router, Reactive Forms e HttpClient. Layouts storefront (/) e administration (/admin) independentes visualmente, com lazy loading por feature e sem preloading administrativo para visitantes. Estrutura Feature First: core para serviços transversais, shared para componentes efetivamente reutilizados, layouts para shells de navegação e features para funcionalidades coesas (incluindo administration). Criar pastas e abstrações conforme necessidade. Autenticação compartilhada na mesma origem; guards de navegação não substituem RBAC e autorização por recurso no backend. Um build e uma imagem Docker frontend; Caddy permanece proposta de proxy/servidor estático (TEC-17). A estratégia CSR/SSR permanece pendente (TEC-15). Separação física futura somente se justificada.
 
 ## Stack backend
 
