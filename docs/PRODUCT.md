@@ -37,6 +37,10 @@ Uma identidade botânica pode ser compartilhada por diversos produtos com preço
 
 Atributos obrigatórios, vocabulários controlados, estrutura taxonômica definitiva, ciclo de vida do produto e regras detalhadas de kits/estoque permanecem a definir.
 
+### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
+
+Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A inclusão em produção/MVP depende dos resultados da POC e de aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
+
 ## Regras de negócio (propostas)
 
 ### Catálogo e stands
@@ -82,4 +86,4 @@ Atributos obrigatórios, vocabulários controlados, estrutura taxonômica defini
 
 ## Fora do MVP ou pendente
 
-Multitenancy e marketplace excluídos definitivamente do escopo. Magic link e outros métodos de login além de Google ficam fora do MVP. IA, cupons, fidelidade, notificações promocionais e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
+Multitenancy e marketplace excluídos definitivamente do escopo. Magic link e outros métodos de login além de Google ficam fora do MVP. IA em produção (POC DOM-11 aprovada), cupons, fidelidade, notificações promocionais e funcionalidades fiscais automatizadas não aprovadas para MVP. Obrigações fiscais e fitossanitárias reais precisam ser atendidas antes da produção, independentemente de automação.
