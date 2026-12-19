@@ -16,6 +16,8 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 
 ## Pendências prioritárias
 
+- [ ] Implementar estratégia de testes ADR-018 (Cargo Test, Vitest, Angular TestBed, Testcontainers/PostgreSQL, wiremock, Playwright, k6, cargo-llvm-cov e Vitest Coverage), quality gates e metas de cobertura; definir critérios de carga e validar compatibilidade das ferramentas. Homologar integrações reais separadamente.
+
 - [ ] Implementar observabilidade ADR-017: logs estruturados e correlação, rotação Docker, health checks, monitoramento HTTP externo e recursos da VPS, auditoria de negócio e testes de proteção de dados; definir retenção e limites operacionais.
 
 - [ ] Confirmar SuperFrete e transportadoras autorizadas para suculentas, inclusive raiz nua, documentação, origem/destino e responsabilidade por avarias; bloquear modalidades não elegíveis.
