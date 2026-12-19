@@ -34,10 +34,14 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 026 | Login Google exclusivo e cadastro automático (TEC-28) | Aceito |
 | 027 | Tailwind CSS e Angular CDK complementares ao Angular Material (TEC-13) | Aceito |
 | 028 | CSR com Open Graph dinâmico via Rust (TEC-15) | Aceito |
+| 029 | PWA fora do MVP (TEC-16) | Aceito |
+| 030 | Caddy como servidor web e proxy reverso (TEC-17) | Aceito |
+| 031 | Cloudflare para DNS, CDN e proteção (TEC-18) | Aceito; sujeito à homologação |
+| 032 | Backup externo criptografado com Restic e pg_dump (TEC-22) | Aceito |
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA permanece candidato. Fornecedor, região e capacidade da VPS postergados para implantação; baseline de versões no ADR-021.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA fica fora do MVP. Fornecedor, região e capacidade da VPS postergados para implantação; baseline de versões no ADR-021.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
 
@@ -47,11 +51,11 @@ Angular e TypeScript como base, com organização Feature First conforme AGENTS.
 
 ### Organização frontend (ADR-019 / TEC-14)
 
-Uma única aplicação Angular, com Standalone Components, Angular Router, Reactive Forms e HttpClient. Layouts storefront (/) e administration (/admin) independentes visualmente, com lazy loading por feature e sem preloading administrativo para visitantes. Estrutura Feature First: core para serviços transversais, shared para componentes efetivamente reutilizados, layouts para shells de navegação e features para funcionalidades coesas (incluindo administration). Criar pastas e abstrações conforme necessidade. Autenticação compartilhada na mesma origem; guards de navegação não substituem RBAC e autorização por recurso no backend. Um build e uma imagem Docker frontend; Caddy permanece proposta de proxy/servidor estático (TEC-17). CSR é a estratégia aprovada (TEC-15), com arquivos estáticos e sem runtime Node.js em produção. Separação física futura somente se justificada.
+Uma única aplicação Angular, com Standalone Components, Angular Router, Reactive Forms e HttpClient. Layouts storefront (/) e administration (/admin) independentes visualmente, com lazy loading por feature e sem preloading administrativo para visitantes. Estrutura Feature First: core para serviços transversais, shared para componentes efetivamente reutilizados, layouts para shells de navegação e features para funcionalidades coesas (incluindo administration). Criar pastas e abstrações conforme necessidade. Autenticação compartilhada na mesma origem; guards de navegação não substituem RBAC e autorização por recurso no backend. Um build e uma imagem Docker frontend; Caddy é o proxy reverso e servidor estático aprovado (TEC-17). CSR é a estratégia aprovada (TEC-15), com arquivos estáticos e sem runtime Node.js em produção. Separação física futura somente se justificada.
 
 ### Renderização e compartilhamento (ADR-028 / TEC-15)
 
-CSR no MVP: Angular executa no navegador e consome a API REST; Node.js apenas para desenvolvimento, build e testes. Para URLs públicas de stands e produtos, o backend Rust fornece o shell HTML inicial com metadados Open Graph específicos (título, descrição, imagem pública e URL canônica), escapando conteúdo não confiável e sem incluir dados privados. A aplicação Angular mantém a renderização do conteúdo e sua interatividade no cliente. Não implementar SSR completo nem distinguir conteúdo por user-agent. Validar prévias nos canais de compartilhamento, navegação direta, estados indisponíveis e cache/invalidação; não presumir garantia de indexação ou prévias imediatas. SSR/híbrido poderá ser reavaliado se SEO ou desempenho justificarem. A escolha do proxy reverso continua pendente (TEC-17).
+CSR no MVP: Angular executa no navegador e consome a API REST; Node.js apenas para desenvolvimento, build e testes. Para URLs públicas de stands e produtos, o backend Rust fornece o shell HTML inicial com metadados Open Graph específicos (título, descrição, imagem pública e URL canônica), escapando conteúdo não confiável e sem incluir dados privados. A aplicação Angular mantém a renderização do conteúdo e sua interatividade no cliente. Não implementar SSR completo nem distinguir conteúdo por user-agent. Validar prévias nos canais de compartilhamento, navegação direta, estados indisponíveis e cache/invalidação; não presumir garantia de indexação ou prévias imediatas. SSR/híbrido poderá ser reavaliado se SEO ou desempenho justificarem. Caddy encaminha as rotas públicas que exigem metadados dinâmicos ao Rust, conforme TEC-17.
 
 ## Stack backend
 
@@ -96,7 +100,7 @@ GIS: configurar client ID, origens e domínios autorizados; validar login em nav
 
 ## Hospedagem
 
-Uma VPS Linux (Ubuntu Server 26.04 LTS como referência) com Docker Compose hospeda o frontend Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Proposta: Caddy como proxy reverso HTTPS, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN. Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento e destino de backups antes da produção; a escolha da VPS fica para a implantação. Sem Kubernetes ou banco gerenciado por padrão.
+Uma VPS Linux (Ubuntu Server 26.04 LTS como referência) com Docker Compose hospeda o frontend Angular, o backend Rust/Axum e PostgreSQL com volume persistente. Caddy como proxy reverso HTTPS e servidor de arquivos estáticos, frontend e API na mesma origem, PostgreSQL restrito à rede interna e Cloudflare para DNS/CDN/proteção estão aprovados (ADR-030/031). Backups criptografados fora da VPS e restauração testada são requisitos operacionais. A VPS única é um ponto único de falha, aceito como característica da estratégia inicial, sem promessa de alta disponibilidade. Definir fornecedor, região, capacidade, monitoramento e destino de backups antes da produção; a escolha da VPS fica para a implantação. Sem Kubernetes ou banco gerenciado por padrão.
 
 ## Armazenamento de imagens
 
@@ -140,9 +144,17 @@ Referências aprovadas, não matriz homologada: Angular 22.3.x, Angular Material
 
 Desenvolvimento: .env local não versionado; .env.example sem segredos. CI/CD: GitHub Secrets. Produção: Docker Compose Secrets (arquivos montados, protegidos no host) e variáveis de ambiente para configurações não sensíveis. Validar configuração obrigatória ao inicializar, falhar de forma segura e não registrar valores secretos. Não presumir criptografia automática de segredos pelo Compose.
 
-### Decisões ainda pendentes
+### PWA, proxy reverso e proteção (TEC-16/17/18)
 
-TEC-16 PWA; TEC-17 Caddy; TEC-18 Cloudflare; TEC-22 Restic/pg_dump, frequência, retenção, RPO e RTO. Essas quatro propostas permanecem pendentes. Fornecedor, região, dimensionamento e contratação da VPS ficam para implantação.
+Sem PWA no MVP: aplicação web responsiva, sem instalação gerenciada, service worker para offline ou push. Caddy serve arquivos estáticos Angular, encaminha API e URLs públicas que precisam de Open Graph ao Rust e oferece HTTPS; fallback SPA não deve mascarar erros da API. Cloudflare inicialmente no plano gratuito, sujeito às condições vigentes: DNS, CDN, proteção DDoS e cache de recursos públicos. HTTPS entre cliente e Cloudflare e entre Cloudflare e origem com validação estrita de certificado (Full Strict). Restringir acesso direto à origem conforme viabilidade operacional, configurar proxies confiáveis e não cachear dados autenticados, pedidos, sessões, webhooks ou respostas privadas. Validar emissão/renovação TLS, encaminhamento de IP, políticas de cache e invalidação de conteúdo público na homologação.
+
+### Backup e recuperação (TEC-22 / ADR-032)
+
+Gerar dumps consistentes PostgreSQL com pg_dump e realizar backup incremental criptografado com Restic para destino fora da VPS; incluir fotografias, metadados e arquivos de configuração necessários, coordenando consistência entre banco e arquivos. Não copiar diretamente o diretório de dados do PostgreSQL ativo. Executar a cada 6 horas, retenção de 7 snapshots diários, 4 semanais e 12 mensais (política de retenção por períodos); RPO desejado de até 6 horas e RTO de até 2 horas, condicionados a backups bem-sucedidos e restauração medida. Testar restauração mensalmente em ambiente isolado, monitorar falhas e idade do último backup válido; preservar chave de recuperação separadamente da VPS e restringir acesso ao destino. Definir fornecedor de armazenamento externo, procedimento de recuperação, retenção compatível com LGPD e custos na implantação. Reconciliar pagamentos e expedições externas após recuperação, evitando duplicidades.
+
+### Situação das decisões
+
+As 29 decisões TEC-01 a TEC-29 estão aprovadas. Fornecedor, região, dimensionamento e contratação da VPS, domínio, destino externo dos backups e parâmetros operacionais ainda não definidos ficam para implantação. Implementação, compatibilidade, homologação de integrações e requisitos legais continuam pendentes; aprovação não equivale a homologação.
 
 ## Qualidade e operação
 
