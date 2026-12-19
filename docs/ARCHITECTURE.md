@@ -21,10 +21,11 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 013 | Armazenamento local de imagens em volume persistente Docker | Aceito |
 | 014 | Acompanhamento de pedidos no sistema e notificações seletivas para ações do cliente | Aceito; e-mail por exceção |
 | 015 | Gmail SMTP com Lettre para e-mails transacionais | Aceito; sujeito à homologação |
+| 016 | GitHub Actions, GHCR, GitHub Flow e deploy manualmente autorizado | Aceito |
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI GitHub Actions e PWA são candidatos. Fornecedor, região e versões ainda não escolhidos.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA permanece candidato. Fornecedor, região e versões ainda não escolhidos.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
 
@@ -86,6 +87,12 @@ Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio in
 ## Comunicação com clientes
 
 A área autenticada é a fonte de acompanhamento dos pedidos. Notificações externas somente quando houver ação necessária do cliente ou obrigação legal. Não introduzir comunicação promocional, notificações rotineiras ou plataforma de mensageria. Canal externo aprovado: e-mail. Não notificar rejeição de pagamento por e-mail. Proposta: porta de notificação com adaptador de e-mail, envio confiável e idempotente, sem dados sensíveis na mensagem. Provedor inicial aprovado: conta Gmail exclusiva do Ibaretama, SMTP autenticado com STARTTLS (smtp.gmail.com:587), autenticação em duas etapas e senha de aplicativo, se disponível na conta. Utilizar Lettre no adaptador SMTP genérico da porta EmailProvider. Manter credenciais fora do código, GitHub e logs. Validar disponibilidade da senha de aplicativo, cotas, termos de uso, entregabilidade e acesso SMTP de saída na VPS antes da produção. Persistir tentativas e falhas, aplicar reenvio limitado e evitar duplicidades; aceitação SMTP não garante entrega. Resend, Brevo e SES ficam fora do MVP, salvo impedimento na homologação. Webhooks e conciliação dos provedores continuam independentes dessa política.
+
+## CI/CD (ADR-016)
+
+GitHub Flow: main estável, branches feature/*, fix/* e hotfix/*, tags vX.Y.Z para releases, sem develop permanente. Alterações de código via pull request e quality gates antes do merge. CI verifica formatação, lint, TypeScript, testes e builds Angular/Rust, auditoria de dependências e testes de integração PostgreSQL/E2E dos fluxos críticos. Ferramentas específicas de testes serão decididas no TEC-12.
+
+Após merge, construir imagens Docker e publicar no GitHub Container Registry (GHCR), identificadas por commit e digest imutável; releases versionadas. Deploy na VPS via Docker Compose somente após autorização manual, utilizando credenciais de privilégio mínimo e segredos externos. Controlar migrações, validar health checks e prever rollback de imagens quando compatível com o esquema; não presumir reversibilidade de migrações. Ambientes: desenvolvimento local, testes efêmeros na CI e produção na VPS. Staging permanente somente se necessário. Configuração de proteção de branches, workflows, acesso à VPS e estratégia de aprovação serão homologados antes da produção.
 
 ## Qualidade e operação
 
