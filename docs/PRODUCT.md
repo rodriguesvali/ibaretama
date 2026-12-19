@@ -1,6 +1,6 @@
 # Produto — visão e requisitos iniciais
 
-Status: especificação inicial, 2026-12-19. Requisitos centrais abaixo derivam das decisões discutidas; regras marcadas como proposta precisam de aprovação.
+Status: planejamento conceitual aprovado integralmente pelo responsável em 19/12/2026, incluindo relatório v0.1 (COM-02–10, LOG-01–10, UX-01–06, DAT-01–08 e FIN-01–05). Parâmetros condicionais, homologação, implementação e lançamento permanecem pendentes.
 
 ## Visão (MRD)
 
@@ -18,10 +18,10 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 | RF-04 | Receber pagamento via Mercado Pago Checkout Pro hospedado. | Aceito; sujeito à homologação |
 | RF-05 | Contratar frete via SuperFrete e permitir impressão da etiqueta pela gestora. | Aceito, sujeito à homologação |
 | RF-06 | Autenticar usuários exclusivamente via Google Identity Services (GIS), com cadastro automático no primeiro login válido. | Aceito |
-| RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Proposto |
+| RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Aceito |
 | RF-08 | Disponibilizar histórico, situação do pedido e rastreamento na área autenticada do cliente. | Aceito |
 | RF-10 | Notificar o cliente seletivamente quando houver ação necessária de sua parte. | Aceito; e-mail por exceção |
-| RF-09 | Confirmar pagamentos automaticamente, permitir estornos e conciliação. | Proposto |
+| RF-09 | Confirmar pagamentos automaticamente, permitir estornos e conciliação. | Aceito; sujeito à homologação |
 
 ## Decisões de domínio aprovadas
 
@@ -46,7 +46,7 @@ Estados administrativos: DRAFT (rascunho), ACTIVE (habilitado para comercializa�
 - SKU único em todo o catálogo e imutável após primeira ativação. Modalidade comercial também imutável após primeira ativação.
 - Exclusão física restrita a rascunhos nunca ativados e sem referências. Preservar identidade e histórico do produto arquivado.
 - Kit sem autorreferência, componente duplicado ou kit aninhado; quantidades conforme DOM-04. Fotografias de UNIQUE correspondem ao exemplar real (DOM-03). Identidade botânica pode ser compartilhada entre produtos.
-- Alterações do catálogo não modificam pedidos anteriores. Alteração de modalidade após ativação exige novo produto e movimentações correspondentes, observando regras de transferência ainda pendentes.
+- Alterações do catálogo não modificam pedidos anteriores. Alteração de modalidade após ativação exige novo produto e movimentações correspondentes, observando regras de transferência LOG-06.
 
 ### DOM-02 — Cadastro botânico manual no MVP
 
@@ -126,13 +126,13 @@ Decisões aprovadas DOM-07.1 a DOM-07.10:
 
 - Estoque centralizado por produto avulso, compartilhado entre catálogo, stands e kits. Controlar somente plantas destinadas à comercialização, sem sistema completo de gestão de cultivo no MVP.
 - Distinguir estoque físico comercial, reservado (comprometido com pedidos aguardando pagamento), vendido (pago, ainda não expedido) e disponível. Disponível = físico - reservado - vendido, no fluxo normal. Saldos inteiros não negativos; não admitir compromissos superiores ao estoque comercial disponível. Plantas em cultivo ou temporariamente impróprias para venda não integram o estoque físico comercial apto; tratamento de indisponibilidade temporária e de perdas de unidades já comprometidas será detalhado separadamente.
-- Movimentações tipadas: INITIAL_ENTRY (entrada inicial), RESTOCK (reposição), RESERVE (reserva), RELEASE (liberação), SALE (confirmação de pagamento), SHIPMENT (saída física na expedição), LOSS (perda), RETURN (retorno em condições comercializáveis), ADJUSTMENT_IN e ADJUSTMENT_OUT (ajustes de inventário). Detalhes de devoluções, transferências entre SKUs, retirada temporária e ocorrências em pedidos comprometidos permanecem pendentes.
+- Movimentações tipadas: INITIAL_ENTRY (entrada inicial), RESTOCK (reposição), RESERVE (reserva), RELEASE (liberação), SALE (confirmação de pagamento), SHIPMENT (saída física na expedição), LOSS (perda), RETURN (retorno em condições comercializáveis), ADJUSTMENT_IN e ADJUSTMENT_OUT (ajustes de inventário). Movimentos complementares e ocorrências seguem LOG-06 e COM-09.
 - Registrar cada movimentação com identificador, produto/SKU, tipo, quantidade, saldos anteriores e posteriores, data/hora, responsável (usuário ou sistema), motivo e referência a pedido/reserva quando aplicável. Histórico imutável, com correções por movimentações compensatórias; nenhuma alteração direta de saldo sem registro correspondente.
 - STANDARD permite estoque quantitativo e reposição de exemplares comercialmente equivalentes. UNIQUE tem estoque máximo de uma unidade e não pode ser reabastecido com outro exemplar após venda; eventual retorno do mesmo exemplar depende das regras de devolução. KIT não tem estoque próprio; movimentações são aplicadas aos componentes conforme DOM-04.
 - Reserva reduz disponibilidade sem reduzir físico; confirmação verificada do pagamento converte reservado em vendido uma única vez (baixa comercial definitiva, sem nova redução da disponibilidade); expedição reduz físico e vendido na mesma quantidade. Liberação segura de reserva reduz reservado e restaura disponibilidade. Entradas, perdas e ajustes de unidades livres alteram físico e disponível. Perdas de unidades comprometidas exigem tratamento explícito do pedido/reserva, sem ocultar divergências ou liberar estoque indevidamente.
 - Saldos atuais materializados e histórico de movimentações, sem Event Sourcing. Atualizar saldos e histórico atomicamente, com validação de disponibilidade dentro da transação e controle de concorrência. Consolidar demandas por SKU em pedidos com avulsas e kits, impedindo venda duplicada ou saldo negativo.
 
-Reserva, expiração, liberação e condições de conciliação seguem DOM-08. Regras de cancelamento, devolução, perdas comprometidas e transferências entre SKUs continuam pendentes; não presumir sua aprovação.
+Reserva, expiração, liberação e condições de conciliação seguem DOM-08. Cancelamento/devolução seguem COM-09 e perdas comprometidas/transferências LOG-06; implementação e homologação pendentes.
 
 ### DOM-08 — Reserva de estoque
 
@@ -166,7 +166,7 @@ Decisões aprovadas DOM-09.1 a DOM-09.10:
 - Disponibilidade comercial derivada dinamicamente: produto ACTIVE, preço efetivo válido, requisitos comerciais atendidos e estoque suficiente; para KIT, componentes ativos/disponíveis conforme DOM-04. Em um stand, exigir também PUBLISHED; suspensão/encerramento do stand não desabilita venda do produto por outros canais válidos. Esgotamento não é estado administrativo do produto (DOM-01.5).
 - Loja mostra disponibilidade simplificada: disponível, restam poucas unidades (de uma a três unidades, exceto indicação própria de exemplar UNIQUE), exemplar único quando disponível, esgotado quando saldo zero. Não divulgar indiscriminadamente saldos exatos; seletor de quantidade respeita disponibilidade efetiva; portal administrativo mostra quantidades reais. Não criar urgência artificial. Produtos esgotados ativos permanecem visíveis nos stands conforme DOM-05. Estados administrativos e visibilidade não devem ser confundidos com estoque.
 
-Modelo físico e detalhes operacionais de cancelamento/devolução permanecem pendentes. Invariantes de produto e limites conceituais dos agregados seguem DOM-01 e DOM-10.
+Modelo lógico aprovado em DAT-01/02, migrações e implementação pendentes; cancelamento/devolução seguem COM-09. Invariantes de produto e limites conceituais dos agregados seguem DOM-01 e DOM-10.
 
 ### DOM-10 — Invariantes e agregados
 
@@ -190,9 +190,90 @@ Decisões aprovadas COM-01.1 a COM-01.11:
 - Na confirmação autenticada, converter carrinho, criar pedido e reserva e registrar movimentações em uma transação local atômica; preservar snapshot comercial independente do carrinho. Confirmações repetidas não criam pedidos duplicados. Controlar alterações concorrentes por versão e garantir idempotência no backend.
 - Permitir recuperar itens de compras não concluídas em novo carrinho, sujeitos a preços, composição e disponibilidade vigentes; não reabrir carrinho convertido nem reserva terminal, não contornar o limite de uma reserva não finalizada por cliente (DOM-08).
 
-COM-02 detalhará persistência, identificação anônima, sincronização, unificação após login e prazos de inatividade/expiração. COM-03 e tópicos subsequentes detalharão checkout, pedidos, pagamentos e recuperação de compras. Modelo físico e implementação pendentes.
+Persistência e fluxo seguem COM-02 a COM-10 aprovados; implementação e migrações pendentes.
 
-## Regras de negócio (propostas)
+### COM-02 — Persistência e recuperação
+PostgreSQL é fonte de verdade também para carrinho anônimo, criado sob demanda no primeiro item. Token opaco aleatório em cookie Secure, HttpOnly, SameSite=Lax; somente hash no banco; CartId isolado não autoriza acesso. Sem dados pessoais antes do login. Carrinho autenticado recuperável entre dispositivos, versão monotônica, conflito 409. No login, atribuir anônimo se não existir ativo; senão unificar atomicamente, somar STANDARD/KIT, deduplicar UNIQUE até 1, preservar indisponíveis sinalizados e exigir revisão de quantidade/composição, invalidar token antigo e expirar carrinho anônimo com motivo MERGED. Login repetido não duplica itens; logout não expõe carrinho autenticado. Expirar após 30 dias sem alteração significativa; limpar após outros 30 dias, salvo referências ou obrigação legal. Sem e-mail de abandono; recuperar compra explicitamente em novo carrinho, revalidando, sem reabrir reserva terminal.
+
+### COM-03 — Checkout
+Carrinho público, CEP/cotação estimada, login Google, endereço completo e recotação real. Exibir itens, composição, preço, frete, prazo estimado, envio em raiz nua, identificação da loja, política de atendimento e total. Cliente confirma endereço, modalidade e valores. Oferta versionada/hash, validade inicial 10 min ou menor se fornecedor exigir; divergência de preço/composição/frete/quantidade exige novo aceite. Sem cotação elegível não confirmar. ConfirmCheckout com versão e chave idempotente verifica propriedade, oferta, estoque e limite de reserva; em transação cria pedido/reserva/movimentos, converte carrinho e registra intenção de pagamento; rede somente após commit. Reserva aberta anterior direciona ao pedido existente. Falha externa preserva pedido pendente e retomada segura, sem nova cobrança paralela incerta. Homologar WebView YouTube e abertura em navegador externo, sem login alternativo.
+
+### COM-04 — Formação e identidade do pedido
+Order com UUID interno e número público legível único por sequência (ex. IBA-00001234), não usado como segredo. Um pedido por conversão. Snapshot imutável de SKU, nome, modalidade, quantidade, preço unitário, subtotal, composição dos kits, referência da imagem principal, destinatário/endereço, modalidade e valor de frete, moeda, prazo estimado, total, versão dos termos e correlação. Custo não é público. Correção de endereço gera revisão auditada, nova elegibilidade/frete quando necessário e aceite de mudanças materiais, sem sobrescrever snapshot.
+
+### COM-05 — FSM do pedido
+| Estado | Transições e guardas |
+|---|---|
+| PENDING_PAYMENT | PAID após pagamento verificado; CANCELLED após liberação segura |
+| PAID | PREPARING; CANCELLED após resolução financeira e destinação do estoque |
+| PREPARING | SHIPPED somente após saída física confirmada; PAID por ajuste auditado; cancelamento pré-envio após resolução |
+| SHIPPED | DELIVERED após evidência confiável |
+| DELIVERED | Atendimento pós-venda possível |
+| CANCELLED | Terminal para atendimento normal, não para conciliação tardia/estorno |
+
+Estados de pagamento, reserva e logística independentes. Ocorrências OPEN/RESOLVED com motivo, responsável, evidência e bloqueio quando necessário. RECONCILING mantém PENDING_PAYMENT e mensagem adequada. Estorno não confirmado não é reembolso concluído. Devolução não regride expedição; chargeback não desfaz entrega. Cancelamento pago pré-envio bloqueia despacho antes da resolução. Não expedir pedido pendente/cancelado/bloqueado ou sem documentação. Histórico com ator, data, motivo e correlação.
+
+### COM-06 — Mercado Pago
+Checkout Pro hospedado conforme ADR-008. Avaliar Orders primeiro e comparar Preferences em POC, selecionar uma única variante suportada pela conta; não presumir equivalência de endpoints. PaymentProvider inicia, consulta, cancela quando suportado, estorna e verifica notificações. Não coletar PAN/CVV/token de cartão; segredos servidor, ambientes separados. Retorno do navegador informativo. Intenção persistida antes de chamada remota; timeout exige recuperação por referência, nunca retry cego sem idempotência comprovada. Validar conta recebedora, referência, moeda e montante bruto.
+
+### COM-07 — Modalidades e tentativas
+PIX/cartão, até três parcelas inicialmente, condicionadas a custos e condições homologados. Excluir modalidades de vencimento longo quando suportado; não prometer exclusividade se saldo em conta permanecer disponível. Prazo inicial da reserva 30 min (DOM-08), homologar vencimentos. Uma sessão de pagamento utilizável por pedido, múltiplas tentativas históricas. PaymentAttempt: CREATED, PENDING, APPROVED, REJECTED, CANCELLED, UNKNOWN; estorno/chargeback separados. Uma cobrança aprovada aplicada ao pedido; adicionais/tardias geram exceção financeira sem nova baixa.
+
+### COM-08 — Webhooks e conciliação
+Assinatura oficial, limite de corpo, inbox durável, chave externa/correlação; 2xx só após persistência. Consultar estado oficial fora da transação; efeitos idempotentes e transacionais em Payment/Order/StockReservation/Inventory/movimentos. Duplicatas e eventos fora de ordem não substituem verdade oficial. Worker a cada 60 s; backoff 1/2/5/10/30 min com jitter e Retry-After; alertar após 15 min de incerteza e destacar após 60 min. Não abandonar reserva por excesso de tentativas. Conciliação diária de cobranças/estornos, reprocessamento manual auditado, sem fila externa.
+
+### COM-09 — Cancelamento, estorno e devolução
+Solicitação pela área autenticada/canal eletrônico; MANAGER trata, ADMIN autoriza estorno, sem impedir exercício tempestivo de direitos. Antes do pagamento invalidar tentativa quando possível e conciliar todas antes de liberar. Pago antes do despacho: bloquear envio, abrir RefundRequest, retornar vendido ao disponível somente planta apta com destinação definida. Após despacho, ocorrência, logística reversa, inspeção e reentrada apenas após recebimento apto; UNIQUE somente o mesmo exemplar. Perda não retorna. Sem substituição unilateral, crédito obrigatório ou cobrança silenciosa. RefundRequest: REQUESTED → AUTHORIZED → PROCESSING → CONFIRMED ou FAILED/UNKNOWN; reconciliar antes de reenviar. Referência externa, autorização auditada, chave por solicitação; total confirmado/em curso limitado ao capturado. Estorno total/parcial quando cabível, cálculo explícito e aceite quando exigido. Revisar CDC, frete, arrependimento e devoluções com assessoria jurídica/contábil; não presumir exceção para planta viva. Disputa/chargeback: registrar evidências, bloquear despacho se possível, evitar reembolso duplicado.
+
+### COM-10 — Agregados comerciais
+Cart, Order (OrderItem, KitSnapshot, AddressSnapshot, ShippingSnapshot, Money, status/histórico), Payment (PaymentAttempt, referências, estado/valor, no máximo um pagamento aplicado), RefundRequest (autorização, valor, motivo, estado e referência). Preservar agregados Inventory/StockReservation e transações coordenadas conforme DOM-10. Ver ARCHITECTURE.md para limites técnicos.
+
+## Fase 4 — Logística, clientes e financeiro (aprovada)
+
+### LOG-01 — Envio em raiz nua
+Todas as suculentas são expedidas sem terra ou substrato. Inspecionar sanidade, limpar raízes, acondicionar adequadamente à espécie, proteger individualmente folhas/raízes, identificar e fornecer instruções de replantio. Testar ventilação/resistência; não fixar secagem ou trânsito seguro universal sem validação da gestora. Fotos não devem induzir expectativa de receber vaso/substrato. Brasil, apenas rotas/modalidades comprovadamente elegíveis; sem internacional. Bloquear o restante por padrão. Confirmar por escrito com SuperFrete/transportadora aceitação de raiz nua, espécies/destinos, documentação, embalagem, cobertura e responsabilidade. Validar RENASEM, origem, trânsito vegetal/PTV quando aplicável com IMA/MAPA. Declaração de conteúdo não substitui nota fiscal obrigatória. Homologação pendente.
+
+### LOG-02 — Embalagem
+Peso/dimensões da planta preparada sem solo; perfis de caixas (medidas internas/externas, tara, carga e proteção). Consolidar componentes sem dupla embalagem. Um volume por pedido no MVP; menor caixa homologada adequada por regras conservadoras testadas, não apenas soma de comprimentos/volume. Se não couber, impedir cotação e orientar dividir compra. Peso bruto inclui embalagem/proteção; medidas externas, arredondamentos, peso cubado e limites a homologar. Versionar regra; confirmar medidas antes de contratar, sem cobrança adicional automática.
+
+### LOG-03 — Cotação
+ShippingProvider recebe origem, destino/CEP, pacote, valor declarado e dados necessários. Filtrar pela lista positiva de elegibilidade; exibir modalidade, valor, prazo estimado, condições e data. Validade inicial 10 min ou menor conforme fornecedor. Sem serviço elegível, CEP válido ou cotação disponível não confirmar. Não prometer data fixa. Sem frete grátis, margem extra automática ou retirada local no MVP.
+
+### LOG-04 — Contratação e despacho
+Após pagamento, MANAGER/ADMIN separa snapshot, inspeciona, pesa, mede e verifica documentos/rota. Recotar se necessário, preservar modalidade/valor aceitos. Loja pode absorver pequena diferença autorizada; divergência material exige resolução registrada e aceite, sem cobrança silenciosa. Intenção durável de contratação, idempotência quando suportada, referência externa e conciliação de timeout, sem compra duplicada. Reimprimir PDF existente autenticado, nunca etiqueta cancelada. Compra de etiqueta não é despacho. Handoff confirmado por código/data/evidência gera baixa física e registro uma única vez.
+
+### LOG-05 — Rastreamento
+Shipment: PENDING (pago) → PREPARING → LABEL_PENDING (em curso/incerto) → LABEL_READY → SHIPPED (handoff físico) → DELIVERED (evidência); CANCELLED antes da saída após resolução segura da etiqueta. Ocorrências de atraso, agência, extravio, avaria e retorno independentes. Consultar a cada 6 h após despacho, backoff em falha, webhook se homologado. Exibir último evento/data; não inventar rastreio. Uma expedição/volume ativo por pedido; reemissão somente após resolução auditada da anterior. Cancelamento/reembolso de etiqueta independente do estorno comercial.
+
+### LOG-06 — Estoque excepcional (complementa DOM-07)
+Planta livre imprópria: QUARANTINE_OUT retira do saldo comercial, QUARANTINE_IN após inspeção; registrar perda definitiva quando aplicável. Controle simples de retiradas, não gestão de cultivo. Perda de comprometida: ocorrência bloqueante, retirar físico apto e reclassificar compromisso afetado como déficit explícito reservado/vendido fora dos saldos aptos na mesma transação, sem disponível fictício. Preservar obrigação de pedido/reserva e conciliar conforme DOM-08. STANDARD pode repor equivalente e realocar; UNIQUE requer decisão do cliente/estorno, sem trocar exemplar unilateralmente. Transferências entre SKUs livres/elegíveis: saída/entrada atômicas correlacionadas, motivo, quantidade, sem mudar histórico.
+
+### LOG-07 — Cliente
+Google exclusivo. CustomerProfile vinculado a User/UserIdentity/RBAC, agregado candidato. Nome, e-mail verificado quando disponível, destinatário, CEP, logradouro, número, complemento opcional, bairro, cidade, UF; telefone/CPF apenas se necessário para entrega/fiscal, a validar. Sem nascimento obrigatório. Múltiplos endereços e padrão opcional; edição não altera snapshot. Primeiro ADMIN via comando de uso único, issuer/sub verificado fora do fluxo público, remover segredo de bootstrap, auditar e revogar sessões na mudança de privilégio. MFA admin recomendado; não presumir verificação GIS.
+
+### LOG-08 — Atendimento
+Meus Pedidos é fonte principal; ticket vinculado ao pedido ou canal público para problemas de acesso. OPEN/IN_PROGRESS/RESOLVED, motivo, responsável, datas e evidência mínima. Confirmação da solicitação e resposta eletrônica nos prazos legais. Gmail SMTP/Lettre; só ação necessária ou obrigação legal (endereço, entrega, indisponibilidade, agência, confirmação obrigatória), sem rejeição de pagamento, marketing ou status rotineiro. Outbox por ocorrência/versão, 3 retentativas após 5 min, 30 min, 2 h; falha final visível e reenvio auditado. SMTP aceito não garante entrega.
+
+### LOG-09 — Financeiro operacional
+Por pedido/período: bruto produtos, frete cobrado, taxas, estornos, líquido, etiqueta e diferença de frete; estimativas e recebíveis separados dos confirmados. Aprovação não implica dinheiro disponível. Conciliação diária por IDs/extratos; carteira logística separada; CSV restrito. Margem = receita efetiva - estornos - taxas - frete pago - custo conhecido, sem dupla dedução ou custo ausente como zero. ADMIN acessa custos/relatórios/configuração financeira e autoriza estornos; MANAGER opera pedido/expedição. Sem contabilidade completa.
+
+### LOG-10 — Fiscal e conformidade
+Contador valida atividade/regime/inscrição/documentos/emissão/guarda; IMA/MAPA validam produção/comércio/trânsito. Referência ou documento externo com acesso restrito, sem emissão automática. Não expedir sem documento obrigatório. Política de devolução, privacidade, identificação do fornecedor, contato, prazos e atendimento; evidência escrita como gate de produção.
+
+## Fase 5 — UX/UI (aprovada)
+
+### UX-01 — Identidade e navegação
+Visual natural, verde profundo, branco quente, neutros, tipografia legível e fotos protagonistas; marca/logo finais a revisar. Angular único, layouts loja/admin. Home de stands publicados, catálogo, pesquisa, carrinho e conta. pt-BR, BRL, métricas e datas locais America/Sao_Paulo.
+### UX-02 — Catálogo
+/, /stands/:slug, /produtos/:slug, /catalogo. Slug de produto único, imutável após ativação. Filtros botânicos, cultivar/híbrido/variegação/cristatação/modalidade/disponibilidade; pesquisa nome/SKU público conforme necessidade; paginação 24. Galeria 1–6, zoom, real/representativa, raiz nua, preço efetivo e disponibilidade. URLs de stands preservadas; sem rascunho/custo/saldo admin público. OG dinâmico.
+### UX-03 — Compra e acompanhamento
+Carrinho persistente, contador, quantidade/subtotal/frete, divergências explícitas. Checkout curto: identificação/endereço, entrega, revisão, pagamento hospedado. Prazo de reserva sem prometer liberação; resultado pendente consultável. Meus Pedidos com resumo, detalhes, timeline, rastreio, pendências, ajuda/cancelamento. Abrir navegador externo se GIS falhar em WebView; recuperação segura sem token na URL; transferência entre navegadores a homologar.
+### UX-04 — Administração
+Mobile first: dashboard pedidos a preparar, etiquetas pendentes, ocorrências, conciliação, estoque baixo, falhas de notificação. Telas produtos/fotos/kits/stands/estoque/pedidos/expedição/atendimento/financeiro/usuários por RBAC. Captura móvel, reordenação, prévia; confirmar ações irreversíveis, validação cliente/servidor, preservar rascunhos.
+### UX-05 e UX-06 — Acessibilidade e estados
+Meta WCAG 2.2 AA, foco/teclado/contraste/labels/alt/erros associados/anúncios/alvos adequados; não depender só de cor. Desde 360 px, imagens responsivas/lazy, skeleton sem bloquear ações, vazio orientado, erro recuperável, offline sem simular sucesso. Validar mobile/desktop com gestora e comprador representativo. Sem PWA, app nativo ou design system próprio complexo.
+
+## Regras de negócio consolidadas
 
 ### Catálogo e stands
 
@@ -207,12 +288,12 @@ COM-02 detalhará persistência, identificação anônima, sincronização, unif
 - Carrinho não reserva estoque. Na confirmação do checkout autenticado, validar preço, disponibilidade e frete no servidor e reservar atomicamente os itens e componentes, conforme DOM-08.
 - Prazo inicial de reserva de 30 minutos, sujeito à homologação do Checkout Pro; liberação somente após conciliação segura conforme DOM-08.
 - Pedido mantém fotografia comercial imutável dos itens, quantidades, preços, endereço e modalidade de frete.
-- Conforme DOM-07, pagamento confirmado converte reserva em quantidade vendida uma única vez (baixa comercial); baixa física somente na expedição. Expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado segue DOM-08; fluxo financeiro de estorno a detalhar.
+- Conforme DOM-07, pagamento confirmado converte reserva em quantidade vendida uma única vez (baixa comercial); baixa física somente na expedição. Expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado segue DOM-08; fluxo financeiro conforme COM-09.
 - Valores calculados no servidor; nunca confiar em totais enviados pelo navegador.
 
 ### Pagamentos e expedição
 
-- Checkout Pro hospedado aprovado, com redirecionamento ao Mercado Pago; Ibaretama não coleta dados de cartão. PIX e cartão; parcelamento até três vezes é proposta sujeita às tarifas e políticas da conta.
+- Checkout Pro hospedado aprovado, com redirecionamento ao Mercado Pago; Ibaretama não coleta dados de cartão. PIX e cartão; parcelamento inicial até três vezes aprovado, sujeito às tarifas e políticas da conta.
 - Somente confirmação verificada no gateway libera expedição.
 - Gestora prepara embalagem, confirma peso/dimensões, contrata frete escolhido e imprime etiqueta. Divergência relevante de preço/modalidade exige tratamento explícito, não cobrança silenciosa.
 - Somente serviços que aceitem efetivamente o tipo de planta, embalagem, origem e destino podem ser oferecidos.
@@ -221,7 +302,7 @@ COM-02 detalhará persistência, identificação anônima, sincronização, unif
 ### Acompanhamento e comunicação
 
 - O cliente acompanha seus próprios pedidos no sistema, incluindo pagamentos, preparação, despacho, rastreamento e eventuais ocorrências.
-- Não enviar notificações rotineiras de mudança de status nem mensagens promocionais no MVP. Notificar seletivamente quando uma ação do cliente for necessária para resolver uma pendência do pedido. Enviar e-mail quando for necessário corrigir endereço, intervir em ocorrência de entrega, decidir sobre indisponibilidade de produto ou retirar encomenda em agência. Pagamento rejeitado é tratado no checkout e consultável na área autenticada, sem e-mail; resultados assíncronos também são refletidos no sistema. Prazos e política de reenvio ainda serão definidos.
+- Não enviar notificações rotineiras de mudança de status nem mensagens promocionais no MVP. Notificar seletivamente quando uma ação do cliente for necessária para resolver uma pendência do pedido. Enviar e-mail quando for necessário corrigir endereço, intervir em ocorrência de entrega, decidir sobre indisponibilidade de produto ou retirar encomenda em agência. Pagamento rejeitado é tratado no checkout e consultável na área autenticada, sem e-mail; resultados assíncronos também são refletidos no sistema. Política de reenvio conforme LOG-08; prazos legais a validar.
 - A pendência e a ação solicitada devem estar disponíveis na área autenticada. Validar obrigações legais de confirmação e comunicação antes da produção; comunicações obrigatórias são exceções à política de redução de notificações.
 
 ## Critérios mínimos de aceitação
