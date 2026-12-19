@@ -61,7 +61,7 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [ ] DOM-09 — Precificação e disponibilidade.
 - [ ] DOM-10 — Invariantes e limites dos agregados DDD.
 
-- [ ] DOM-11 — POC Ollaya para identificação botânica assistida: confirmar modelos vision disponíveis e licenças; preparar dataset de avaliação rotulado, estabelecer baseline sem treinamento e avaliar Top-1, Top-3, rejeição de desconhecidos, calibração, latência e recursos. Proposta inicial a validar: 5 famílias, 10 gêneros, 30 espécies/cultivares, 600 fotos, meta Top-3 de 90%. Separar exemplares físicos entre conjuntos e avaliar desempenho por classe. Investigar dataset próprio, especialização/fine-tuning e compatibilidade de execução somente após análise da baseline. Definir critérios de aceitação e decidir inclusão no MVP posteriormente.
+- [ ] DOM-11 — POC Ollaya para identificação botânica assistida: confirmar modelos vision disponíveis e licenças; preparar dataset de avaliação rotulado, estabelecer baseline sem treinamento e avaliar Top-1, Top-3, rejeição de desconhecidos, calibração, latência e recursos. Proposta inicial a validar: 5 famílias, 10 gêneros, 30 espécies/cultivares, 600 fotos, meta Top-3 de 90%. Separar exemplares físicos entre conjuntos e avaliar desempenho por classe. Investigar dataset próprio, especialização/fine-tuning e compatibilidade de execução somente após análise da baseline. Definir critérios de aceitação para eventual evolução pós-MVP. IA explicitamente fora do MVP; a POC não bloqueia sua entrega.
 
 ## Governança
 
