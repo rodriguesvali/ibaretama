@@ -28,7 +28,8 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 - [ ] Homologar tower-sessions com PostgreSQL: compatibilidade, expiração, rotação, logout, revogação, limpeza e proteção CSRF; definir tempos de sessão e política de sessões simultâneas.
 - [ ] Detalhar estoque, kits, stands, embalagem, cancelamentos e devoluções com a gestora.
 - [ ] Definir hospedagem, domínio, versões de tecnologias, armazenamento, identidade visual e custos operacionais.
-- [ ] Confirmar visibilidade do repositório e política de branches; não armazenar dados pessoais ou segredos.
+- [ ] Confirmar visibilidade do repositório; não armazenar dados pessoais ou segredos.
+- [ ] Implementar CI/CD aprovado (ADR-016): proteção de main, PRs e quality gates, GitHub Actions, publicação GHCR por digest, release com aprovação manual, deploy Compose, migrações, health checks e rollback compatível. Validar permissões, segredos e mecanismo de aprovação.
 
 ## Governança
 
