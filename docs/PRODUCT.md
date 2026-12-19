@@ -109,6 +109,20 @@ Somente ADMIN e MANAGER podem executar as operações. Publicação e reativaç�
 
 O comportamento detalhado do carrinho diante de mudanças de estado será consolidado nas regras de carrinho/checkout; implementação e modelo físico permanecem pendentes.
 
+### DOM-07 — Controle de estoque
+
+Decisões aprovadas DOM-07.1 a DOM-07.10:
+
+- Estoque centralizado por produto avulso, compartilhado entre catálogo, stands e kits. Controlar somente plantas destinadas à comercialização, sem sistema completo de gestão de cultivo no MVP.
+- Distinguir estoque físico comercial, reservado (comprometido com pedidos aguardando pagamento), vendido (pago, ainda não expedido) e disponível. Disponível = físico - reservado - vendido, no fluxo normal. Saldos inteiros não negativos; não admitir compromissos superiores ao estoque comercial disponível. Plantas em cultivo ou temporariamente impróprias para venda não integram o estoque físico comercial apto; tratamento de indisponibilidade temporária e de perdas de unidades já comprometidas será detalhado separadamente.
+- Movimentações tipadas: INITIAL_ENTRY (entrada inicial), RESTOCK (reposição), RESERVE (reserva), RELEASE (liberação), SALE (confirmação de pagamento), SHIPMENT (saída física na expedição), LOSS (perda), RETURN (retorno em condições comercializáveis), ADJUSTMENT_IN e ADJUSTMENT_OUT (ajustes de inventário). Detalhes de devoluções, transferências entre SKUs, retirada temporária e ocorrências em pedidos comprometidos permanecem pendentes.
+- Registrar cada movimentação com identificador, produto/SKU, tipo, quantidade, saldos anteriores e posteriores, data/hora, responsável (usuário ou sistema), motivo e referência a pedido/reserva quando aplicável. Histórico imutável, com correções por movimentações compensatórias; nenhuma alteração direta de saldo sem registro correspondente.
+- STANDARD permite estoque quantitativo e reposição de exemplares comercialmente equivalentes. UNIQUE tem estoque máximo de uma unidade e não pode ser reabastecido com outro exemplar após venda; eventual retorno do mesmo exemplar depende das regras de devolução. KIT não tem estoque próprio; movimentações são aplicadas aos componentes conforme DOM-04.
+- Reserva reduz disponibilidade sem reduzir físico; confirmação verificada do pagamento converte reservado em vendido uma única vez (baixa comercial definitiva, sem nova redução da disponibilidade); expedição reduz físico e vendido na mesma quantidade. Liberação segura de reserva reduz reservado e restaura disponibilidade. Entradas, perdas e ajustes de unidades livres alteram físico e disponível. Perdas de unidades comprometidas exigem tratamento explícito do pedido/reserva, sem ocultar divergências ou liberar estoque indevidamente.
+- Saldos atuais materializados e histórico de movimentações, sem Event Sourcing. Atualizar saldos e histórico atomicamente, com validação de disponibilidade dentro da transação e controle de concorrência. Consolidar demandas por SKU em pedidos com avulsas e kits, impedindo venda duplicada ou saldo negativo.
+
+DOM-08 detalhará reserva, expiração, liberação e condições de conciliação. Regras de cancelamento, devolução, perdas comprometidas e transferências entre SKUs continuam pendentes; não presumir sua aprovação.
+
 ### DOM-11 — Identificação botânica assistida por IA (experimentação aprovada)
 
 Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a partir de fotografias durante o cadastro de produtos. Começar com modelos multimodais existentes sem treinamento adicional, estabelecer baseline e avaliar resultados antes de decidir sobre especialização/fine-tuning. O objetivo é auxiliar a gestora, não substituir sua validação; permitir identificação desconhecida ou parcial e manter cadastro manual independente da IA. A identificação assistida por IA fica explicitamente fora do MVP; POC independente e eventual inclusão pós-MVP dependem de avaliação e aprovação posterior. Não aprovar treinamento efetivo, contratação de infraestrutura ou funcionalidade pública nesta etapa.
@@ -128,7 +142,7 @@ Avaliar Ollaya (https://ollaya.dev/) para sugerir identificação botânica a pa
 - Carrinho não reserva estoque. Ao iniciar checkout, validar preço, disponibilidade e frete no servidor e reservar atomicamente os itens e componentes.
 - Reserva PIX de 15 minutos é hipótese, condicionada ao vencimento suportado pelo gateway. Não liberar estoque enquanto uma cobrança puder ser aprovada sem tratamento de exceção.
 - Pedido mantém fotografia comercial imutável dos itens, quantidades, preços, endereço e modalidade de frete.
-- Pagamento confirmado converte reserva em baixa de estoque uma única vez; expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado exige reconciliação e eventual estorno.
+- Conforme DOM-07, pagamento confirmado converte reserva em quantidade vendida uma única vez (baixa comercial); baixa física somente na expedição. Expiração/cancelamento libera reserva quando seguro. Pagamento tardio ou duplicado exige reconciliação e eventual estorno; detalhar no DOM-08.
 - Valores calculados no servidor; nunca confiar em totais enviados pelo navegador.
 
 ### Pagamentos e expedição
