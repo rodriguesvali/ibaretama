@@ -16,6 +16,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | 008 | Checkout Pro hospedado | Proposto |
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
 | 010 | Angular Material como biblioteca de componentes visuais | Aceito |
+| 011 | Angular Signals + Services para gerenciamento de estado | Aceito |
 
 ## Estrutura
 
@@ -25,7 +26,7 @@ Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout
 
 ## Stack frontend
 
-Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. Tailwind CSS, Signals, aplicação única com layouts separados, CSR e ferramentas de testes permanecem propostas a confirmar. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
+Angular e TypeScript como base, com organização Feature First conforme AGENTS.md. Angular Material é a biblioteca visual aprovada; Angular CDK pode complementar os componentes. O gerenciamento de estado utiliza Angular Signals e Services, com estado local por feature e compartilhamento apenas quando necessário. Utilizar computed para valores derivados e RxJS quando adequado a fluxos assíncronos. Não adotar NgRx inicialmente; o backend permanece a fonte de verdade para preços, estoque, pedidos e pagamentos. Tailwind CSS, aplicação única com layouts separados, CSR e ferramentas de testes permanecem propostas a confirmar. Priorizar dependências com licenças permissivas e verificar compatibilidade de versões. PrimeNG não foi selecionado.
 
 ## Stack backend
 
