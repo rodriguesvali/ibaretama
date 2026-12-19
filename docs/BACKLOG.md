@@ -47,6 +47,20 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [ ] Confirmar visibilidade do repositório; não armazenar dados pessoais ou segredos.
 - [ ] Implementar CI/CD aprovado (ADR-016): proteção de main, PRs e quality gates, GitHub Actions, publicação GHCR por digest, release com aprovação manual, deploy Compose, migrações, health checks e rollback compatível. Validar permissões, segredos e mecanismo de aprovação.
 
+## Fase 2 — Modelagem do domínio
+
+- [x] DOM-01 — Aprovar as três dimensões independentes: identidade botânica, modalidade comercial e características descritivas.
+- [ ] DOM-01 — Consolidar atributos obrigatórios, ciclo de vida e invariantes específicas do produto ainda propostas.
+- [ ] DOM-02 — Detalhar classificação botânica e atributos das suculentas; avaliar fontes taxonômicas, cobertura de cultivares, licenças e viabilidade de importação.
+- [ ] DOM-03 — Fotografias e apresentação comercial.
+- [ ] DOM-04 — Composição e precificação de kits.
+- [ ] DOM-05 — Conceito de stand virtual.
+- [ ] DOM-06 — Ciclo de vida dos stands.
+- [ ] DOM-07 — Controle de estoque.
+- [ ] DOM-08 — Reserva de estoque.
+- [ ] DOM-09 — Precificação e disponibilidade.
+- [ ] DOM-10 — Invariantes e limites dos agregados DDD.
+
 ## Governança
 
 Atualizar PRODUCT.md quando requisitos forem aprovados; ARCHITECTURE.md quando decisões técnicas mudarem; este arquivo quando uma pendência for resolvida. Registrar evidências de homologação sem dados sensíveis. Não duplicar especificações em issues; referenciar IDs dos requisitos quando necessário.
