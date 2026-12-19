@@ -35,3 +35,8 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Priorizar nomes expressivos, responsabilidades bem definidas, baixo acoplamento, alta coesão, funções legíveis e código testável.
 - Aplicar os princípios SOLID de forma idiomática à linguagem, respeitando KISS e YAGNI; não introduzir abstrações ou complexidade apenas para reproduzir padrões.
 - Considerar essas diretrizes na implementação, refatoração e revisão de código.
+
+## Fluxo de entrega
+
+- Alterações de código via pull request em branches feature/*, fix/* ou hotfix/*, com main estável e quality gates conforme ADR-016. Não criar branch develop permanente.
+- Não implantar em produção sem aprovação manual explícita. Utilizar imagens versionadas do GHCR, Docker Compose e segredos externos; respeitar compatibilidade das migrações e validar health checks. Não declarar deploy ou rollback bem-sucedido sem evidência.
