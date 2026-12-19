@@ -16,6 +16,19 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 
 ## Pendências prioritárias
 
+### Decisões tecnológicas ainda abertas
+
+- [ ] TEC-13 — Tailwind CSS e Angular CDK como estratégia complementar.
+- [ ] TEC-15 — Estratégia de renderização CSR/SSR.
+- [ ] TEC-16 — PWA.
+- [ ] TEC-17 — Caddy como proxy reverso.
+- [ ] TEC-18 — Cloudflare para DNS/CDN/proteção.
+- [ ] TEC-22 — Restic, pg_dump, frequência, retenção, RPO e RTO.
+
+### Implementação e homologação
+
+- [ ] Implementar e validar bibliotecas Rust e documentação OpenAPI/Swagger (ADR-020), baseline e sistema operacional (ADR-021), processamento de imagens (ADR-022), sessões (ADR-023), precisão monetária (ADR-024), configuração e segredos (ADR-025) e login Google exclusivo (ADR-026). Verificar compatibilidade, licenças e segurança; validar qualidade de imagens, limites de upload, serialização decimal e tratamento de segredos. Homologar Checkout Pro (ADR-008).
+
 - [ ] Implementar estratégia de testes ADR-018 (Cargo Test, Vitest, Angular TestBed, Testcontainers/PostgreSQL, wiremock, Playwright, k6, cargo-llvm-cov e Vitest Coverage), quality gates e metas de cobertura; definir critérios de carga e validar compatibilidade das ferramentas. Homologar integrações reais separadamente.
 
 - [ ] Implementar observabilidade ADR-017: logs estruturados e correlação, rotação Docker, health checks, monitoramento HTTP externo e recursos da VPS, auditoria de negócio e testes de proteção de dados; definir retenção e limites operacionais.
@@ -27,11 +40,11 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 - [ ] Homologar Mercado Pago: checkout, taxas efetivas, PIX, cartão, parcelamento, expiração, webhook, estorno e conciliação.
 - [ ] Validar stack Rust: compilação e execução Docker, transações concorrentes SQLx, sessão PostgreSQL e bibliotecas de segurança.
 - [ ] Homologar GIS: origens, login móvel, proteção CSRF e recuperação de sessão.
-- [ ] Detalhar política de cadastro e alternativa para usuários sem Google.
+- [ ] Implementar login exclusivamente Google e cadastro automático conforme ADR-026; homologar fluxo em dispositivos móveis e navegadores de aplicativos, especialmente YouTube. Alternativas de login ficam fora do MVP.
 - [ ] Implementar e testar RBAC aprovado (ADR-006), propriedade de recursos, negação por padrão, atribuição explícita de privilégios, invalidação de sessões e criação segura do primeiro ADMIN.
-- [ ] Homologar tower-sessions com PostgreSQL: compatibilidade, expiração, rotação, logout, revogação, limpeza e proteção CSRF; definir tempos de sessão e política de sessões simultâneas.
+- [ ] Homologar tower-sessions com PostgreSQL: compatibilidade, expiração, rotação, logout, revogação, limpeza e proteção CSRF; validar política aprovada no TEC-24/ADR-023 (inatividade, duração absoluta e sessões simultâneas).
 - [ ] Detalhar estoque, kits, stands, embalagem, cancelamentos e devoluções com a gestora.
-- [ ] Definir hospedagem, domínio, versões de tecnologias, armazenamento, identidade visual e custos operacionais.
+- [ ] Definir domínio, identidade visual e custos operacionais; selecionar fornecedor, região e dimensionamento da VPS na implantação. Validar baseline de versões aprovado no ADR-021 e fixar versões compatíveis.
 - [ ] Confirmar visibilidade do repositório; não armazenar dados pessoais ou segredos.
 - [ ] Implementar CI/CD aprovado (ADR-016): proteção de main, PRs e quality gates, GitHub Actions, publicação GHCR por digest, release com aprovação manual, deploy Compose, migrações, health checks e rollback compatível. Validar permissões, segredos e mecanismo de aprovação.
 
