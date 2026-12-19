@@ -23,7 +23,8 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 - [ ] Homologar Mercado Pago: checkout, taxas efetivas, PIX, cartão, parcelamento, expiração, webhook, estorno e conciliação.
 - [ ] Validar stack Rust: compilação e execução Docker, transações concorrentes SQLx, sessão PostgreSQL e bibliotecas de segurança.
 - [ ] Homologar GIS: origens, login móvel, proteção CSRF e recuperação de sessão.
-- [ ] Aprovar RBAC, política de cadastro e alternativa para usuários sem Google.
+- [ ] Detalhar política de cadastro e alternativa para usuários sem Google.
+- [ ] Implementar e testar RBAC aprovado (ADR-006), propriedade de recursos, negação por padrão, atribuição explícita de privilégios, invalidação de sessões e criação segura do primeiro ADMIN.
 - [ ] Homologar tower-sessions com PostgreSQL: compatibilidade, expiração, rotação, logout, revogação, limpeza e proteção CSRF; definir tempos de sessão e política de sessões simultâneas.
 - [ ] Detalhar estoque, kits, stands, embalagem, cancelamentos e devoluções com a gestora.
 - [ ] Definir hospedagem, domínio, versões de tecnologias, armazenamento, identidade visual e custos operacionais.
