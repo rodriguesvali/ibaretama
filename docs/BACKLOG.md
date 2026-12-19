@@ -64,7 +64,7 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 - [x] DOM-05 — Aprovar DOM-05.1 a DOM-05.9: vitrine temática, N:N, preços/estoque centralizados, URL exclusiva/Open Graph, vídeo opcional, ordenação manual, esgotados visíveis, carrinho compartilhado e atributos conforme PRODUCT.md.
 - [ ] DOM-05 — Implementar e testar associação N:N, ordenação, critérios de publicação, URL/Open Graph, visibilidade de esgotados, consistência de preço/estoque entre stands e carrinho compartilhado. Seguir ciclo de vida aprovado no DOM-06; respeitar agregado Stand aprovado no DOM-10.
 - [x] DOM-06 — Aprovar DOM-06.1 a DOM-06.10: quatro estados, FSM e critérios de publicação, CLOSED terminal, URL preservada/slug imutável, esgotamento independente, edição após publicação, exclusão apenas de rascunhos nunca publicados, sem publicação programada, duplicação como rascunho e independência de produtos/pedidos.
-- [ ] DOM-06 — Implementar e testar FSM, autorização, critérios de publicação/reativação, transições inválidas e concorrentes, visibilidade pública por estado, URLs e Open Graph, edição, exclusão e duplicação. Testar esgotamento e reposição sem transição automática, independência de produtos e preservação de pedidos/reservas. Consolidar comportamento do carrinho na fase de checkout.
+- [ ] DOM-06 — Implementar e testar FSM, autorização, critérios de publicação/reativação, transições inválidas e concorrentes, visibilidade pública por estado, URLs e Open Graph, edição, exclusão e duplicação. Testar esgotamento e reposição sem transição automática, independência de produtos e preservação de pedidos/reservas. Seguir comportamento do carrinho aprovado no COM-01.
 - [x] DOM-07 — Aprovar DOM-07.1 a DOM-07.10: estoque centralizado, saldos físico/reservado/vendido/disponível, movimentações tipadas e imutáveis, regras por modalidade, perdas/reposições/ajustes, escopo comercial, consistência transacional, saldos materializados sem Event Sourcing e baixas comercial/física separadas.
 - [ ] DOM-07 — Implementar e testar Inventory/InventoryMovement, movimentações compensatórias, transações concorrentes, saldos e invariantes, compras avulsas e kits, idempotência de pagamento/expedição e rastreabilidade. Detalhar tratamento de indisponibilidade temporária, perdas de unidades comprometidas, transferências entre SKUs, cancelamentos e devoluções; não confundir perdas com liberação de estoque.
 - [x] DOM-08 — Aprovar DOM-08.1 a DOM-08.11: reserva na confirmação do checkout, prazo inicial de 30 minutos sujeito à homologação, FSM de cinco estados, conciliação segura, pagamentos tardios excepcionais, worker Tokio/PostgreSQL a cada 60 segundos, uma reserva não finalizada por cliente, idempotência/recuperação, atomicidade de avulsas e kits e sem renovação automática.
@@ -77,6 +77,20 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implementação, homologação e exceções operacionais permanecem abertos. DOM-11 é pós-MVP.
 
 - [ ] DOM-11 — POC Ollaya para identificação botânica assistida: confirmar modelos vision disponíveis e licenças; preparar dataset de avaliação rotulado, estabelecer baseline sem treinamento e avaliar Top-1, Top-3, rejeição de desconhecidos, calibração, latência e recursos. Proposta inicial a validar: 5 famílias, 10 gêneros, 30 espécies/cultivares, 600 fotos, meta Top-3 de 90%. Separar exemplares físicos entre conjuntos e avaliar desempenho por classe. Investigar dataset próprio, especialização/fine-tuning e compatibilidade de execução somente após análise da baseline. Definir critérios de aceitação para eventual evolução pós-MVP. IA explicitamente fora do MVP; a POC não bloqueia sua entrega.
+
+## Fase 3 — Carrinho, checkout, pagamentos e pedidos
+
+- [x] COM-01 — Aprovar COM-01.1 a COM-01.11: intenção de compra sem reserva, acesso anônimo, carrinho compartilhado, Cart Aggregate Root, FSM de três estados, consolidação de itens, disponibilidade agregada, divergências explícitas, conversão atômica, recuperação e concorrência/idempotência.
+- [ ] COM-01 — Implementar e testar agregado Cart, regras de quantidade e composição, divergências de preço/estoque/kit, produtos e stands alterados, conversão atômica com pedido/reserva e idempotência, recuperação sem reabertura de estados terminais.
+- [ ] COM-02 — Persistência e recuperação do carrinho.
+- [ ] COM-03 — Fluxo de checkout.
+- [ ] COM-04 — Formação e identidade do pedido.
+- [ ] COM-05 — Máquina de estados do pedido.
+- [ ] COM-06 — Integração com Mercado Pago.
+- [ ] COM-07 — Modalidades e tentativas de pagamento.
+- [ ] COM-08 — Webhooks e conciliação financeira.
+- [ ] COM-09 — Cancelamentos e estornos.
+- [ ] COM-10 — Invariantes e agregados do domínio comercial.
 
 ## Governança
 
