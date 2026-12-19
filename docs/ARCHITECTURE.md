@@ -6,21 +6,25 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 
 | ADR | Decisão | Estado |
 |---|---|---|
-| 001 | Monólito modular Java/Spring Boot, Angular e PostgreSQL | Base de trabalho discutida |
+| 001 | Monólito modular Rust/Axum, Angular e PostgreSQL | Aceito; substitui Java/Spring Boot |
 | 002 | SuperFrete para logística | Aceito, sujeito à homologação comercial e técnica |
 | 003 | Mercado Pago para pagamentos | Aceito |
 | 004 | Google Identity Services para autenticação | Aceito |
 | 005 | Loja única, sem multitenancy ou marketplace | Aceito |
 | 006 | RBAC simples ADMIN, MANAGER, CUSTOMER | Proposto |
-| 007 | Spring Security e Spring Session JDBC com cookie | Proposto |
+| 007 | Sessão server-side PostgreSQL com cookie; tower-sessions como candidato | Proposto |
 | 008 | Checkout Pro hospedado | Proposto |
 | 009 | GitHub como fonte de verdade da documentação | Aceito |
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Spring Boot → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Armazenamento de fotografias S3 ou compatível é proposta. Docker, CI GitHub Actions e PWA são candidatos; provedor de hospedagem e versões ainda não escolhidos.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Armazenamento de fotografias S3 ou compatível é proposta. Docker, CI GitHub Actions e PWA são candidatos; provedor de hospedagem e versões ainda não escolhidos.
 
 Módulos: identidade e acesso, catálogo/stands, estoque/kits, carrinho/checkout, pedidos, pagamentos, expedição. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
+
+## Stack backend
+
+Rust, Axum, Tokio e SQLx são a base escolhida. Um único crate Cargo, organizado por módulos de negócio, com SQL explícito e migrações SQLx. Bibliotecas candidatas: Serde, Reqwest, Tower, openidconnect, tower-sessions, tower-sessions-sqlx-store, rust_decimal, thiserror, tracing e utoipa. Validar versões compatíveis e segurança nas POCs; não adicionar dependências sem necessidade.
 
 ## Identidade e segurança
 
@@ -32,7 +36,7 @@ Cadastro automático de clientes é proposta; privilégios administrativos conce
 
 Entidades candidatas: User, UserIdentity, CustomerProfile, Address, Product, KitComponent, Stand, StandItem, Inventory, StockReservation, Cart, Order, OrderItem, Payment, Refund, Shipment. Sem StoreMembership ou tenant_id. Configuração comercial global. Modelo final depende das regras de kits e estoque.
 
-PostgreSQL: integridade referencial, restrições de unicidade, transações para reservas e operações financeiras. BigDecimal/NUMERIC ou valores inteiros em centavos com arredondamento explícito. Estados de pagamento, pedido e envio separados. Auditoria sem registrar segredos ou dados pessoais desnecessários.
+PostgreSQL: integridade referencial, restrições de unicidade, transações para reservas e operações financeiras. rust_decimal::Decimal/NUMERIC ou valores inteiros em centavos com arredondamento explícito. Estados de pagamento, pedido e envio separados. Auditoria sem registrar segredos ou dados pessoais desnecessários.
 
 ## Integrações
 
@@ -49,6 +53,8 @@ SuperFrete: porta ShippingProvider para cotar, contratar, obter etiqueta, rastre
 GIS: configurar client ID, origens e domínios autorizados; validar login em navegadores móveis, inclusive acesso originado do YouTube. Documentação complementar: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
 
 ## Qualidade e operação
+
+CI Rust: cargo fmt --all -- --check, cargo clippy --all-targets -- -D warnings, cargo test --locked e auditoria de dependências. Validar consultas SQLx estáticas com metadados de esquema quando aplicável.
 
 HTTPS, CSRF, autorização por recurso, limites de requisições, segredos externos, logs sanitizados, backups com restauração testada e monitoramento básico. Testes unitários de regras, integração PostgreSQL para concorrência, testes dos adaptadores em sandbox e testes ponta a ponta dos fluxos críticos. LGPD: minimizar dados e definir retenção, atendimento de direitos e política de privacidade. Não publicar credenciais ou dados reais no repositório.
 
