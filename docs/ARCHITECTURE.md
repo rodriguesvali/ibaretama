@@ -110,6 +110,8 @@ Uma VPS Linux (Ubuntu Server 26.04 LTS como referência) com Docker Compose hosp
 
 ## Armazenamento de imagens
 
+DOM-03 aprovado: galeria de 1 a 6 imagens para produto comercializável, com principal obrigatória, ordenação e substituição. Metadados devem permitir distinguir apresentação representativa da fotografia real conforme modalidade e regras de PRODUCT.md. Suportar captura móvel, seleção da galeria e ampliação no frontend. Manter os limites e formatos de TEC-23; validar quantidade e autorização no backend.
+
 Utilizar volume Docker persistente dedicado às fotografias e PostgreSQL para metadados e referências. O backend valida formato, tamanho e dimensões, corrige orientação, remove EXIF (inclusive GPS) e gera variantes WebP otimizadas. Resoluções iniciais sugeridas: 300, 800 e 1600 px no maior lado, sem ampliar a imagem original. Limitar recursos de decodificação, gerar nomes internos seguros e restringir uploads a usuários autorizados. Incluir imagens e metadados em backups externos consistentes, com restauração testada.
 
 Definir porta ImageStorage e adaptador LocalImageStorage, mantendo o domínio independente do sistema de arquivos. Não introduzir MinIO, S3 ou R2 no MVP; reavaliar somente se necessário. TEC-23: image para decodificação, orientação, validação e redimensionamento; webp para compressão ajustável quando necessário. Aceitar JPEG, PNG e WebP, até 15 MB por foto e 50 megapixels; gerar WebP com qualidade inicial 85%, ajustável após validação visual. Preservar proporções e fidelidade cromática, sem filtros que alterem a aparência das plantas. Não reter originais. Aplicar limites de memória/CPU e validar conteúdo real, não apenas extensão.
