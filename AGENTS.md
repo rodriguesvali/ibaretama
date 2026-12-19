@@ -52,4 +52,5 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Seguir ADR-019 a ADR-026 e ADR-008; consultar a arquitetura antes de adicionar dependências, definir versões ou implementar autenticação, pagamentos, imagens e sessões. Adicionar bibliotecas aprovadas somente conforme necessidade; validar compatibilidade e licenças. Versionar lockfiles e configurações de toolchain; não usar latest em imagens de produção.
 - Manter cálculos monetários de negócio em decimal de precisão fixa, sem ponto flutuante; backend é fonte de verdade. Representar valores monetários REST como strings decimais.
 - Validar configuração obrigatória no startup; usar .env.example sem segredos, GitHub Secrets e Compose Secrets conforme ambiente. Não registrar segredos.
-- Não introduzir Tailwind, estratégia complementar CDK, PWA, Caddy, Cloudflare, Restic ou assumir CSR/SSR como decisão final enquanto TEC-13/15/16/17/18/22 estiverem pendentes.
+- Utilizar Angular Material com Tailwind CSS e Angular CDK conforme ADR-027; preservar APIs públicas de temas, acessibilidade e separação de responsabilidades. Adotar CSR e Open Graph dinâmico via Rust conforme ADR-028, sem runtime Node.js em produção e sem dados privados nos metadados.
+- Não introduzir PWA, Caddy, Cloudflare ou Restic enquanto TEC-16/17/18/22 estiverem pendentes.
