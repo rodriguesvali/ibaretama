@@ -16,6 +16,8 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 
 ## Pendências prioritárias
 
+- [ ] Implementar observabilidade ADR-017: logs estruturados e correlação, rotação Docker, health checks, monitoramento HTTP externo e recursos da VPS, auditoria de negócio e testes de proteção de dados; definir retenção e limites operacionais.
+
 - [ ] Confirmar SuperFrete e transportadoras autorizadas para suculentas, inclusive raiz nua, documentação, origem/destino e responsabilidade por avarias; bloquear modalidades não elegíveis.
 - [ ] Homologar Gmail SMTP com Lettre, conta exclusiva, senha de aplicativo e STARTTLS; verificar acesso SMTP na VPS, cotas, termos e entregabilidade. Definir regras de reenvio e comunicações obrigatórias ao consumidor. Canal e gatilhos de negócio aprovados em PRODUCT.md; sem e-mail por rejeição de pagamento ou mudanças rotineiras de status.
 - [ ] Validar obrigações fiscais e fitossanitárias (IMA/RENASEM e trânsito vegetal conforme atividade e destino).
