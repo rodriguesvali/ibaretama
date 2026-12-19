@@ -16,14 +16,13 @@ Status: planejamento. Nenhum item foi implementado. A ordem abaixo é proposta, 
 
 ## Pendências prioritárias
 
-### Decisões tecnológicas ainda abertas
+### Decisões tecnológicas
 
-- [ ] TEC-16 — PWA.
-- [ ] TEC-17 — Caddy como proxy reverso.
-- [ ] TEC-18 — Cloudflare para DNS/CDN/proteção.
-- [ ] TEC-22 — Restic, pg_dump, frequência, retenção, RPO e RTO.
+As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes implantação, homologação e parâmetros não definidos; fornecedor da VPS será escolhido na implantação.
 
 ### Implementação e homologação
+
+- [ ] Implementar ADR-029 a ADR-032: web responsiva sem PWA, Caddy, Cloudflare com TLS estrito e cache exclusivamente público, Restic e pg_dump com backup externo a cada 6 horas, retenção diária/semanal/mensal e restauração mensal. Validar RPO/RTO, consistência de imagens e banco, segurança da origem, recuperação e reconciliação das integrações. Selecionar destino de backup e confirmar custos na implantação.
 
 - [ ] Implementar Angular Material + Tailwind CSS + CDK (ADR-027), validando temas, resets CSS, acessibilidade e responsividade; adotar CSR e metadados Open Graph dinâmicos via Rust para URLs públicas de stands e produtos (ADR-028), testando navegação direta, escaping, cache e prévias em redes sociais. Sem runtime Node.js em produção.
 
