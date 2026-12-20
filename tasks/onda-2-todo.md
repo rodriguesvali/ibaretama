@@ -115,13 +115,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Implementar rotas protegidas sob `/api/v1/admin/` (`MANAGER` e `ADMIN` + CSRF + rate limit): `/taxonomy/families`, `/taxonomy/genera`, `/taxonomy/species`, `/products`, `/products/{id}`, `/products/{id}/activate`, `/products/{id}/deactivate`, `/products/{id}/archive`, `/products/{id}/kit-components` e `/inventory/initial-entry`. Garantir que `cost_price` seja omitido para `MANAGER` e que tentativa de escrita de `cost_price` por `MANAGER` retorne `403 Forbidden` (`ADR-006`/`LOG-09`). Registrar tudo no OpenAPI 3.1.
 
 **Acceptance criteria:**
-- [ ] `CUSTOMER` recebe `403` em todas as rotas `/admin/*`; anônimo recebe `401`.
-- [ ] `MANAGER` opera catálogo/kits/entrada inicial, **nunca** visualiza `cost_price` e recebe `403` se tentar definir/alterar `cost_price`; `ADMIN` lê e edita `cost_price`.
-- [ ] Valores monetários serializam como strings decimais (`"39.90"`) e aparecem documentados no OpenAPI 3.1.
+- [x] `CUSTOMER` recebe `403` em todas as rotas `/admin/*`; anônimo recebe `401`.
+- [x] `MANAGER` opera catálogo/kits/entrada inicial, **nunca** visualiza `cost_price` e recebe `403` se tentar definir/alterar `cost_price`; `ADMIN` lê e edita `cost_price`.
+- [x] Valores monetários serializam como strings decimais (`"39.90"`) e aparecem documentados no OpenAPI 3.1.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_admin_http`
-- [ ] Lint: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_admin_http`
+- [x] Lint: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 4
 

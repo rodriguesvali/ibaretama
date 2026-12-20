@@ -22,6 +22,10 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::bootstrap::config::AppConfig;
 use crate::bootstrap::openapi::ApiDoc;
+use crate::catalog::adapters::{
+    inbound::http::{CatalogHttpState, catalog_admin_routes},
+    outbound::pg_repository::PgCatalogRepository,
+};
 use crate::identity::adapters::{
     inbound::{
         csrf::CSRF_HEADER_NAME,
@@ -31,6 +35,10 @@ use crate::identity::adapters::{
         session::build_session_layer,
     },
     outbound::{google_oidc::GoogleIdTokenVerifier, pg_repository::PgIdentityRepository},
+};
+use crate::inventory::adapters::{
+    inbound::http::{InventoryHttpState, inventory_admin_routes},
+    outbound::pg_repository::PgInventoryRepository,
 };
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 
@@ -70,14 +78,31 @@ pub fn build_router_with_verifier(
     let session_store = PostgresStore::new(db.clone());
     let session_layer = build_session_layer(session_store, config.cookie_secure);
 
+    let identity_repo = PgIdentityRepository::new(db.clone());
+    let catalog_repo = PgCatalogRepository::new(db.clone());
+    let inventory_repo = PgInventoryRepository::new(db.clone());
+
     let identity_state = IdentityHttpState::new(
-        PgIdentityRepository::new(db.clone()),
+        identity_repo.clone(),
         verifier,
         config.google_client_id.clone(),
         config.allowed_origins.clone(),
     );
+    let catalog_state = CatalogHttpState::new(
+        identity_repo.clone(),
+        catalog_repo,
+        inventory_repo.clone(),
+        config.allowed_origins.clone(),
+    );
+    let inventory_state = InventoryHttpState::new(
+        identity_repo,
+        inventory_repo,
+        config.allowed_origins.clone(),
+    );
 
     let api_v1 = identity_routes(identity_state)
+        .merge(catalog_admin_routes(catalog_state))
+        .merge(inventory_admin_routes(inventory_state))
         .layer(session_layer)
         .fallback(api_not_found);
 
