@@ -1,0 +1,56 @@
+{
+  "name": "Ibaretama",
+  "dockerComposeFile": ["docker-compose.yml"],
+  "service": "app",
+  "workspaceFolder": "/workspaces/ibaretama",
+  "remoteUser": "root",
+  "overrideCommand": false,
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": {
+      "version": "24.24.0"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.14.11",
+      "installTools": false,
+      "installJupyterlab": false
+    }
+  },
+  "forwardPorts": [4200, 8080, 5432],
+  "portsAttributes": {
+    "4200": {
+      "label": "Angular Frontend",
+      "onAutoForward": "notify"
+    },
+    "8080": {
+      "label": "Rust/Axum API",
+      "onAutoForward": "notify"
+    },
+    "5432": {
+      "label": "PostgreSQL 18.7",
+      "onAutoForward": "silent"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "vadimcn.vscode-lldb",
+        "angular.ng-template",
+        "bradlc.vscode-tailwindcss",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "ms-python.python",
+        "ms-azuretools.vscode-docker",
+        "editorconfig.editorconfig"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "files.eol": "\n",
+        "rust-analyzer.check.command": "clippy",
+        "rust-analyzer.check.extraArgs": ["--all-targets"]
+      }
+    }
+  }
+}

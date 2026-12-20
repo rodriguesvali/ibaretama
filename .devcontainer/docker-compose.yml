@@ -1,0 +1,59 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    init: true
+    command: sleep infinity
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      APP_HOST: 0.0.0.0
+      APP_PORT: "8080"
+      RUST_LOG: info,ibaretama=debug
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ibaretama
+      POSTGRES_PASSWORD: ibaretama_dev
+      POSTGRES_DB: ibaretama
+      DATABASE_URL: postgres://ibaretama:ibaretama_dev@postgres:5432/ibaretama
+      TZ: America/Sao_Paulo
+    volumes:
+      - ..:/workspaces/ibaretama:cached
+      - ${DOCKER_SOCK:-${XDG_RUNTIME_DIR:-/run/user/1000}/docker.sock}:/var/run/docker-host.sock
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+    networks:
+      - ibaretama-dev
+
+  postgres:
+    image: postgres:18.7-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ibaretama
+      POSTGRES_PASSWORD: ibaretama_dev
+      POSTGRES_DB: ibaretama
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ibaretama -d ibaretama"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ibaretama-dev
+
+volumes:
+  postgres-data:
+  cargo-registry:
+  cargo-git:
+
+networks:
+  ibaretama-dev:
+    driver: bridge

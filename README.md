@@ -16,3 +16,10 @@ Planejamento conceitual das fases 1–7 aprovado integralmente em 19/12/2026 ap�
 ## Escopo negativo
 
 Não é marketplace nem SaaS multitenant. Não haverá gestão de múltiplos lojistas, comissões de marketplace ou infraestrutura de isolamento entre lojas.
+
+## Ambiente de desenvolvimento (Dev Container)
+
+O ambiente reproduzível de desenvolvimento está configurado em [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) com Rust (`rust-toolchain.toml`), Node.js (`.nvmrc`), Python (`.python-version`, para ferramentas de apoio), ferramentas de CI/migração (`sqlx-cli`, `cargo-llvm-cov`, `cargo-audit`, Angular CLI), Docker-outside-of-Docker (para Testcontainers) e PostgreSQL 18.7 via [`.devcontainer/docker-compose.yml`](.devcontainer/docker-compose.yml).
+
+Para usar, abra o repositório em uma IDE compatível com Dev Containers (opção *Reopen in Container*) e copie [`.env.example`](.env.example) para `.env` quando iniciar o desenvolvimento local.
+

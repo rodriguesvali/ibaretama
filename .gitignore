@@ -1,0 +1,51 @@
+# Ambiente e segredos (ADR-025 / TEC-26)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Rust
+/target/
+**/target/
+**/*.rs.bk
+*.profraw
+*.profdata
+
+# Node / Angular
+node_modules/
+**/node_modules/
+.angular/
+**/.angular/
+dist/
+**/dist/
+tmp/
+out-tsc/
+npm-debug.log*
+
+# Testes e cobertura
+coverage/
+**/coverage/
+lcov.info
+playwright-report/
+test-results/
+
+# Python (ferramentas de apoio)
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Armazenamento local de imagens em desenvolvimento
+data/
+storage/
+
+# IDE e SO
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
