@@ -74,7 +74,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 8:** Implementar testes de concorrência intensivos (`UNIQUE` avulsa vs `KIT`, pagamento/cancelamento sob déficit, duplicatas e reinício do worker)
 
 ### PR 3C — Frontend Mobile-First Admin de Estoque (`feature/onda-3c-frontend-admin-estoque`)
-- [ ] **Task 9:** Criar modelos TypeScript e `InventoryAdminService` alinhados ao OpenAPI 3.1
+- [x] **Task 9:** Criar modelos TypeScript e `InventoryAdminService` alinhados ao OpenAPI 3.1
 - [ ] **Task 10:** Implementar tela `/admin/estoque` (saldos reais + déficits, registro de `RESTOCK`/`LOSS`/`RETURN`/`ADJUSTMENT`/`QUARANTINE` e transferências entre SKUs)
 - [ ] **Task 11:** Implementar aba/painel de histórico imutável, gestão de incidentes (quarentena/realocação `STANDARD`) e configuração `ADMIN`-only do prazo de reserva
 - [ ] **Task 12:** Consolidar testes Vitest, verificação completa backend+frontend e atualização honesta de `docs/BACKLOG.md`

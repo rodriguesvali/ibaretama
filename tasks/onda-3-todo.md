@@ -243,7 +243,7 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 
 ## Checkpoint 3B: Fechamento do PR 3B (`feature/onda-3b-reservas-concorrencia-worker`)
 - [x] Todos os testes de concorrência, worker, déficit e suíte backend completos verdes
-- [ ] PR 3B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] PR 3B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---
 
@@ -254,11 +254,11 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar `frontend/src/app/features/inventory/inventory.models.ts` e `inventory.service.ts` alinhados aos endpoints `/api/v1/admin/inventory/*` do OpenAPI 3.1 (saldos, movimentações, transferências, incidentes, resolução de quarentena, realocação de déficit e configuração de prazo de reserva).
 
 **Acceptance criteria:**
-- [ ] Todos os métodos utilizam `withCredentials: true` e respeitam `csrfInterceptor`.
-- [ ] Build Angular compila sem erros nem inclusão de código admin no bundle inicial da loja.
+- [x] Todos os métodos utilizam `withCredentials: true` e respeitam `csrfInterceptor`.
+- [x] Build Angular compila sem erros nem inclusão de código admin no bundle inicial da loja.
 
 **Verification:**
-- [ ] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** Checkpoint 3B
 
