@@ -20,6 +20,8 @@ fn test_config() -> AppConfig {
         bind_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8080),
         database_url: "postgres://unused@localhost:5432/unused".to_string(),
         cookie_secure: true,
+        google_client_id: None,
+        allowed_origins: vec!["http://localhost:4200".to_string()],
     }
 }
 

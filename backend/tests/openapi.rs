@@ -19,6 +19,8 @@ fn config_for(app_env: AppEnv) -> AppConfig {
         bind_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8080),
         database_url: "postgres://unused@localhost:5432/unused".to_string(),
         cookie_secure: !app_env.is_development(),
+        google_client_id: Some("dev-client.apps.googleusercontent.com".to_string()),
+        allowed_origins: vec!["http://localhost:4200".to_string()],
     }
 }
 
@@ -50,6 +52,9 @@ async fn openapi_31_and_swagger_ui_are_served_in_development(pool: PgPool) {
     assert_eq!(doc["info"]["title"], "Ibaretama API");
     assert!(doc["paths"]["/health/live"].is_object());
     assert!(doc["paths"]["/health/ready"].is_object());
+    assert!(doc["paths"]["/api/v1/auth/google"].is_object());
+    assert!(doc["paths"]["/api/v1/me"].is_object());
+    assert!(doc["paths"]["/api/v1/admin/users"].is_object());
     assert!(doc["components"]["schemas"]["ProblemDetails"].is_object());
     assert!(doc["components"]["schemas"]["HealthResponse"].is_object());
 

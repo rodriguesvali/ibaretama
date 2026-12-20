@@ -257,13 +257,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Implementar handlers HTTP inbound em `identity/adapters/inbound/http.rs` registrados no OpenAPI 3.1: `POST /api/v1/auth/google` (rotação de ID de sessão após login + emissão de token CSRF), `POST /api/v1/auth/logout`, `GET /api/v1/me`, CRUD `/api/v1/me/addresses` (isolamento estrito por proprietário), `GET /api/v1/admin/users` e `PATCH /api/v1/admin/users/{id}/role` (`ADMIN`-only, negação por padrão para `CUSTOMER` e `MANAGER`), com rate limiting inicial (`DAT-05`: 10 login/min/IP, 30 mutações/min/sessão, `429` + `Retry-After`).
 
 **Acceptance criteria:**
-- [ ] `CUSTOMER` e `MANAGER` recebem `403` em `/api/v1/admin/users*`; anônimo recebe `401`.
-- [ ] Cliente A não consegue ler, editar ou remover endereço do Cliente B (`404`/`403` sem vazamento).
-- [ ] Excesso de requisições em `POST /api/v1/auth/google` retorna `429 Too Many Requests` com header `Retry-After`.
+- [x] `CUSTOMER` e `MANAGER` recebem `403` em `/api/v1/admin/users*`; anônimo recebe `401`.
+- [x] Cliente A não consegue ler, editar ou remover endereço do Cliente B (`404`/`403` sem vazamento).
+- [x] Excesso de requisições em `POST /api/v1/auth/google` retorna `429 Too Many Requests` com header `Retry-After`.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test identity_http`
-- [ ] Lint: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test identity_http`
+- [x] Lint: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 8, Task 9
 

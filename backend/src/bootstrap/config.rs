@@ -44,6 +44,8 @@ pub struct AppConfig {
     pub bind_addr: SocketAddr,
     pub database_url: String,
     pub cookie_secure: bool,
+    pub google_client_id: Option<String>,
+    pub allowed_origins: Vec<String>,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -91,11 +93,36 @@ impl AppConfig {
             });
         }
 
+        let google_client_id = lookup("GOOGLE_CLIENT_ID")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        if matches!(app_env, AppEnv::Production) && google_client_id.is_none() {
+            return Err(ConfigError::MissingVar("GOOGLE_CLIENT_ID"));
+        }
+
+        let allowed_origins = match lookup("ALLOWED_ORIGINS") {
+            Some(raw) if !raw.trim().is_empty() => raw
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            _ if matches!(app_env, AppEnv::Production) => {
+                return Err(ConfigError::MissingVar("ALLOWED_ORIGINS"));
+            }
+            _ => vec![
+                "http://localhost:4200".to_string(),
+                "http://127.0.0.1:4200".to_string(),
+            ],
+        };
+
         Ok(Self {
             app_env,
             bind_addr: SocketAddr::new(host, port),
             database_url,
             cookie_secure,
+            google_client_id,
+            allowed_origins,
         })
     }
 
@@ -151,18 +178,28 @@ mod tests {
         assert_eq!(cfg.database_url, "postgres://user:pass@localhost:5432/db");
         assert!(!cfg.cookie_secure);
         assert!(cfg.swagger_enabled());
+        assert_eq!(
+            cfg.allowed_origins,
+            vec!["http://localhost:4200", "http://127.0.0.1:4200"]
+        );
     }
 
     #[test]
-    fn production_disables_swagger_and_requires_secure_cookies() {
+    fn production_disables_swagger_and_requires_secure_settings() {
         let mut vars = valid_vars();
         vars.insert("APP_ENV", "production");
+        vars.insert(
+            "GOOGLE_CLIENT_ID",
+            "prod-client-id.apps.googleusercontent.com",
+        );
+        vars.insert("ALLOWED_ORIGINS", "https://ibaretama.example");
 
         let cfg = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
-            .expect("production config with default secure cookie should parse");
+            .expect("production config with required vars should parse");
         assert_eq!(cfg.app_env, AppEnv::Production);
         assert!(cfg.cookie_secure);
         assert!(!cfg.swagger_enabled());
+        assert_eq!(cfg.allowed_origins, vec!["https://ibaretama.example"]);
 
         vars.insert("COOKIE_SECURE", "false");
         let err = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
@@ -174,6 +211,17 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn production_rejects_missing_google_client_id() {
+        let mut vars = valid_vars();
+        vars.insert("APP_ENV", "production");
+        vars.insert("ALLOWED_ORIGINS", "https://ibaretama.example");
+
+        let err = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
+            .expect_err("production without GOOGLE_CLIENT_ID must fail");
+        assert_eq!(err, ConfigError::MissingVar("GOOGLE_CLIENT_ID"));
     }
 
     #[test]

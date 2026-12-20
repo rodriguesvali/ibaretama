@@ -4,7 +4,7 @@ pub mod openapi;
 use axum::{
     Json, Router,
     extract::State,
-    http::{HeaderMap, HeaderName, StatusCode},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header},
     routing::get,
 };
 use serde::Serialize;
@@ -12,14 +12,26 @@ use sqlx::PgPool;
 use tower::ServiceBuilder;
 use tower_http::{
     ServiceBuilderExt,
+    cors::{AllowOrigin, CorsLayer},
     request_id::{MakeRequestUuid, PropagateRequestIdLayer},
     trace::TraceLayer,
 };
+use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::bootstrap::config::AppConfig;
 use crate::bootstrap::openapi::ApiDoc;
+use crate::identity::adapters::{
+    inbound::{
+        csrf::CSRF_HEADER_NAME,
+        http::{
+            IdentityHttpState, SharedTokenVerifier, UnconfiguredTokenVerifier, identity_routes,
+        },
+        session::build_session_layer,
+    },
+    outbound::{google_oidc::GoogleIdTokenVerifier, pg_repository::PgIdentityRepository},
+};
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
@@ -35,13 +47,44 @@ pub struct HealthResponse {
 }
 
 pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
-    let request_id_header = HeaderName::from_static("x-request-id");
+    let verifier = match &config.google_client_id {
+        Some(client_id) => match GoogleIdTokenVerifier::for_google(client_id.clone()) {
+            Ok(v) => SharedTokenVerifier::new(v),
+            Err(err) => {
+                tracing::error!(error = %err, "invalid Google OIDC configuration");
+                SharedTokenVerifier::new(UnconfiguredTokenVerifier)
+            }
+        },
+        None => SharedTokenVerifier::new(UnconfiguredTokenVerifier),
+    };
 
-    let api_v1 = Router::new().fallback(api_not_found);
+    build_router_with_verifier(db, config, verifier)
+}
+
+pub fn build_router_with_verifier(
+    db: PgPool,
+    config: &AppConfig,
+    verifier: SharedTokenVerifier,
+) -> Router {
+    let request_id_header = HeaderName::from_static("x-request-id");
+    let session_store = PostgresStore::new(db.clone());
+    let session_layer = build_session_layer(session_store, config.cookie_secure);
+
+    let identity_state = IdentityHttpState::new(
+        PgIdentityRepository::new(db.clone()),
+        verifier,
+        config.google_client_id.clone(),
+        config.allowed_origins.clone(),
+    );
+
+    let api_v1 = identity_routes(identity_state)
+        .layer(session_layer)
+        .fallback(api_not_found);
 
     let mut router = Router::new()
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
+        .with_state(AppState { db })
         .nest("/api/v1", api_v1);
 
     if config.swagger_enabled() {
@@ -49,14 +92,38 @@ pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
             .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()));
     }
 
-    router
-        .layer(
-            ServiceBuilder::new()
-                .set_x_request_id(MakeRequestUuid)
-                .layer(TraceLayer::new_for_http())
-                .layer(PropagateRequestIdLayer::new(request_id_header)),
-        )
-        .with_state(AppState { db })
+    let cors = build_cors_layer(&config.allowed_origins);
+
+    router.layer(
+        ServiceBuilder::new()
+            .set_x_request_id(MakeRequestUuid)
+            .layer(TraceLayer::new_for_http())
+            .layer(PropagateRequestIdLayer::new(request_id_header))
+            .layer(cors),
+    )
+}
+
+fn build_cors_layer(allowed_origins: &[String]) -> CorsLayer {
+    let origins: Vec<HeaderValue> = allowed_origins
+        .iter()
+        .filter_map(|origin| HeaderValue::from_str(origin).ok())
+        .collect();
+
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_credentials(true)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PATCH,
+            Method::PUT,
+            Method::DELETE,
+        ])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            HeaderName::from_static(CSRF_HEADER_NAME),
+            HeaderName::from_static("x-request-id"),
+        ])
 }
 
 #[utoipa::path(

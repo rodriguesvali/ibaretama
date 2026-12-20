@@ -1,7 +1,9 @@
 use std::time::Duration;
 
-use ibaretama::{build_router, config::AppConfig};
+use ibaretama::{bootstrap::MIGRATOR, build_router, config::AppConfig};
 use sqlx::postgres::PgPoolOptions;
+use tower_sessions::ExpiredDeletion;
+use tower_sessions_sqlx_store::PostgresStore;
 use tracing_subscriber::{EnvFilter, fmt};
 
 #[tokio::main]
@@ -24,6 +26,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&config.database_url)
         .await?;
 
+    MIGRATOR.run(&pool).await?;
+
+    let session_store = PostgresStore::new(pool.clone());
+    session_store.migrate().await?;
+
+    // Periodic cleanup of expired PostgreSQL sessions (ADR-007 / ADR-023).
+    let cleanup_store = session_store.clone();
+    tokio::spawn(async move {
+        if let Err(err) = cleanup_store
+            .continuously_delete_expired(Duration::from_secs(300))
+            .await
+        {
+            tracing::error!(error = %err, "session expiration cleanup task exited");
+        }
+    });
+
     let app = build_router(pool, &config);
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
 
@@ -31,6 +49,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         app_env = %config.app_env,
         bind_addr = %config.bind_addr,
         swagger_enabled = config.swagger_enabled(),
+        google_auth_configured = config.google_client_id.is_some(),
         "ibaretama backend listening"
     );
 
