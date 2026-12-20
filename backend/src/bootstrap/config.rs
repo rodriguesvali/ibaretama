@@ -1,0 +1,206 @@
+use std::fmt;
+use std::net::{IpAddr, SocketAddr};
+
+use thiserror::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppEnv {
+    Development,
+    Test,
+    Production,
+}
+
+impl AppEnv {
+    pub fn parse(raw: &str) -> Result<Self, ConfigError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "development" => Ok(Self::Development),
+            "test" => Ok(Self::Test),
+            "production" => Ok(Self::Production),
+            other => Err(ConfigError::InvalidVar {
+                var: "APP_ENV",
+                reason: format!("expected one of development, test, production; got '{other}'"),
+            }),
+        }
+    }
+
+    pub fn is_development(self) -> bool {
+        matches!(self, Self::Development)
+    }
+}
+
+impl fmt::Display for AppEnv {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Development => f.write_str("development"),
+            Self::Test => f.write_str("test"),
+            Self::Production => f.write_str("production"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppConfig {
+    pub app_env: AppEnv,
+    pub bind_addr: SocketAddr,
+    pub database_url: String,
+    pub cookie_secure: bool,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ConfigError {
+    #[error("missing required environment variable: {0}")]
+    MissingVar(&'static str),
+    #[error("invalid value for {var}: {reason}")]
+    InvalidVar { var: &'static str, reason: String },
+}
+
+impl AppConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let app_env_raw = require_non_empty(&lookup, "APP_ENV")?;
+        let app_env = AppEnv::parse(&app_env_raw)?;
+        let host_raw = require_non_empty(&lookup, "APP_HOST")?;
+        let port_raw = require_non_empty(&lookup, "APP_PORT")?;
+        let database_url = require_non_empty(&lookup, "DATABASE_URL")?;
+
+        let host: IpAddr = host_raw.parse().map_err(|err| ConfigError::InvalidVar {
+            var: "APP_HOST",
+            reason: format!("expected valid IP address: {err}"),
+        })?;
+
+        let port: u16 = port_raw.parse().map_err(|err| ConfigError::InvalidVar {
+            var: "APP_PORT",
+            reason: format!("expected valid TCP port: {err}"),
+        })?;
+
+        let cookie_secure = match lookup("COOKIE_SECURE") {
+            Some(raw) if !raw.trim().is_empty() => parse_bool(&raw, "COOKIE_SECURE")?,
+            _ => !app_env.is_development(),
+        };
+
+        if matches!(app_env, AppEnv::Production) && !cookie_secure {
+            return Err(ConfigError::InvalidVar {
+                var: "COOKIE_SECURE",
+                reason: "must be true in production".to_string(),
+            });
+        }
+
+        Ok(Self {
+            app_env,
+            bind_addr: SocketAddr::new(host, port),
+            database_url,
+            cookie_secure,
+        })
+    }
+
+    pub fn swagger_enabled(&self) -> bool {
+        self.app_env.is_development()
+    }
+}
+
+fn require_non_empty<F>(lookup: &F, var: &'static str) -> Result<String, ConfigError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    match lookup(var) {
+        Some(value) if !value.trim().is_empty() => Ok(value),
+        _ => Err(ConfigError::MissingVar(var)),
+    }
+}
+
+fn parse_bool(raw: &str, var: &'static str) -> Result<bool, ConfigError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(ConfigError::InvalidVar {
+            var,
+            reason: format!("expected boolean true/false; got '{other}'"),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::{AppConfig, AppEnv, ConfigError};
+
+    fn valid_vars() -> HashMap<&'static str, &'static str> {
+        HashMap::from([
+            ("APP_ENV", "development"),
+            ("APP_HOST", "0.0.0.0"),
+            ("APP_PORT", "8080"),
+            ("DATABASE_URL", "postgres://user:pass@localhost:5432/db"),
+        ])
+    }
+
+    #[test]
+    fn parses_valid_development_configuration() {
+        let vars = valid_vars();
+        let cfg = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
+            .expect("valid config should parse");
+
+        assert_eq!(cfg.app_env, AppEnv::Development);
+        assert_eq!(cfg.bind_addr.to_string(), "0.0.0.0:8080");
+        assert_eq!(cfg.database_url, "postgres://user:pass@localhost:5432/db");
+        assert!(!cfg.cookie_secure);
+        assert!(cfg.swagger_enabled());
+    }
+
+    #[test]
+    fn production_disables_swagger_and_requires_secure_cookies() {
+        let mut vars = valid_vars();
+        vars.insert("APP_ENV", "production");
+
+        let cfg = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
+            .expect("production config with default secure cookie should parse");
+        assert_eq!(cfg.app_env, AppEnv::Production);
+        assert!(cfg.cookie_secure);
+        assert!(!cfg.swagger_enabled());
+
+        vars.insert("COOKIE_SECURE", "false");
+        let err = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
+            .expect_err("insecure cookie in production must fail");
+        assert!(matches!(
+            err,
+            ConfigError::InvalidVar {
+                var: "COOKIE_SECURE",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn rejects_missing_database_url() {
+        let mut vars = valid_vars();
+        vars.remove("DATABASE_URL");
+
+        let err = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
+            .expect_err("missing DATABASE_URL must fail");
+
+        assert_eq!(err, ConfigError::MissingVar("DATABASE_URL"));
+    }
+
+    #[test]
+    fn rejects_invalid_port() {
+        let mut vars = valid_vars();
+        vars.insert("APP_PORT", "not-a-port");
+
+        let err = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
+            .expect_err("invalid port must fail");
+
+        assert!(matches!(
+            err,
+            ConfigError::InvalidVar {
+                var: "APP_PORT",
+                ..
+            }
+        ));
+    }
+}

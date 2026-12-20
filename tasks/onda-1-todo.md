@@ -11,14 +11,14 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar a branch `feature/onda-1a-fundacao-core` a partir de `main` e organizar a base modular do crate `ibaretama` sem pastas especulativas: `shared/error.rs` com respostas `application/problem+json` (`DAT-03`: `type`, `title`, `status`, `detail`, `code`, `request_id`, sem vazamento de detalhes internos) e `bootstrap/` reunindo `config.rs`, inicialização do pool PostgreSQL e composição do `Router`.
 
 **Acceptance criteria:**
-- [ ] Respostas de erro da API retornam `Content-Type: application/problem+json` com `code`, detalhe seguro e `request_id` correlacionado ao header `x-request-id`.
-- [ ] `AppConfig` valida novas configurações obrigatórias/padrões seguros (`COOKIE_SECURE`, `CORS`/origem, `SWAGGER_ENABLED` derivado de `APP_ENV=development`).
-- [ ] Todos os testes existentes da Onda 0 continuam passando sem regressão.
+- [x] Respostas de erro da API retornam `Content-Type: application/problem+json` com `code`, detalhe seguro e `request_id` correlacionado ao header `x-request-id`.
+- [x] `AppConfig` valida novas configurações obrigatórias/padrões seguros (`COOKIE_SECURE`, `CORS`/origem, `SWAGGER_ENABLED` derivado de `APP_ENV=development`).
+- [x] Todos os testes existentes da Onda 0 continuam passando sem regressão.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml`
-- [ ] Lint/Build: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
-- [ ] Manual check: confirmar que não existem diretórios vazios de contextos não iniciados.
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml`
+- [x] Lint/Build: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Manual check: confirmar que não existem diretórios vazios de contextos não iniciados.
 
 **Dependencies:** None (Onda 0 técnica aprovada e integrada na `main`)
 

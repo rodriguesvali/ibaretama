@@ -24,12 +24,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&config.database_url)
         .await?;
 
-    let app = build_router(pool);
+    let app = build_router(pool, &config);
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
 
     tracing::info!(
         app_env = %config.app_env,
         bind_addr = %config.bind_addr,
+        swagger_enabled = config.swagger_enabled(),
         "ibaretama backend listening"
     );
 
