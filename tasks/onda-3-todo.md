@@ -225,12 +225,12 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Cenário `LOG-06` completo sob reserva: perda do único exemplar reservado gera déficit reservado bloqueante → chegada de pagamento converte para déficit vendido mantendo saldo disponível `0` e bloqueio ativo; segundo cenário com cancelamento encerra o déficit sem criar saldo disponível fictício.
 
 **Acceptance criteria:**
-- [ ] Todos os testes de concorrência passam de forma determinística e preservam invariantes (`physical >= reserved + sold`, zero saldo negativo, zero efeito parcial).
-- [ ] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) 100% verde.
+- [x] Todos os testes de concorrência passam de forma determinística e preservam invariantes (`physical >= reserved + sold`, zero saldo negativo, zero efeito parcial).
+- [x] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) 100% verde.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test reservation_concurrency -- --nocapture`
-- [ ] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test reservation_concurrency -- --nocapture`
+- [x] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 6, Task 7
 
@@ -242,7 +242,7 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 3B: Fechamento do PR 3B (`feature/onda-3b-reservas-concorrencia-worker`)
-- [ ] Todos os testes de concorrência, worker, déficit e suíte backend completos verdes
+- [x] Todos os testes de concorrência, worker, déficit e suíte backend completos verdes
 - [ ] PR 3B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

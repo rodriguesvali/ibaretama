@@ -196,9 +196,29 @@ impl PgReservationRepository {
             )
             .map_err(TxError::Domain)?;
 
-            let after = before
-                .apply_reserve(demand.quantity)
-                .map_err(TxError::Domain)?;
+            let after = match before.apply_reserve(demand.quantity) {
+                Ok(after) => after,
+                Err(err) => {
+                    // If a concurrent request with the SAME idempotency_key just committed
+                    // while we waited on FOR UPDATE (e.g. double-click on a UNIQUE plant),
+                    // return the existing reservation idempotently instead of failing with stock conflict.
+                    if let Some(existing) =
+                        fetch_by_idempotency_key_in_tx(&mut tx, &cmd.idempotency_key)
+                            .await
+                            .map_err(TxError::Domain)?
+                    {
+                        if existing.request_hash != request_hash {
+                            return Err(TxError::Domain(InventoryError::Conflict(
+                                "idempotency_key was already used with a different reservation payload"
+                                    .into(),
+                            )));
+                        }
+                        tx.commit().await.map_err(TxError::Db)?;
+                        return Ok(existing);
+                    }
+                    return Err(TxError::Domain(err));
+                }
+            };
             locked_balances.push((demand.product_id, demand.quantity, before, after));
         }
 
@@ -331,29 +351,31 @@ impl ReservationRepository for PgReservationRepository {
                             continue;
                         }
                         if code == "23505" {
+                            // Always check idempotency_key first: PostgreSQL may fire
+                            // uq_stock_reservations_open_customer or order_id unique index
+                            // before idempotency_key when two identical requests race.
+                            let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+                            if let Some(existing) =
+                                fetch_by_idempotency_key_in_tx(&mut tx, &cmd.idempotency_key)
+                                    .await?
+                            {
+                                tx.commit().await.map_err(map_db_err)?;
+                                if existing.request_hash != request_hash {
+                                    return Err(InventoryError::Conflict(
+                                        "idempotency_key already used with a different payload"
+                                            .into(),
+                                    ));
+                                }
+                                return Ok(existing);
+                            }
+                            tx.rollback().await.map_err(map_db_err)?;
+
                             let constraint = db_err.constraint().unwrap_or_default();
                             if constraint == "uq_stock_reservations_open_customer" {
                                 return Err(InventoryError::Conflict(
                                     "customer already has an open reservation (ACTIVE or RECONCILING)"
                                         .into(),
                                 ));
-                            }
-                            if constraint.contains("idempotency_key") {
-                                // Concurrent identical idempotency_key race -> re-fetch cleanly
-                                let mut tx = self.pool.begin().await.map_err(map_db_err)?;
-                                if let Some(existing) =
-                                    fetch_by_idempotency_key_in_tx(&mut tx, &cmd.idempotency_key)
-                                        .await?
-                                {
-                                    tx.commit().await.map_err(map_db_err)?;
-                                    if existing.request_hash != request_hash {
-                                        return Err(InventoryError::Conflict(
-                                            "idempotency_key already used with a different payload"
-                                                .into(),
-                                        ));
-                                    }
-                                    return Ok(existing);
-                                }
                             }
                             return Err(InventoryError::Conflict(format!(
                                 "unique reservation constraint violated: {constraint}"

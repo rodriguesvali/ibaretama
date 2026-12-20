@@ -71,7 +71,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 5:** Implementar domínio puro `StockReservation` (FSM 5 estados `DOM-08`, consolidação SKU/KIT, política backoff/alertas)
 - [x] **Task 6:** Implementar `PgReservationRepository` e `ReservationService` (lock global por `product_id`, unicidade por cliente, idempotência e déficit `LOG-06`)
 - [x] **Task 7:** Implementar worker Tokio de 60 s com recuperação pós-reinício e conciliação externa fora da transação
-- [ ] **Task 8:** Implementar testes de concorrência intensivos (`UNIQUE` avulsa vs `KIT`, pagamento/cancelamento sob déficit, duplicatas e reinício do worker)
+- [x] **Task 8:** Implementar testes de concorrência intensivos (`UNIQUE` avulsa vs `KIT`, pagamento/cancelamento sob déficit, duplicatas e reinício do worker)
 
 ### PR 3C — Frontend Mobile-First Admin de Estoque (`feature/onda-3c-frontend-admin-estoque`)
 - [ ] **Task 9:** Criar modelos TypeScript e `InventoryAdminService` alinhados ao OpenAPI 3.1

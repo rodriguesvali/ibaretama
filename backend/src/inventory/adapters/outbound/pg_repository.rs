@@ -277,11 +277,9 @@ impl InventoryRepository for PgInventoryRepository {
                     order_id,
                     reason,
                 } => {
-                    let _meta = lock_single_sku_product(&mut tx, *product_id).await?;
-                    let before = require_existing_balances_for_update(&mut tx, *product_id).await?;
-                    let after = before.apply_committed_loss(*quantity, *pool)?;
-
-                    // When tied to an open reservation, also mark deficit_qty on reservation_items atomically (LOG-06).
+                    // Canonical lock order (DAT-02): lock stock_reservations + reservation_items
+                    // BEFORE products/inventories to match consume_on_verified_payment/release_reservation
+                    // and eliminate cross-table deadlock cycles.
                     if let Some(res_id) = reservation_id {
                         if *pool != CommittedPool::Reserved {
                             return Err(InventoryError::InvalidInput(
@@ -291,10 +289,10 @@ impl InventoryRepository for PgInventoryRepository {
                         }
                         let res_row = sqlx::query(
                             "SELECT r.status::text AS status, ri.quantity, ri.deficit_qty
-                         FROM stock_reservations r
-                         INNER JOIN reservation_items ri ON ri.reservation_id = r.id
-                         WHERE r.id = $1 AND ri.product_id = $2
-                         FOR UPDATE",
+                             FROM stock_reservations r
+                             INNER JOIN reservation_items ri ON ri.reservation_id = r.id
+                             WHERE r.id = $1 AND ri.product_id = $2
+                             FOR UPDATE",
                         )
                         .bind(res_id)
                         .bind(*product_id)
@@ -318,15 +316,21 @@ impl InventoryRepository for PgInventoryRepository {
                         let item_deficit: i32 = res_row.try_get("deficit_qty").map_err(db_err)?;
                         if item_qty - item_deficit < *quantity {
                             return Err(InventoryError::Conflict(
-                            "committed loss quantity exceeds non-deficit reserved item quantity"
-                                .into(),
-                        ));
+                                "committed loss quantity exceeds non-deficit reserved item quantity"
+                                    .into(),
+                            ));
                         }
+                    }
 
+                    let _meta = lock_single_sku_product(&mut tx, *product_id).await?;
+                    let before = require_existing_balances_for_update(&mut tx, *product_id).await?;
+                    let after = before.apply_committed_loss(*quantity, *pool)?;
+
+                    if let Some(res_id) = reservation_id {
                         sqlx::query(
                             "UPDATE reservation_items
-                         SET deficit_qty = deficit_qty + $1
-                         WHERE reservation_id = $2 AND product_id = $3",
+                             SET deficit_qty = deficit_qty + $1
+                             WHERE reservation_id = $2 AND product_id = $3",
                         )
                         .bind(*quantity)
                         .bind(res_id)
@@ -701,9 +705,36 @@ impl InventoryRepository for PgInventoryRepository {
     ) -> Result<(StockIncidentRecord, MovementOutcome), InventoryError> {
         let mut tx = self.pool.begin().await.map_err(db_err)?;
 
+        // Read target product/reservation without locking first so we acquire locks
+        // in canonical order: stock_reservations -> products/inventories -> stock_incidents.
+        let hint_row = sqlx::query(
+            "SELECT product_id, reservation_id
+             FROM stock_incidents
+             WHERE id = $1",
+        )
+        .bind(incident_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| InventoryError::NotFound("stock incident not found".into()))?;
+
+        let product_id: Uuid = hint_row.try_get("product_id").map_err(db_err)?;
+        let reservation_id: Option<Uuid> = hint_row.try_get("reservation_id").map_err(db_err)?;
+
+        if let Some(res_id) = reservation_id {
+            sqlx::query("SELECT id FROM stock_reservations WHERE id = $1 FOR UPDATE")
+                .bind(res_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(db_err)?;
+        }
+
+        let meta = lock_single_sku_product(&mut tx, product_id).await?;
+        let before = require_existing_balances_for_update(&mut tx, product_id).await?;
+
         let inc_row = sqlx::query(
-            "SELECT id, product_id, incident_type::text AS incident_type,
-                    status::text AS status, remaining_qty, reservation_id
+            "SELECT id, incident_type::text AS incident_type,
+                    status::text AS status, remaining_qty
              FROM stock_incidents
              WHERE id = $1
              FOR UPDATE",
@@ -722,8 +753,6 @@ impl InventoryRepository for PgInventoryRepository {
         let inc_status =
             StockIncidentStatus::parse(&inc_row.try_get::<String, _>("status").map_err(db_err)?)?;
         let remaining: i32 = inc_row.try_get("remaining_qty").map_err(db_err)?;
-        let product_id: Uuid = inc_row.try_get("product_id").map_err(db_err)?;
-        let reservation_id: Option<Uuid> = inc_row.try_get("reservation_id").map_err(db_err)?;
 
         let pool = match inc_type {
             StockIncidentType::CommittedReservedDeficit => CommittedPool::Reserved,
@@ -746,8 +775,6 @@ impl InventoryRepository for PgInventoryRepository {
             )));
         }
 
-        let meta = lock_single_sku_product(&mut tx, product_id).await?;
-        let before = require_existing_balances_for_update(&mut tx, product_id).await?;
         let after = before.apply_reallocate_deficit(quantity, pool, meta.is_unique())?;
 
         if let Some(res_id) = reservation_id
