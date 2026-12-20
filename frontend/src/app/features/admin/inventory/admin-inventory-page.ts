@@ -12,15 +12,24 @@ import {
   AdminInventoryBalanceDto,
   AdminManualMovementType,
   CommittedPool,
+  InventorySettingsDto,
   RegisterMovementPayload,
+  formatPtBrDateTime,
 } from '../../inventory/inventory.models';
 import { InventoryAdminService } from '../../inventory/inventory.service';
+import { AdminInventoryHistory } from './admin-inventory-history';
+import { AdminInventoryIncidents } from './admin-inventory-incidents';
 
 export type InventoryTab = 'operations' | 'incidents' | 'history';
 
 @Component({
   selector: 'app-admin-inventory-page',
-  imports: [FormsModule, MatButtonModule],
+  imports: [
+    FormsModule,
+    MatButtonModule,
+    AdminInventoryHistory,
+    AdminInventoryIncidents,
+  ],
   template: `
     <section class="space-y-6">
       <header class="flex flex-wrap items-start justify-between gap-3">
@@ -91,6 +100,88 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
           </p>
         </div>
       </div>
+
+      <!-- Reservation TTL Setting (DOM-08 — visible to staff, editable strictly by ADMIN) -->
+      <section
+        aria-labelledby="reservation-ttl-heading"
+        class="rounded-lg border border-black/10 bg-white p-4 space-y-3"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="reservation-ttl-heading" class="text-base font-medium m-0">
+              Prazo inicial de reserva de checkout (DOM-08)
+            </h2>
+            <p class="text-xs text-neutral-600 mt-0.5 mb-0">
+              @if (settings(); as cfg) {
+                Prazo atual:
+                <strong class="tabular-nums">{{ cfg.reservation_ttl_minutes }} minutos</strong>
+                · atualizado em {{ formatPtBrDateTime(cfg.updated_at) }}
+              } @else if (loadingSettings()) {
+                Carregando configuração de reserva...
+              } @else {
+                Configuração indisponível no momento.
+              }
+            </p>
+          </div>
+
+          @if (auth.isAdmin()) {
+            <form
+              data-testid="reservation-ttl-editor"
+              class="flex flex-wrap items-center gap-2"
+              (ngSubmit)="saveReservationTtl()"
+            >
+              <label class="sr-only" for="reservation-ttl-input">
+                Prazo inicial de reserva em minutos
+              </label>
+              <input
+                id="reservation-ttl-input"
+                type="number"
+                name="reservationTtlDraft"
+                [(ngModel)]="reservationTtlDraft"
+                min="5"
+                max="120"
+                step="1"
+                required
+                class="min-h-11 w-24 rounded border border-neutral-300 px-3 py-2 text-sm tabular-nums"
+              />
+              <span class="text-xs text-neutral-600">min (5–120)</span>
+              <button
+                mat-flat-button
+                type="submit"
+                class="min-h-11"
+                [disabled]="savingSettings()"
+              >
+                {{ savingSettings() ? 'Salvando...' : 'Salvar prazo' }}
+              </button>
+            </form>
+          } @else {
+            <p
+              data-testid="reservation-ttl-readonly"
+              class="text-xs text-neutral-600 bg-neutral-100 rounded px-3 py-2 m-0"
+            >
+              Visualização somente leitura — apenas administradores podem alterar o prazo global.
+            </p>
+          }
+        </div>
+
+        @if (settingsFeedback()) {
+          <p
+            role="status"
+            class="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950 m-0"
+          >
+            {{ settingsFeedback() }}
+          </p>
+        }
+
+        @if (settingsError()) {
+          <p
+            role="alert"
+            class="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 m-0"
+          >
+            {{ settingsError() }}
+          </p>
+        }
+      </section>
 
       <!-- Accessible Mobile-First Tab Bar -->
       <div
@@ -574,15 +665,18 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
       }
 
       @if (activeTab() === 'incidents') {
-        <div class="rounded-lg border border-dashed border-neutral-300 bg-white p-6 text-sm text-neutral-600">
-          Painel de incidentes em integração (Task 11).
-        </div>
+        <app-admin-inventory-incidents
+          [balances]="balances()"
+          [refreshToken]="childRefreshToken()"
+          (incidentResolved)="onIncidentResolved()"
+        />
       }
 
       @if (activeTab() === 'history') {
-        <div class="rounded-lg border border-dashed border-neutral-300 bg-white p-6 text-sm text-neutral-600">
-          Painel de histórico imutável em integração (Task 11).
-        </div>
+        <app-admin-inventory-history
+          [products]="balances()"
+          [refreshToken]="childRefreshToken()"
+        />
       }
     </section>
   `,
@@ -593,8 +687,17 @@ export class AdminInventoryPage implements OnInit {
 
   protected readonly modalityLabel = modalityLabel;
   protected readonly productStatusLabel = productStatusLabel;
+  protected readonly formatPtBrDateTime = formatPtBrDateTime;
 
   protected readonly activeTab = signal<InventoryTab>('operations');
+  protected readonly childRefreshToken = signal(0);
+
+  protected readonly settings = signal<InventorySettingsDto | null>(null);
+  protected readonly loadingSettings = signal(false);
+  protected readonly savingSettings = signal(false);
+  protected readonly settingsFeedback = signal<string | null>(null);
+  protected readonly settingsError = signal<string | null>(null);
+  protected reservationTtlDraft = 30;
 
   protected readonly balances = signal<AdminInventoryBalanceDto[]>([]);
   protected readonly loadingBalances = signal(false);
@@ -636,7 +739,7 @@ export class AdminInventoryPage implements OnInit {
   protected readonly transferError = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
-    await this.loadBalances();
+    await Promise.all([this.loadBalances(), this.loadSettings()]);
   }
 
   protected selectedMovementProduct(): AdminInventoryBalanceDto | undefined {
@@ -650,7 +753,55 @@ export class AdminInventoryPage implements OnInit {
   }
 
   protected async reloadAll(): Promise<void> {
+    await Promise.all([this.loadBalances(), this.loadSettings()]);
+    this.childRefreshToken.update((v) => v + 1);
+  }
+
+  protected async onIncidentResolved(): Promise<void> {
     await this.loadBalances();
+    this.childRefreshToken.update((v) => v + 1);
+  }
+
+  protected async loadSettings(): Promise<void> {
+    this.loadingSettings.set(true);
+    this.settingsError.set(null);
+    try {
+      const cfg = await this.inventoryService.getSettings();
+      this.settings.set(cfg);
+      this.reservationTtlDraft = cfg.reservation_ttl_minutes;
+    } catch (error) {
+      this.settingsError.set(
+        extractProblemDetail(error, 'Não foi possível carregar o prazo de reserva.'),
+      );
+    } finally {
+      this.loadingSettings.set(false);
+    }
+  }
+
+  protected async saveReservationTtl(): Promise<void> {
+    if (!this.auth.isAdmin()) {
+      return;
+    }
+    this.settingsFeedback.set(null);
+    this.settingsError.set(null);
+
+    this.savingSettings.set(true);
+    try {
+      const updated = await this.inventoryService.updateSettings(
+        Number(this.reservationTtlDraft),
+      );
+      this.settings.set(updated);
+      this.reservationTtlDraft = updated.reservation_ttl_minutes;
+      this.settingsFeedback.set(
+        `Prazo inicial de reserva atualizado para ${updated.reservation_ttl_minutes} minutos.`,
+      );
+    } catch (error) {
+      this.settingsError.set(
+        extractProblemDetail(error, 'Não foi possível atualizar o prazo de reserva.'),
+      );
+    } finally {
+      this.savingSettings.set(false);
+    }
   }
 
   protected async loadBalances(): Promise<void> {
@@ -708,6 +859,7 @@ export class AdminInventoryPage implements OnInit {
         `Movimentação registrada (disponível atual: ${outcome.available_qty}, físico: ${outcome.balances.physical}).`,
       );
       await this.loadBalances();
+      this.childRefreshToken.update((v) => v + 1);
     } catch (error) {
       this.movementError.set(
         extractProblemDetail(error, 'Não foi possível registrar a movimentação.'),
@@ -747,6 +899,7 @@ export class AdminInventoryPage implements OnInit {
         `Transferência concluída (${result.quantity} un.) — correlação ${result.correlation_id.slice(0, 8)}.`,
       );
       await this.loadBalances();
+      this.childRefreshToken.update((v) => v + 1);
     } catch (error) {
       this.transferError.set(
         extractProblemDetail(error, 'Não foi possível concluir a transferência entre SKUs.'),

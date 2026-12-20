@@ -304,11 +304,11 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - **Prazo inicial de reserva (`DOM-08`):** exibido para staff, editável **exclusivamente quando `auth.isAdmin()`**.
 
 **Acceptance criteria:**
-- [ ] Campo/botão de edição de `reservation_ttl_minutes` só aparece para `ADMIN` (somente leitura para `MANAGER`).
-- [ ] Incidentes de déficit em `UNIQUE` não oferecem realocação unilateral; incidentes de `STANDARD` permitem realocação quando houver saldo disponível.
+- [x] Campo/botão de edição de `reservation_ttl_minutes` só aparece para `ADMIN` (somente leitura para `MANAGER`).
+- [x] Incidentes de déficit em `UNIQUE` não oferecem realocação unilateral; incidentes de `STANDARD` permitem realocação quando houver saldo disponível.
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
 
 **Dependencies:** Task 10
 
