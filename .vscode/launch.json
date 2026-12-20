@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend: Rust/Axum API (Debug)",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": [
+          "build",
+          "--bin=ibaretama",
+          "--manifest-path=${workspaceFolder}/backend/Cargo.toml"
+        ]
+      },
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "sourceLanguages": ["rust"]
+    },
+    {
+      "name": "Frontend: Angular Dev Server (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "preLaunchTask": "Frontend: ng serve",
+      "url": "http://localhost:4200/",
+      "webRoot": "${workspaceFolder}/frontend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Fullstack: Backend + Frontend",
+      "configurations": [
+        "Backend: Rust/Axum API (Debug)",
+        "Frontend: Angular Dev Server (Chrome)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

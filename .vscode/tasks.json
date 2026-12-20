@@ -1,0 +1,101 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Backend: cargo run",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["run", "--manifest-path", "backend/Cargo.toml"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "group": {
+        "kind": "build",
+        "isDefault": false
+      },
+      "problemMatcher": {
+        "owner": "rust",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Compiling|Finished",
+          "endsPattern": "ibaretama backend listening"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Frontend: ng serve",
+      "type": "shell",
+      "command": "npx",
+      "args": ["ng", "serve", "--host", "0.0.0.0", "--port", "4200"],
+      "options": {
+        "cwd": "${workspaceFolder}/frontend",
+        "env": {
+          "NG_CLI_ANALYTICS": "false"
+        }
+      },
+      "isBackground": true,
+      "group": {
+        "kind": "build",
+        "isDefault": false
+      },
+      "problemMatcher": {
+        "owner": "typescript",
+        "pattern": "$tsc",
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Changes detected|Building\\.\\.\\.",
+          "endsPattern": "Application bundle generation (complete|failed)"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Fullstack: Run Backend + Frontend",
+      "dependsOn": ["Backend: cargo run", "Frontend: ng serve"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "Backend: cargo test",
+      "type": "shell",
+      "command": "cargo",
+      "args": ["test", "--manifest-path", "backend/Cargo.toml"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Frontend: ng test (Vitest)",
+      "type": "shell",
+      "command": "npm",
+      "args": ["test", "--", "--watch=false"],
+      "options": {
+        "cwd": "${workspaceFolder}/frontend",
+        "env": {
+          "NG_CLI_ANALYTICS": "false"
+        }
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": false
+      },
+      "problemMatcher": []
+    }
+  ]
+}
