@@ -202,13 +202,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Definir porta `IdentityTokenVerifier` em `identity/application/ports.rs` e adaptador `GoogleIdTokenVerifier` em `identity/adapters/outbound/google_oidc.rs` usando `openidconnect` (`CoreIdTokenVerifier`) com validação de assinatura via JWKS (com cache e refresh em `NoMatchingKey`), emissor `https://accounts.google.com`, audiência `GOOGLE_CLIENT_ID`, expiração e `nonce`. Testar com par de chaves RSA gerado em teste + servidor JWKS simulado via `wiremock`.
 
 **Acceptance criteria:**
-- [ ] Token RS256 válido com `iss`, `aud`, `exp` e `nonce` corretos é aceito e extrai `(issuer, sub, email, email_verified, name)`.
-- [ ] Token expirado, com assinatura inválida, `aud` errada, `iss` inválido ou `nonce` divergente é rejeitado.
-- [ ] Rotação de chave (`kid` novo) aciona atualização de JWKS e valida o novo token sem reiniciar o servidor.
+- [x] Token RS256 válido com `iss`, `aud`, `exp` e `nonce` corretos é aceito e extrai `(issuer, sub, email, email_verified, name)`.
+- [x] Token expirado, com assinatura inválida, `aud` errada, `iss` inválido ou `nonce` divergente é rejeitado.
+- [x] Rotação de chave (`kid` novo) aciona atualização de JWKS e valida o novo token sem reiniciar o servidor.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test google_oidc`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test google_oidc`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 7
 
