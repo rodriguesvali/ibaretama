@@ -254,13 +254,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Expor `/api/v1/admin/stands` (CRUD, upload de capa via `ImageStorage`, definir/reordenar produtos, ações `publish`, `suspend`, `close`, `duplicate` para `MANAGER`/`ADMIN` com CSRF) e endpoints públicos `GET /api/v1/stands` (apenas `PUBLISHED`) e `GET /api/v1/stands/{slug}` (`PUBLISHED` completo com esgotados ativos visíveis e marcados `OUT_OF_STOCK`; `SUSPENDED` e `CLOSED` preservando a URL com status e mensagem sem compra habilitada; `DRAFT` retornando `404`). Documentar no OpenAPI 3.1.
 
 **Acceptance criteria:**
-- [ ] `GET /api/v1/stands` lista somente `PUBLISHED`; `DRAFT` retorna `404` no público.
-- [ ] `SUSPENDED` e `CLOSED` continuam acessíveis por `/api/v1/stands/{slug}` com estado explícito e compra desabilitada (`DOM-06`).
-- [ ] Produtos esgotados ativos aparecem no stand `PUBLISHED` identificados como `OUT_OF_STOCK`, sem expor `cost_price` nem saldo exato.
+- [x] `GET /api/v1/stands` lista somente `PUBLISHED`; `DRAFT` retorna `404` no público.
+- [x] `SUSPENDED` e `CLOSED` continuam acessíveis por `/api/v1/stands/{slug}` com estado explícito e compra desabilitada (`DOM-06`).
+- [x] Produtos esgotados ativos aparecem no stand `PUBLISHED` identificados como `OUT_OF_STOCK`, sem expor `cost_price` nem saldo exato.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test stands_http`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test stands_http`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 8, Task 9
 

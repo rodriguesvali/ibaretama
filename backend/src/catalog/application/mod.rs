@@ -212,6 +212,15 @@ impl<R: CatalogRepository> CatalogService<R> {
         self.repository.find_active_product_by_slug(slug).await
     }
 
+    pub async fn find_active_products_by_ids(
+        &self,
+        product_ids: &[Uuid],
+    ) -> Result<Vec<Product>, CatalogError> {
+        self.repository
+            .find_active_products_by_ids(product_ids)
+            .await
+    }
+
     pub async fn list_admin_products(
         &self,
         filter: &AdminProductFilter,

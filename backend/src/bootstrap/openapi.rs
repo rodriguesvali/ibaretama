@@ -11,8 +11,16 @@ use crate::catalog::{
         },
         images_http::{self as catalog_images_http, ReorderProductImagesRequest},
         public_http::{self as catalog_public_http, PublicProductDto, PublicProductListResponse},
+        stands_http::{
+            self as stands_http, AdminStandDto, AdminStandItemDto, CreateStandRequest,
+            DuplicateStandRequest, PublicStandDetailDto, PublicStandSummaryDto,
+            SetStandItemsRequest, UpdateStandRequest,
+        },
     },
-    domain::product::{ImageRepresentationKind, ProductModality, ProductStatus, TriStateFlag},
+    domain::{
+        product::{ImageRepresentationKind, ProductModality, ProductStatus, TriStateFlag},
+        stand::StandStatus,
+    },
 };
 use crate::identity::{
     adapters::inbound::http::{
@@ -73,6 +81,19 @@ use crate::shared::problem::ProblemDetails;
         catalog_public_http::list_public_families,
         catalog_public_http::list_public_genera,
         catalog_public_http::list_public_species,
+        stands_http::list_admin_stands,
+        stands_http::create_stand,
+        stands_http::get_admin_stand,
+        stands_http::update_stand,
+        stands_http::delete_draft_stand,
+        stands_http::upload_stand_cover,
+        stands_http::set_stand_items,
+        stands_http::publish_stand,
+        stands_http::suspend_stand,
+        stands_http::close_stand,
+        stands_http::duplicate_stand,
+        stands_http::list_public_stands,
+        stands_http::get_public_stand_by_slug,
         inventory_http::register_initial_entry,
     ),
     components(
@@ -91,6 +112,7 @@ use crate::shared::problem::ProblemDetails;
             UpdateUserRoleRequest,
             ProductModality,
             ProductStatus,
+            StandStatus,
             TriStateFlag,
             ImageRepresentationKind,
             PublicAvailability,
@@ -112,6 +134,14 @@ use crate::shared::problem::ProblemDetails;
             AdminProductListResponse,
             PublicProductDto,
             PublicProductListResponse,
+            CreateStandRequest,
+            UpdateStandRequest,
+            SetStandItemsRequest,
+            DuplicateStandRequest,
+            AdminStandItemDto,
+            AdminStandDto,
+            PublicStandSummaryDto,
+            PublicStandDetailDto,
             InitialEntryRequest,
             InitialEntryResponse,
         )
@@ -123,6 +153,8 @@ use crate::shared::problem::ProblemDetails;
         (name = "admin", description = "Gestão administrativa protegida por RBAC"),
         (name = "catalog-admin", description = "Administração de taxonomia, produtos e kits"),
         (name = "catalog-public", description = "Catálogo público de produtos ativos e filtros botânicos"),
+        (name = "stands-admin", description = "Gestão administrativa de stands virtuais"),
+        (name = "stands-public", description = "Vitrines públicas de stands virtuais"),
         (name = "media", description = "Entrega pública imutável de variantes WebP"),
         (name = "inventory", description = "Operações de estoque auditadas")
     )

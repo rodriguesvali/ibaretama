@@ -734,6 +734,21 @@ impl CatalogRepository for PgCatalogRepository {
         }
     }
 
+    async fn find_active_products_by_ids(
+        &self,
+        product_ids: &[Uuid],
+    ) -> Result<Vec<Product>, CatalogError> {
+        if product_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(PRODUCT_SELECT_BASE);
+        qb.push(" WHERE p.id = ANY(");
+        qb.push_bind(product_ids);
+        qb.push(") AND p.status = 'ACTIVE'::product_status");
+        let rows = qb.build().fetch_all(&self.pool).await.map_err(map_db_err)?;
+        hydrate_products_on_pool(&self.pool, rows).await
+    }
+
     async fn list_admin_products(
         &self,
         filter: &AdminProductFilter,

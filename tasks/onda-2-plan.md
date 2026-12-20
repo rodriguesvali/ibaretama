@@ -89,7 +89,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 7:** Implementar `ImageStorage` + `LocalImageStorage` + pipeline WebP (`image 0.25` + `webp 0.3`, `TEC-23`)
 - [x] **Task 8:** Implementar galeria de produtos (1–6 fotos, principal, ordenação, `REAL`/`REPRESENTATIVE`) e rota `/media/images/*`
 - [x] **Task 9:** Implementar agregado `Stand` (`DOM-05`/`06` FSM, ordenação N:N, regra de publicação com saldo, duplicação)
-- [ ] **Task 10:** Expor endpoints REST Admin e Públicos de Stands (`/admin/stands*`, `/stands`, `/stands/{slug}`)
+- [x] **Task 10:** Expor endpoints REST Admin e Públicos de Stands (`/admin/stands*`, `/stands`, `/stands/{slug}`)
 - [ ] **Task 11:** Implementar shell HTML com Open Graph dinâmico via Rust para `/stands/{slug}` e `/produtos/{slug}` (`ADR-028`)
 - [ ] **Task 12:** Criar teste de integração ponta a ponta validando integralmente o cenário vertical da Onda 2 no backend
 

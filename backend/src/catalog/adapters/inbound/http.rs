@@ -18,12 +18,14 @@ use uuid::Uuid;
 use crate::catalog::{
     adapters::outbound::{
         local_image_storage::LocalImageStorage, pg_repository::PgCatalogRepository,
+        pg_stand_repository::PgStandRepository,
     },
     application::{
         CatalogService,
         ports::{
             AdminProductFilter, CreateProductCommand, KitComponentInput, UpdateProductCommand,
         },
+        stand_service::StandService,
     },
     domain::{
         CatalogError, Family, Genus, KitComponent, Product, ProductImage, Species,
@@ -56,6 +58,7 @@ use crate::shared::{
 pub struct CatalogHttpState {
     pub identity_repo: PgIdentityRepository,
     pub catalog_service: CatalogService<PgCatalogRepository>,
+    pub stand_service: StandService<PgStandRepository, PgInventoryRepository>,
     pub inventory_service: InventoryService<PgInventoryRepository>,
     pub image_storage: LocalImageStorage,
     pub allowed_origins: Vec<String>,
@@ -67,6 +70,7 @@ impl CatalogHttpState {
     pub fn new(
         identity_repo: PgIdentityRepository,
         catalog_repo: PgCatalogRepository,
+        stand_repo: PgStandRepository,
         inventory_repo: PgInventoryRepository,
         image_storage: LocalImageStorage,
         allowed_origins: Vec<String>,
@@ -74,6 +78,7 @@ impl CatalogHttpState {
         Self {
             identity_repo,
             catalog_service: CatalogService::new(catalog_repo),
+            stand_service: StandService::new(stand_repo, inventory_repo.clone()),
             inventory_service: InventoryService::new(inventory_repo),
             image_storage,
             allowed_origins,

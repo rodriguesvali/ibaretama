@@ -198,6 +198,11 @@ pub trait CatalogRepository: Send + Sync {
         slug: &str,
     ) -> impl Future<Output = Result<Option<Product>, CatalogError>> + Send;
 
+    fn find_active_products_by_ids(
+        &self,
+        product_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Product>, CatalogError>> + Send;
+
     fn list_admin_products(
         &self,
         filter: &AdminProductFilter,
