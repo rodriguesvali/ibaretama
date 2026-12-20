@@ -2,11 +2,14 @@ use utoipa::OpenApi;
 
 use crate::bootstrap::{self, HealthResponse};
 use crate::catalog::{
-    adapters::inbound::http::{
-        self as catalog_http, AdminProductDto, AdminProductListResponse, CreateProductRequest,
-        FamilyDto, GenusDto, KitComponentDto, KitComponentItemRequest, ProductImageDto,
-        SetKitComponentsRequest, SpeciesDto, UpdateProductRequest, UpsertFamilyRequest,
-        UpsertGenusRequest, UpsertSpeciesRequest,
+    adapters::inbound::{
+        http::{
+            self as catalog_http, AdminProductDto, AdminProductListResponse, CreateProductRequest,
+            FamilyDto, GenusDto, KitComponentDto, KitComponentItemRequest, ProductImageDto,
+            SetKitComponentsRequest, SpeciesDto, UpdateProductRequest, UpsertFamilyRequest,
+            UpsertGenusRequest, UpsertSpeciesRequest,
+        },
+        public_http::{self as catalog_public_http, PublicProductDto, PublicProductListResponse},
     },
     domain::product::{ImageRepresentationKind, ProductModality, ProductStatus, TriStateFlag},
 };
@@ -59,6 +62,11 @@ use crate::shared::problem::ProblemDetails;
         catalog_http::deactivate_product,
         catalog_http::archive_product,
         catalog_http::set_kit_components,
+        catalog_public_http::list_public_products,
+        catalog_public_http::get_public_product_by_slug,
+        catalog_public_http::list_public_families,
+        catalog_public_http::list_public_genera,
+        catalog_public_http::list_public_species,
         inventory_http::register_initial_entry,
     ),
     components(
@@ -95,6 +103,8 @@ use crate::shared::problem::ProblemDetails;
             KitComponentDto,
             AdminProductDto,
             AdminProductListResponse,
+            PublicProductDto,
+            PublicProductListResponse,
             InitialEntryRequest,
             InitialEntryResponse,
         )
@@ -105,6 +115,7 @@ use crate::shared::problem::ProblemDetails;
         (name = "me", description = "Perfil e endereços do cliente autenticado"),
         (name = "admin", description = "Gestão administrativa protegida por RBAC"),
         (name = "catalog-admin", description = "Administração de taxonomia, produtos e kits"),
+        (name = "catalog-public", description = "Catálogo público de produtos ativos e filtros botânicos"),
         (name = "inventory", description = "Operações de estoque auditadas")
     )
 )]

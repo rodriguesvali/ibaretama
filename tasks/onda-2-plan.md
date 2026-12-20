@@ -78,12 +78,12 @@ A **Onda 2** entrega toda a camada de vitrine e administração de produtos da l
 O detalhamento completo com critérios de aceite, comandos de verificação e arquivos previstos está em [tasks/onda-2-todo.md](file:///workspaces/ibaretama/tasks/onda-2-todo.md).
 
 ### PR 2A — Catálogo, Botânica Manual, Preços, Kits e Entrada Inicial (`feature/onda-2a-catalogo-botanica-estoque`)
-- [ ] **Task 1:** Criar migração definitiva `0002_catalog_and_inventory.sql` (`DAT-01`/`DAT-02`) e testes de esquema
-- [ ] **Task 2:** Implementar slice Onda 2 do contexto `Inventory` (`INITIAL_ENTRY` auditada + disponibilidade avulsa/kit)
-- [ ] **Task 3:** Implementar domínio puro `Catalog` (`Product` FSM, `Money`, `DOM-01`/`02`/`04`/`09`)
-- [ ] **Task 4:** Implementar repositórios SQLx e casos de uso `Catalog` (taxonomia, produtos, kits, auditoria de preço)
-- [ ] **Task 5:** Expor endpoints REST Admin (`/admin/taxonomy/*`, `/admin/products*`, `/admin/inventory/initial-entry`) com RBAC `cost_price` `ADMIN`-only
-- [ ] **Task 6:** Expor endpoints REST Públicos (`/api/v1/products`, `/api/v1/products/{slug}`) com filtros, paginação 24 e disponibilidade simplificada
+- [x] **Task 1:** Criar migração definitiva `0002_catalog_and_inventory.sql` (`DAT-01`/`DAT-02`) e testes de esquema
+- [x] **Task 2:** Implementar slice Onda 2 do contexto `Inventory` (`INITIAL_ENTRY` auditada + disponibilidade avulsa/kit)
+- [x] **Task 3:** Implementar domínio puro `Catalog` (`Product` FSM, `Money`, `DOM-01`/`02`/`04`/`09`)
+- [x] **Task 4:** Implementar repositórios SQLx e casos de uso `Catalog` (taxonomia, produtos, kits, auditoria de preço)
+- [x] **Task 5:** Expor endpoints REST Admin (`/admin/taxonomy/*`, `/admin/products*`, `/admin/inventory/initial-entry`) com RBAC `cost_price` `ADMIN`-only
+- [x] **Task 6:** Expor endpoints REST Públicos (`/api/v1/products`, `/api/v1/products/{slug}`) com filtros, paginação 24 e disponibilidade simplificada
 
 ### PR 2B — Imagens WebP, Stands e Open Graph Dinâmico (`feature/onda-2b-imagens-stands-og`)
 - [ ] **Task 7:** Implementar `ImageStorage` + `LocalImageStorage` + pipeline WebP (`image 0.25` + `webp 0.3`, `TEC-23`)

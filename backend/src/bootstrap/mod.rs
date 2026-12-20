@@ -23,7 +23,10 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::bootstrap::config::AppConfig;
 use crate::bootstrap::openapi::ApiDoc;
 use crate::catalog::adapters::{
-    inbound::http::{CatalogHttpState, catalog_admin_routes},
+    inbound::{
+        http::{CatalogHttpState, catalog_admin_routes},
+        public_http::catalog_public_routes,
+    },
     outbound::pg_repository::PgCatalogRepository,
 };
 use crate::identity::adapters::{
@@ -101,6 +104,7 @@ pub fn build_router_with_verifier(
     );
 
     let api_v1 = identity_routes(identity_state)
+        .merge(catalog_public_routes(catalog_state.clone()))
         .merge(catalog_admin_routes(catalog_state))
         .merge(inventory_admin_routes(inventory_state))
         .layer(session_layer)

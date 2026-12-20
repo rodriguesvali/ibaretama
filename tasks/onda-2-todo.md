@@ -141,13 +141,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Implementar consultas públicas otimizadas (DTOs de leitura dedicados) em `/api/v1/products` (paginação padrão 24, máximo 100; filtros `family_id`, `genus_id`, `species_id`, `cultivar`, `hybrid`, `variegation`, `cristation`, `modality`, `available_only` e busca `q` por nome/SKU) e `/api/v1/products/{slug}`, retornando apenas produtos `ACTIVE`, preço efetivo vigente, disponibilidade simplificada (`DOM-09`), aviso de envio em raiz nua e jamais expondo `cost_price`, `DRAFT`/`INACTIVE`/`ARCHIVED` ou saldos exatos de estoque.
 
 **Acceptance criteria:**
-- [ ] Somente produtos `ACTIVE` são retornados; `DRAFT`/`INACTIVE`/`ARCHIVED` retornam `404` em `/api/v1/products/{slug}`.
-- [ ] Resposta pública nunca contém `cost_price` nem saldo numérico exato; retorna disponibilidade simplificada (`AVAILABLE`, `LOW_STOCK`, `UNIQUE_AVAILABLE`, `OUT_OF_STOCK`).
-- [ ] Filtros botânicos, busca e paginação (24 padrão, cap 100) funcionam e têm testes de integração.
+- [x] Somente produtos `ACTIVE` são retornados; `DRAFT`/`INACTIVE`/`ARCHIVED` retornam `404` em `/api/v1/products/{slug}`.
+- [x] Resposta pública nunca contém `cost_price` nem saldo numérico exato; retorna disponibilidade simplificada (`AVAILABLE`, `LOW_STOCK`, `UNIQUE_AVAILABLE`, `OUT_OF_STOCK`).
+- [x] Filtros botânicos, busca e paginação (24 padrão, cap 100) funcionam e têm testes de integração.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_public_http`
-- [ ] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_public_http`
+- [x] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 5
 
@@ -161,7 +161,7 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 2A: Fechamento do PR 2A (`feature/onda-2a-catalogo-botanica-estoque`)
-- [ ] Todos os testes Rust, Clippy, `fmt`, `cargo audit` e OpenAPI 3.1 passando
+- [x] Todos os testes Rust, Clippy, `fmt`, `cargo audit` e OpenAPI 3.1 passando
 - [ ] PR 2A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---
