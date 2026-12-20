@@ -344,4 +344,4 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 
 ## Checkpoint 3C: Fechamento da Onda 3 (`feature/onda-3c-frontend-admin-estoque`)
 - [x] Todos os cenários de estoque, exceções `LOG-06`, reservas concorrentes `DOM-08` e UI admin de estoque validados
-- [ ] PR 3C revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] PR 3C revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
