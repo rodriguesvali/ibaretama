@@ -326,11 +326,11 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar testes Vitest (`admin-inventory-page.spec.ts`) validando ocultação da edição de prazo de reserva para `MANAGER` (e habilitação para `ADMIN`), bloqueio visual de realocação em déficit `UNIQUE`, exibição de déficits/incidentes e envio correto de movimentações/transferências; executar toda a suíte backend+frontend+audits e atualizar `docs/BACKLOG.md` registrando estritamente as evidências comprovadas da Onda 3 (mantendo Onda 4+ e gates `FIN-04` pendentes).
 
 **Acceptance criteria:**
-- [ ] Todos os testes Rust e Vitest passam; `ng build` mantém `/admin` estritamente lazy; `cargo audit` e `npm audit --audit-level=critical` verdes.
-- [ ] `docs/BACKLOG.md` atualizado apenas com itens efetivamente comprovados por evidência.
+- [x] Todos os testes Rust e Vitest passam; `ng build` mantém `/admin` estritamente lazy; `cargo audit` e `npm audit --audit-level=critical` verdes.
+- [x] `docs/BACKLOG.md` atualizado apenas com itens efetivamente comprovados por evidência.
 
 **Verification:**
-- [ ] Backend + Frontend completos: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit) && (cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false && npm audit --audit-level=critical)`
+- [x] Backend + Frontend completos: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit) && (cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false && npm audit --audit-level=critical)`
 
 **Dependencies:** Tasks 10–11
 
@@ -343,5 +343,5 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 3C: Fechamento da Onda 3 (`feature/onda-3c-frontend-admin-estoque`)
-- [ ] Todos os cenários de estoque, exceções `LOG-06`, reservas concorrentes `DOM-08` e UI admin de estoque validados
+- [x] Todos os cenários de estoque, exceções `LOG-06`, reservas concorrentes `DOM-08` e UI admin de estoque validados
 - [ ] PR 3C revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`

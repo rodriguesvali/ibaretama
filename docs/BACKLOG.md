@@ -99,7 +99,7 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 - [ ] LOG-03 — Testar CEP inválido, serviço indisponível, cotação vencida e recotação com endereço real.
 - [ ] LOG-04 — Simular timeout e reimpressão sem segunda compra de etiqueta. Registrar uma única saída física, mesmo com despacho repetido.
 - [ ] LOG-05 — Validar rastreio e entrega por evidência. Testar atraso, cancelamento de etiqueta e reemissão sem dois envios ativos.
-- [ ] LOG-06 — Testar quarentena, transferência, perda e realocação. Se o único exemplar reservado for perdido e o pagamento chegar, manter saldo apto zero, reclassificar o déficit como vendido e bloquear despacho até resolução. Cancelar sem criar saldo fictício.
+- [ ] LOG-06 — Testar quarentena, transferência, perda e realocação. Se o único exemplar reservado for perdido e o pagamento chegar, manter saldo apto zero, reclassificar o déficit como vendido e bloquear despacho até resolução. Cancelar sem criar saldo fictício. *(Implementado e comprovado no contexto `Inventory`/`StockReservation` na Onda 3 — `inventory_operations.rs`, `reservation_use_cases.rs`, `reservation_concurrency.rs` e `admin-inventory-page.spec.ts`; bloqueio de despacho integrado a `Shipment` permanece pendente na Onda 5.)*
 - [ ] LOG-07 — Validar primeiro ADMIN, revogação, isolamento entre clientes e alteração de endereço sem mudar pedido anterior.
 - [ ] LOG-08 — Testar atendimento, aviso acionável, exceção obrigatória, tentativas e falha visível. Pagamento rejeitado não gera e-mail.
 - [ ] LOG-09 — Conciliar pedido com estorno parcial, taxa e diferença de frete. Custo ausente continua desconhecido. Negar custos, relatórios e CSV ao MANAGER.
@@ -117,7 +117,7 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 ## Fase 6 — Dados, FSM, APIs e NFRs
 
 - [ ] DAT-01 — Testar migrações SQLx do zero e sobre versão anterior. Conferir a responsabilidade de escrita por contexto.
-- [ ] DAT-02 — Disputar o mesmo UNIQUE em duas compras simultâneas, uma avulsa e outra em kit. Uma reserva vence e a outra não deixa efeitos parciais. Validar unicidade, saldos e histórico.
+- [ ] DAT-02 — Disputar o mesmo UNIQUE em duas compras simultâneas, uma avulsa e outra em kit. Uma reserva vence e a outra não deixa efeitos parciais. Validar unicidade, saldos e histórico. *(Disputa concorrente de `StockReservation` isolada entre avulsa e `KIT` com lock global ordenado por `product_id` comprovada em `backend/tests/reservation_concurrency.rs` na Onda 3; integração atômica ao pedido no checkout permanece pendente na Onda 4.)*
 - [ ] DAT-03 — Validar schemas por entrega no OpenAPI. Repetir chave e conteúdo com o mesmo resultado. Alterar conteúdo com a mesma chave retorna 409.
 - [ ] DAT-04 — Reiniciar worker durante processamento, retomar sem efeito duplicado e sinalizar divergência na conferência diária.
 - [ ] DAT-05 — Validar sessão, CSRF, limites, mudança de privilégios e acesso por proprietário. Testar requisições anônimas e autenticadas.
@@ -153,7 +153,7 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 #### Ondas 2 a 4 — Da vitrine à reserva
 
 - [x] Na onda 2, pelo celular, a gestora ativa um UNIQUE com foto real. O sistema impede publicar o stand enquanto o único produto estiver sem saldo. A gestora registra a entrada de uma unidade, publica o stand e compartilha o link. O visitante vê foto, preço, indicação de exemplar único e envio em raiz nua. O custo permanece privado. *(Implementado e comprovado por testes automatizados backend/frontend em `backend/tests/onda_2_vertical.rs`, 66 testes Rust/PostgreSQL `18.7` e 14 testes Vitest/Angular 22; homologação em dispositivo móvel real, prévias externas de compartilhamento e gates `FIN-04` permanecem pendentes antes de produção.)*
-- [ ] Na onda 3, testar as regras da reserva de forma isolada. Na onda 4, integrar sua criação ao pedido na mesma transação de checkout. Não expor uma operação de reserva independente do checkout.
+- [ ] Na onda 3, testar as regras da reserva de forma isolada. Na onda 4, integrar sua criação ao pedido na mesma transação de checkout. Não expor uma operação de reserva independente do checkout. *(Parte da Onda 3 concluída e evidenciada: movimentações `RESTOCK`/`LOSS`/`RETURN`/`ADJUSTMENT_*`/`QUARANTINE_*`/`TRANSFER_*`/`COMMITTED_LOSS`, déficits e incidentes `LOG-06`, APIs `/api/v1/admin/inventory/*` + UI `/admin/estoque`, `StockReservation` isolado sem rota HTTP independente, worker Tokio recuperável de 60 s e 86 testes Rust/PostgreSQL `18.7` + 18 testes Vitest/Angular 22; integração atômica ao pedido no checkout da Onda 4 e gates `FIN-04` permanecem pendentes.)*
 
 Entregar verticalmente; testar compra antes de finalizar todas as telas. Definition of Done por história: ID aprovado, testes, revisão, documentação, sem regressão, evidência de homologação quando aplicável. Não estimar prazo/custo sem capacidade, carga e propostas de fornecedores.
 
