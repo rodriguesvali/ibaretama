@@ -17,7 +17,7 @@ import { AuthService } from '../../core/auth/auth.service';
         </p>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
           <h2 class="text-lg font-medium m-0">Catálogo e Estoque Inicial</h2>
           <p class="text-sm text-neutral-600 m-0">
@@ -27,6 +27,17 @@ import { AuthService } from '../../core/auth/auth.service';
           <div class="flex flex-wrap gap-2">
             <a mat-flat-button routerLink="/admin/produtos">Ver produtos</a>
             <a mat-stroked-button routerLink="/admin/produtos/novo">Novo produto</a>
+          </div>
+        </article>
+
+        <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
+          <h2 class="text-lg font-medium m-0">Estoque e Exceções</h2>
+          <p class="text-sm text-neutral-600 m-0">
+            Acompanhe saldos reais, registre reposições, quarentena, perdas comprometidas,
+            transferências entre SKUs e histórico imutável.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a mat-flat-button routerLink="/admin/estoque">Abrir estoque</a>
           </div>
         </article>
 

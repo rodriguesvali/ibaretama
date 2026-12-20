@@ -1,3 +1,5 @@
+import { ProductModality, ProductStatus } from '../catalog/catalog.models';
+
 export type MovementType =
   | 'INITIAL_ENTRY'
   | 'RESTOCK'
@@ -48,8 +50,8 @@ export interface AdminInventoryBalanceDto {
   product_id: string;
   sku: string;
   commercial_name: string;
-  modality: string;
-  status: string;
+  modality: ProductModality;
+  status: ProductStatus;
   has_initial_entry: boolean;
   balances: InventoryBalancesDto;
   available_qty: number;
@@ -131,7 +133,7 @@ export interface StockIncidentDto {
   product_id: string;
   product_sku: string;
   product_name: string;
-  product_modality: string;
+  product_modality: ProductModality;
   incident_type: StockIncidentType;
   status: StockIncidentStatus;
   quantity: number;

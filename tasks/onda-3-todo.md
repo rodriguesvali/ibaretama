@@ -278,11 +278,11 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Formulário mobile-first de transferência atômica entre SKUs livres (`SKU origem → SKU destino`, quantidade, motivo).
 
 **Acceptance criteria:**
-- [ ] Responsivo desde `360px`, acessível por teclado/leitor de tela, com estados honestos de carregamento, vazio e erro.
-- [ ] Movimentações e transferências atualizam saldos reais imediatamente e exibem erros de domínio (ex.: `RESTOCK` em `UNIQUE`).
+- [x] Responsivo desde `360px`, acessível por teclado/leitor de tela, com estados honestos de carregamento, vazio e erro.
+- [x] Movimentações e transferências atualizam saldos reais imediatamente e exibem erros de domínio (ex.: `RESTOCK` em `UNIQUE`).
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
 
 **Dependencies:** Task 9
 
