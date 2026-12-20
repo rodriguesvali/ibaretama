@@ -134,6 +134,8 @@ pub enum InventoryError {
     NotFound(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    #[error("forbidden: {0}")]
+    Forbidden(String),
     #[error("kits do not hold independent inventory; stock is derived from components")]
     KitHasNoOwnStock,
     #[error("internal inventory error: {0}")]

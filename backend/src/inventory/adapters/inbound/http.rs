@@ -163,8 +163,9 @@ fn map_inventory_error(err: InventoryError, request_id: Option<String>) -> ApiEr
             "KIT_HAS_NO_OWN_STOCK",
             "Kits derive availability from component stock and do not hold own inventory.",
         ),
-        InventoryError::NotFound(_) => ProblemDetails::not_found("Product not found."),
+        InventoryError::NotFound(msg) => ProblemDetails::not_found(msg),
         InventoryError::Conflict(msg) => ProblemDetails::conflict("CONFLICT", msg),
+        InventoryError::Forbidden(msg) => ProblemDetails::forbidden(msg),
         InventoryError::Internal(internal) => {
             tracing::error!(error = %internal, "internal inventory failure");
             ProblemDetails::internal_server_error()
