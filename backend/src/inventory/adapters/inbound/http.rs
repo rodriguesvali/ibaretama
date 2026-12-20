@@ -729,8 +729,7 @@ async fn require_staff(
     )
     .await
     .map_err(|_| {
-        ProblemDetails::unauthorized("Authentication required.")
-            .with_request_id(request_id.clone())
+        ProblemDetails::unauthorized("Authentication required.").with_request_id(request_id.clone())
     })?;
 
     if !auth.user.role.is_staff() {
@@ -778,6 +777,9 @@ fn map_inventory_error(err: InventoryError, request_id: Option<String>) -> ApiEr
         ),
         InventoryError::NotFound(msg) => ProblemDetails::not_found(msg),
         InventoryError::Conflict(msg) => ProblemDetails::conflict("CONFLICT", msg),
+        InventoryError::LatePaymentAfterRelease(msg) => {
+            ProblemDetails::conflict("LATE_PAYMENT_AFTER_RELEASE", msg)
+        }
         InventoryError::Forbidden(msg) => ProblemDetails::forbidden(msg),
         InventoryError::Internal(internal) => {
             tracing::error!(error = %internal, "internal inventory failure");

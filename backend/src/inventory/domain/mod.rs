@@ -1,4 +1,5 @@
 pub mod operations;
+pub mod reservation;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -136,6 +137,10 @@ pub enum InventoryError {
     Conflict(String),
     #[error("forbidden: {0}")]
     Forbidden(String),
+    #[error(
+        "payment verified after terminal reservation release; financial exception required: {0}"
+    )]
+    LatePaymentAfterRelease(String),
     #[error("kits do not hold independent inventory; stock is derived from components")]
     KitHasNoOwnStock,
     #[error("internal inventory error: {0}")]

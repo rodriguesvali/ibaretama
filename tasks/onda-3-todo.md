@@ -121,7 +121,7 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 
 ## Checkpoint 3A: Fechamento do PR 3A (`feature/onda-3a-estoque-movimentos-log06`)
 - [x] Todos os testes Rust, Clippy, `fmt`, `cargo audit` e OpenAPI 3.1 passando
-- [ ] PR 3A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] PR 3A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---
 
@@ -135,13 +135,13 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Política de backoff exponencial com jitter (`1/2/5/10/30 min` conforme `COM-08`) e detecção de alertas de incerteza prolongada (`>= 15 min` alerta, `>= 60 min` destaque).
 
 **Acceptance criteria:**
-- [ ] Matriz FSM bloqueia qualquer reabertura de estado terminal (`CONSUMED`/`EXPIRED`/`CANCELLED`).
-- [ ] `consolidate_sku_demand` soma corretamente avulsa + múltiplos kits compartilhando o mesmo componente e ordena `Uuid` deterministicamente.
-- [ ] Cálculo de backoff e limiares de 15/60 min têm testes unitários determinísticos.
+- [x] Matriz FSM bloqueia qualquer reabertura de estado terminal (`CONSUMED`/`EXPIRED`/`CANCELLED`).
+- [x] `consolidate_sku_demand` soma corretamente avulsa + múltiplos kits compartilhando o mesmo componente e ordena `Uuid` deterministicamente.
+- [x] Cálculo de backoff e limiares de 15/60 min têm testes unitários determinísticos.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --lib inventory::domain::reservation`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --lib inventory::domain::reservation`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Checkpoint 3A
 
