@@ -152,7 +152,7 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 
 #### Ondas 2 a 4 — Da vitrine à reserva
 
-- [ ] Na onda 2, pelo celular, a gestora ativa um UNIQUE com foto real. O sistema impede publicar o stand enquanto o único produto estiver sem saldo. A gestora registra a entrada de uma unidade, publica o stand e compartilha o link. O visitante vê foto, preço, indicação de exemplar único e envio em raiz nua. O custo permanece privado.
+- [x] Na onda 2, pelo celular, a gestora ativa um UNIQUE com foto real. O sistema impede publicar o stand enquanto o único produto estiver sem saldo. A gestora registra a entrada de uma unidade, publica o stand e compartilha o link. O visitante vê foto, preço, indicação de exemplar único e envio em raiz nua. O custo permanece privado. *(Implementado e comprovado por testes automatizados backend/frontend em `backend/tests/onda_2_vertical.rs`, 66 testes Rust/PostgreSQL `18.7` e 14 testes Vitest/Angular 22; homologação em dispositivo móvel real, prévias externas de compartilhamento e gates `FIN-04` permanecem pendentes antes de produção.)*
 - [ ] Na onda 3, testar as regras da reserva de forma isolada. Na onda 4, integrar sua criação ao pedido na mesma transação de checkout. Não expor uma operação de reserva independente do checkout.
 
 Entregar verticalmente; testar compra antes de finalizar todas as telas. Definition of Done por história: ID aprovado, testes, revisão, documentação, sem regressão, evidência de homologação quando aplicável. Não estimar prazo/custo sem capacidade, carga e propostas de fornecedores.

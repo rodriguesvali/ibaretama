@@ -453,11 +453,11 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Adicionar suíte de testes Vitest cobrindo regras críticas de UI (ocultação de `cost_price` para `MANAGER`, badges de disponibilidade simplificada, aviso de raiz nua, stands `SUSPENDED`/`CLOSED`, filtros de catálogo), executar build de produção CSR + toda a suíte backend/frontend e atualizar `docs/BACKLOG.md` registrando estritamente as evidências comprovadas da Onda 2 (mantendo pendentes Onda 3+ e gates `FIN-04`).
 
 **Acceptance criteria:**
-- [ ] Todos os testes Vitest e Rust passam; `ng build` mantém zero código `/admin` no bundle inicial da loja.
-- [ ] `docs/BACKLOG.md` atualizado apenas com itens efetivamente comprovados por evidência.
+- [x] Todos os testes Vitest e Rust passam; `ng build` mantém zero código `/admin` no bundle inicial da loja.
+- [x] `docs/BACKLOG.md` atualizado apenas com itens efetivamente comprovados por evidência.
 
 **Verification:**
-- [ ] Backend + Frontend completos: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit) && (cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false && npm audit --audit-level=critical)`
+- [x] Backend + Frontend completos: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit) && (cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false && npm audit --audit-level=critical)`
 
 **Dependencies:** Tasks 14–17
 
@@ -472,5 +472,5 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 2C: Fechamento da Onda 2 (`feature/onda-2c-frontend-catalogo-stands`)
-- [ ] Cenário vertical da Onda 2 verificado ponta a ponta (backend + frontend mobile-first)
+- [x] Cenário vertical da Onda 2 verificado ponta a ponta (backend + frontend mobile-first)
 - [ ] PR 2C revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`

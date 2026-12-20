@@ -99,7 +99,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 15:** Implementar galeria Admin mobile-first (captura móvel, upload, reordenação, principal, real/representativa)
 - [x] **Task 16:** Implementar telas Admin mobile-first de Stands (CRUD, capa, ordenação, publicação, duplicação e link)
 - [x] **Task 17:** Implementar Storefront (Home stands, `/stands/:slug`, `/catalogo` com filtros/24 por página, `/produtos/:slug` com zoom e aviso de raiz nua)
-- [ ] **Task 18:** Consolidar testes Vitest, verificar chunks lazy no `ng build` e atualizar `docs/BACKLOG.md`
+- [x] **Task 18:** Consolidar testes Vitest, verificar chunks lazy no `ng build` e atualizar `docs/BACKLOG.md`
 
 ---
 
