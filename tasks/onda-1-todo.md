@@ -119,13 +119,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar `.github/workflows/ci.yml` acionado em pull requests e pushes na `main`, com jobs paralelos para: (a) **Backend** (PostgreSQL `18.7` service, Rust `1.100.1`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --locked`, `cargo audit`) e (b) **Frontend** (Node `24.24.0`, `npm ci`, `npm run build`, `npm test -- --watch=false`, `npm audit --audit-level=critical`). Adicionar `compose.dev.yml` enxuto na raiz para execução local padronizada do PostgreSQL `18.7` fora do Dev Container, sem segredos hardcoded além do padrão de desenvolvimento já documentado em `.env.example`.
 
 **Acceptance criteria:**
-- [ ] `.github/workflows/ci.yml` tem sintaxe YAML válida, versões fixadas (sem `latest`) e executa todos os quality gates de backend e frontend do `ADR-016`/`ADR-018`.
-- [ ] `compose.dev.yml` fixa imagem `postgres:18.7-trixie` com healthcheck e leitura de variáveis via `.env`.
-- [ ] Nenhum segredo real ou permissão excessiva no workflow (`permissions: contents: read`).
+- [x] `.github/workflows/ci.yml` tem sintaxe YAML válida, versões fixadas (sem `latest`) e executa todos os quality gates de backend e frontend do `ADR-016`/`ADR-018`.
+- [x] `compose.dev.yml` fixa imagem `postgres:18.7-trixie` com healthcheck e leitura de variáveis via `.env`.
+- [x] Nenhum segredo real ou permissão excessiva no workflow (`permissions: contents: read`).
 
 **Verification:**
-- [ ] Validação local dos mesmos comandos do CI: `cargo fmt --check`, `cargo clippy`, `cargo test --locked`, `cargo audit` (se disponível), `cd frontend && npm run build && npm test -- --watch=false`.
-- [ ] Validação sintática YAML: `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"` (ou parser equivalente).
+- [x] Validação local dos mesmos comandos do CI: `cargo fmt --check`, `cargo clippy`, `cargo test --locked`, `cargo audit` (se disponível), `cd frontend && npm run build && npm test -- --watch=false`.
+- [x] Validação sintática YAML: `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"` (ou parser equivalente).
 
 **Dependencies:** Task 1
 
