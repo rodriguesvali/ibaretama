@@ -33,3 +33,5 @@ uuid = { version = "1.29", features = ["v4", "serde"] }
 [dev-dependencies]
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }
+tower-sessions = { version = "0.15", default-features = false, features = ["axum-core"] }
+tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }

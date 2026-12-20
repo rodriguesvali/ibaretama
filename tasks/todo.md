@@ -117,14 +117,14 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 **Description:** Integrar `tower-sessions` e `tower-sessions-sqlx-store` (`PostgresStore`) ao router Axum da POC e criar testes de integração comprovando: compatibilidade de compilação com `axum` e `sqlx`, migração da tabela de sessões no PostgreSQL 18.7, atributos de cookie (`HttpOnly=true`, `SameSite=Lax`, `Secure` configurável), persistência entre reinícios do serviço, rotação de ID (`cycle_id`) e revogação no logout.
 
 **Acceptance criteria:**
-- [ ] `PostgresStore::migrate()` executa sem erro no PostgreSQL 18.7 e grava sessões opacas no banco.
-- [ ] Teste HTTP (in-process via Axum `Router`) valida criação de sessão, atributo `HttpOnly` e `SameSite=Lax` no header `Set-Cookie`, leitura da mesma sessão por uma nova instância de `Router` conectada ao mesmo banco (simulando reinício), rotação de ID de sessão e invalidação após logout.
-- [ ] Compatibilidade de versões e lacuna/estratégia para duração absoluta (`TEC-24` / `ADR-023`) documentadas para a Onda 1.
+- [x] `PostgresStore::migrate()` executa sem erro no PostgreSQL 18.7 e grava sessões opacas no banco.
+- [x] Teste HTTP (in-process via Axum `Router`) valida criação de sessão, atributo `HttpOnly` e `SameSite=Lax` no header `Set-Cookie`, leitura da mesma sessão por uma nova instância de `Router` conectada ao mesmo banco (simulando reinício), rotação de ID de sessão e invalidação após logout.
+- [x] Compatibilidade de versões e lacuna/estratégia para duração absoluta (`TEC-24` / `ADR-023`) documentadas para a Onda 1.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test poc_sessions -- --nocapture`
-- [ ] Build & lint: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
-- [ ] Checagem manual: verificar headers `Set-Cookie` retornados nas respostas do teste.
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test poc_sessions -- --nocapture`
+- [x] Build & lint: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Checagem manual: verificar headers `Set-Cookie` retornados nas respostas do teste.
 
 **Dependencies:** Task 2
 
@@ -138,9 +138,9 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 ---
 
 ## Checkpoint: Após Tasks 3–5 (Subfase A2)
-- [ ] Todos os testes Rust (`health`, `poc_migrations`, `poc_concurrency`, `poc_sessions`) passam sobre PostgreSQL 18.7 real
-- [ ] `cargo fmt --check` e `cargo clippy --all-targets -- -D warnings` limpos
-- [ ] Nenhuma incompatibilidade crítica aberta no backend (ou registrada com proposta de mitigação)
+- [x] Todos os testes Rust (`health`, `poc_migrations`, `poc_concurrency`, `poc_sessions`) passam sobre PostgreSQL 18.7 real
+- [x] `cargo fmt --check` e `cargo clippy --all-targets -- -D warnings` limpos
+- [x] Nenhuma incompatibilidade crítica aberta no backend (ou registrada com proposta de mitigação)
 
 ---
 
