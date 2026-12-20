@@ -28,6 +28,8 @@ tower = "0.5"
 tower-http = { version = "0.7", features = ["trace", "request-id", "util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid", "decimal"] }
+utoipa-swagger-ui = { version = "10.0", features = ["axum", "vendored"] }
 uuid = { version = "1.29", features = ["v4", "serde"] }
 
 [dev-dependencies]

@@ -62,14 +62,14 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Adicionar `utoipa` e `utoipa-swagger-ui` ao backend, estruturar o prefixo `/api/v1` (mantendo `/health/live` e `/health/ready` na raiz conforme `DAT-03`), gerar documento OpenAPI `3.1.0` com schemas de health e `ProblemDetails`, e montar `/swagger-ui` + `/api-docs/openapi.json` **exclusivamente** quando `APP_ENV == "development"`.
 
 **Acceptance criteria:**
-- [ ] Em `development`, `GET /api-docs/openapi.json` retorna JSON válido com `"openapi": "3.1.0"` e sem segredos/dados reais.
-- [ ] Em `production` (ou qualquer `APP_ENV != "development"`), `/swagger-ui` e `/api-docs/openapi.json` retornam `404 Not Found`.
-- [ ] Schema `ProblemDetails` documentado em `components.schemas`.
+- [x] Em `development`, `GET /api-docs/openapi.json` retorna JSON válido com `"openapi": "3.1.0"` e sem segredos/dados reais.
+- [x] Em `production` (ou qualquer `APP_ENV != "development"`), `/swagger-ui` e `/api-docs/openapi.json` retornam `404 Not Found`.
+- [x] Schema `ProblemDetails` documentado em `components.schemas`.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test openapi`
-- [ ] Lint: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
-- [ ] Manual check: inspecionar JSON OpenAPI gerado no teste.
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test openapi`
+- [x] Lint: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Manual check: inspecionar JSON OpenAPI gerado no teste.
 
 **Dependencies:** Task 1
 
@@ -85,8 +85,8 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint: Após Tasks 1–3
-- [ ] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` e todos os testes Rust passando
-- [ ] OpenAPI 3.1 validado em dev e bloqueado fora de dev
+- [x] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` e todos os testes Rust passando
+- [x] OpenAPI 3.1 validado em dev e bloqueado fora de dev
 
 ---
 
