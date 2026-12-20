@@ -1,4 +1,5 @@
 pub mod config;
+pub mod open_graph;
 pub mod openapi;
 
 use axum::{
@@ -21,6 +22,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::bootstrap::config::AppConfig;
+use crate::bootstrap::open_graph::{OpenGraphState, open_graph_routes};
 use crate::bootstrap::openapi::ApiDoc;
 use crate::catalog::adapters::{
     inbound::{
@@ -112,6 +114,12 @@ pub fn build_router_with_verifier(
         config.allowed_origins.clone(),
     );
 
+    let og_state = OpenGraphState {
+        catalog_service: catalog_state.catalog_service.clone(),
+        stand_service: catalog_state.stand_service.clone(),
+        public_base_url: config.public_base_url.clone(),
+    };
+
     let api_v1 = identity_routes(identity_state)
         .merge(catalog_public_routes(catalog_state.clone()))
         .merge(stands_public_routes(catalog_state.clone()))
@@ -127,6 +135,7 @@ pub fn build_router_with_verifier(
         .route("/health/ready", get(health_ready))
         .with_state(AppState { db })
         .merge(media_public_routes(image_storage))
+        .merge(open_graph_routes(og_state))
         .nest("/api/v1", api_v1);
 
     if config.swagger_enabled() {

@@ -279,13 +279,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Adicionar handler HTML em `backend/src/bootstrap/open_graph.rs` que serve o shell HTML inicial para `GET /stands/{slug}` e `GET /produtos/{slug}`, injetando `<title>`, `meta[property="og:title"]`, `og:description`, `og:image`, `og:url`, `og:type` e `link[rel="canonical"]` com escaping HTML/atributo rigoroso e sem vazar dados privados (`DRAFT`, `cost_price`, saldos). Retornar `404` com shell genérico seguro para slugs inexistentes ou `DRAFT`.
 
 **Acceptance criteria:**
-- [ ] `GET /stands/{slug}` (`PUBLISHED`/`SUSPENDED`/`CLOSED`) e `GET /produtos/{slug}` (`ACTIVE`) retornam `text/html` com tags `og:*` e `canonical` preenchidas e escapadas.
-- [ ] Caracteres especiais (`<script>`, `"`, `'`, `&`) em títulos/descrições são escapados com segurança (proteção XSS).
-- [ ] Slugs `DRAFT` ou inexistentes não vazam título, descrição ou imagem privada.
+- [x] `GET /stands/{slug}` (`PUBLISHED`/`SUSPENDED`/`CLOSED`) e `GET /produtos/{slug}` (`ACTIVE`) retornam `text/html` com tags `og:*` e `canonical` preenchidas e escapadas.
+- [x] Caracteres especiais (`<script>`, `"`, `'`, `&`) em títulos/descrições são escapados com segurança (proteção XSS).
+- [x] Slugs `DRAFT` ou inexistentes não vazam título, descrição ou imagem privada.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test open_graph`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test open_graph`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 6, Task 10
 
