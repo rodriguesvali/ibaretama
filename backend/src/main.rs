@@ -1,7 +1,22 @@
 use std::time::Duration;
 
-use ibaretama::{bootstrap::MIGRATOR, build_router, config::AppConfig};
+use ibaretama::{
+    bootstrap::MIGRATOR,
+    build_router,
+    config::AppConfig,
+    inventory::{
+        adapters::outbound::pg_reservation_repository::PgReservationRepository,
+        application::{
+            reservation_service::ReservationService,
+            reservation_worker::{
+                DEFAULT_WORKER_INTERVAL, FailClosedUnconfiguredReconciler,
+                ReservationReconciliationWorker,
+            },
+        },
+    },
+};
 use sqlx::postgres::PgPoolOptions;
+use tokio::sync::watch;
 use tower_sessions::ExpiredDeletion;
 use tower_sessions_sqlx_store::PostgresStore;
 use tracing_subscriber::{EnvFilter, fmt};
@@ -42,6 +57,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // DOM-08 / DAT-04: Recoverable 60-second reservation reconciliation worker.
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let worker_repo = PgReservationRepository::new(pool.clone());
+    let worker = ReservationReconciliationWorker::new(
+        ReservationService::new(worker_repo),
+        FailClosedUnconfiguredReconciler,
+    );
+    let worker_handle = tokio::spawn(worker.run_loop(DEFAULT_WORKER_INTERVAL, shutdown_rx));
+
     let app = build_router(pool, &config);
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
 
@@ -53,6 +77,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "ibaretama backend listening"
     );
 
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    let _ = shutdown_tx.send(true);
+    let _ = worker_handle.await;
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sigterm) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sigterm.recv().await;
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
 }

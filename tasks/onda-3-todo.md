@@ -196,13 +196,13 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Integrar loop Tokio de 60 s no `main.rs` com encerramento gracioso via sinal (`CancellationToken`/shutdown), sem rodar em testes unitários que não o iniciem.
 
 **Acceptance criteria:**
-- [ ] Provedor indisponível ou resultado incerto mantém a reserva em `RECONCILING` e agenda backoff sem liberar estoque.
-- [ ] Somente confirmação inequívoca de impossibilidade de pagamento libera saldo (`EXPIRED`); pagamento aprovado durante `RECONCILING` consome uma única vez (`CONSUMED`).
-- [ ] Recuperação pós-reinício retoma reservas pendentes persistidas no PostgreSQL sem duplicar movimentações.
+- [x] Provedor indisponível ou resultado incerto mantém a reserva em `RECONCILING` e agenda backoff sem liberar estoque.
+- [x] Somente confirmação inequívoca de impossibilidade de pagamento libera saldo (`EXPIRED`); pagamento aprovado durante `RECONCILING` consome uma única vez (`CONSUMED`).
+- [x] Recuperação pós-reinício retoma reservas pendentes persistidas no PostgreSQL sem duplicar movimentações.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test reservation_worker`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test reservation_worker`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 6
 
