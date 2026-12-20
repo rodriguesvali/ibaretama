@@ -70,14 +70,14 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 **Description:** Criar uma migração SQLx isolada para a prova técnica (tabelas mínimas de estoque e compromissos/reservas com restrições `CHECK` de saldos não negativos e `physical >= reserved + sold`, alinhadas ao `DAT-02`) e validá-la tanto via CLI (`sqlx migrate run`) quanto em teste automatizado com `#[sqlx::test]` contra o PostgreSQL `18.7`.
 
 **Acceptance criteria:**
-- [ ] Migração SQL aplica limpa do zero no PostgreSQL 18.7 e impõe invariantes básicas via `CHECK` constraints (`available >= 0` / `physical >= reserved + sold`).
-- [ ] Teste `#[sqlx::test]` cria banco temporário isolado, aplica a migração, insere registro de estoque e confirma rejeição pelo PostgreSQL em tentativa de violar a constraint.
-- [ ] Migrações de POC ficam claramente isoladas para não contaminar o esquema definitivo da Onda 1.
+- [x] Migração SQL aplica limpa do zero no PostgreSQL 18.7 e impõe invariantes básicas via `CHECK` constraints (`available >= 0` / `physical >= reserved + sold`).
+- [x] Teste `#[sqlx::test]` cria banco temporário isolado, aplica a migração, insere registro de estoque e confirma rejeição pelo PostgreSQL em tentativa de violar a constraint.
+- [x] Migrações de POC ficam claramente isoladas para não contaminar o esquema definitivo da Onda 1.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test poc_migrations`
-- [ ] Build: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
-- [ ] Checagem manual: confirmar criação e limpeza automática do banco de teste pelo `#[sqlx::test]`.
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test poc_migrations`
+- [x] Build: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Checagem manual: confirmar criação e limpeza automática do banco de teste pelo `#[sqlx::test]`.
 
 **Dependencies:** Task 2
 
@@ -94,14 +94,14 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 **Description:** Implementar um teste automatizado de concorrência real no PostgreSQL 18.7 usando `tokio::sync::Barrier` para disparar simultaneamente duas transações disputando a última unidade disponível de um item (`SELECT ... FOR UPDATE`), comprovando que exatamente uma transação conclui a reserva/compromisso e a outra falha de forma controlada sem efeitos parciais nem saldo negativo.
 
 **Acceptance criteria:**
-- [ ] Com estoque inicial `physical = 1, reserved = 0, sold = 0`, duas transações concorrentes sincronizadas por `Barrier` produzem exatamente **1 sucesso** e **1 erro de estoque insuficiente**.
-- [ ] Ao final da disputa, o banco contém exatamente `physical = 1, reserved = 1, sold = 0` e exatamente **1** registro de compromisso/movimentação.
-- [ ] Repetir o cenário em loop (ex.: 10 iterações independentes) mantém 100% de consistência sem deadlock nem saldo negativo.
+- [x] Com estoque inicial `physical = 1, reserved = 0, sold = 0`, duas transações concorrentes sincronizadas por `Barrier` produzem exatamente **1 sucesso** e **1 erro de estoque insuficiente**.
+- [x] Ao final da disputa, o banco contém exatamente `physical = 1, reserved = 1, sold = 0` e exatamente **1** registro de compromisso/movimentação.
+- [x] Repetir o cenário em loop (ex.: 10 iterações independentes) mantém 100% de consistência sem deadlock nem saldo negativo.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test poc_concurrency -- --nocapture`
-- [ ] Build: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
-- [ ] Checagem manual: inspecionar saída do teste confirmando sincronização real das duas conexões no pool.
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test poc_concurrency -- --nocapture`
+- [x] Build: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Checagem manual: inspecionar saída do teste confirmando sincronização real das duas conexões no pool.
 
 **Dependencies:** Task 3
 
