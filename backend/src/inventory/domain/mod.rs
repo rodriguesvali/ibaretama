@@ -1,3 +1,5 @@
+pub mod operations;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
