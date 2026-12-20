@@ -90,13 +90,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Implementar portas em `backend/src/catalog/application/` e adaptador SQLx em `backend/src/catalog/adapters/outbound/pg_repository.rs`: cadastro manual e autocomplete de `families`/`genera`/`species` (`DOM-02`), CRUD de produtos (rascunho sem exigir taxonomia completa), ativação/inativação/arquivamento validando todos os requisitos (`DOM-02/03/04/09`), exclusão física restrita a `DRAFT` nunca ativado sem referências, composição de `KIT` (rejeitando kits aninhados no banco) e gravação atômica de mudanças de preço regular/promocional em `business_audit` (`DOM-09` / `ADR-017`).
 
 **Acceptance criteria:**
-- [ ] Autocomplete taxonômico normaliza nomes para evitar duplicatas e associa corretamente `family → genus → species`.
-- [ ] Alterar preço regular ou promocional grava entrada auditada em `business_audit` na mesma transação ACID; excluir produto já ativado falha (`409`).
-- [ ] Kits rejeitam kits aninhados, autorreferência e componente `UNIQUE` com quantidade `> 1`.
+- [x] Autocomplete taxonômico normaliza nomes para evitar duplicatas e associa corretamente `family → genus → species`.
+- [x] Alterar preço regular ou promocional grava entrada auditada em `business_audit` na mesma transação ACID; excluir produto já ativado falha (`409`).
+- [x] Kits rejeitam kits aninhados, autorreferência e componente `UNIQUE` com quantidade `> 1`.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_use_cases`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_use_cases`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 1, Task 2, Task 3
 
