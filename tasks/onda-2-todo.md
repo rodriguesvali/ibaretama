@@ -303,12 +303,12 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar teste de integração HTTP completo em `backend/tests/onda_2_vertical.rs` reproduzindo literalmente o critério de aceite vertical da Onda 2: `MANAGER` cria `UNIQUE`, faz upload multipart de foto real, ativa produto, cria stand com capa e tenta publicar sem saldo (recusado) → registra `INITIAL_ENTRY` de 1 unidade → publica stand → visitante consulta stand, produto e HTML Open Graph verificando foto, preço decimal, `UNIQUE_AVAILABLE`, aviso de raiz nua e ausência absoluta de `cost_price` (e confirmando que `ADMIN` vê/edita `cost_price` enquanto `MANAGER` não).
 
 **Acceptance criteria:**
-- [ ] Cenário completo passa 100% via chamadas HTTP reais sobre PostgreSQL `18.7` e `LocalImageStorage` em diretório temporário isolado.
-- [ ] Valida privacidade de `cost_price` para visitante e `MANAGER`, e acesso legítimo para `ADMIN`.
+- [x] Cenário completo passa 100% via chamadas HTTP reais sobre PostgreSQL `18.7` e `LocalImageStorage` em diretório temporário isolado.
+- [x] Valida privacidade de `cost_price` para visitante e `MANAGER`, e acesso legítimo para `ADMIN`.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test onda_2_vertical -- --nocapture`
-- [ ] CI local completo: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test onda_2_vertical -- --nocapture`
+- [x] CI local completo: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 10, Task 11
 
@@ -320,7 +320,7 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 2B: Fechamento do PR 2B (`feature/onda-2b-imagens-stands-og`)
-- [ ] Todos os testes backend (Onda 0 + Onda 1 + PR 2A + PR 2B), `clippy` e `cargo audit` verdes
+- [x] Todos os testes backend (Onda 0 + Onda 1 + PR 2A + PR 2B), `clippy` e `cargo audit` verdes
 - [ ] PR 2B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

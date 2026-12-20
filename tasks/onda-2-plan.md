@@ -91,7 +91,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 9:** Implementar agregado `Stand` (`DOM-05`/`06` FSM, ordenação N:N, regra de publicação com saldo, duplicação)
 - [x] **Task 10:** Expor endpoints REST Admin e Públicos de Stands (`/admin/stands*`, `/stands`, `/stands/{slug}`)
 - [x] **Task 11:** Implementar shell HTML com Open Graph dinâmico via Rust para `/stands/{slug}` e `/produtos/{slug}` (`ADR-028`)
-- [ ] **Task 12:** Criar teste de integração ponta a ponta validando integralmente o cenário vertical da Onda 2 no backend
+- [x] **Task 12:** Criar teste de integração ponta a ponta validando integralmente o cenário vertical da Onda 2 no backend
 
 ### PR 2C — Frontend Mobile-First Admin e Storefront (`feature/onda-2c-frontend-catalogo-stands`)
 - [ ] **Task 13:** Criar modelos e serviços Angular (`core`/`features`) alinhados ao OpenAPI 3.1
