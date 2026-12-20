@@ -178,13 +178,13 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 **Description:** Registrar em documento versionado (sem segredos ou dados pessoais) todas as versões exatas validadas, comandos de reprodução, resultados dos testes da Prova Técnica (Rust, Angular, SQLx, concorrência, `tower-sessions`) e eventuais ressalvas para a Onda 1. Atualizar o checkbox correspondente da Prova Técnica da Onda 0 em `docs/BACKLOG.md` e executar `graphify . --update` após commit na branch.
 
 **Acceptance criteria:**
-- [ ] Documento `docs/evidence/onda-0-prova-tecnica.md` contém matriz de versões exatas, comandos reproduzíveis e resumo das evidências de todos os 5 pontos técnicos da Onda 0.
-- [ ] Nenhum segredo, credencial ou dado pessoal aparece no dossiê ou nos commits.
-- [ ] `docs/BACKLOG.md` reflete estritamente o que foi comprovado (mantendo pendentes as validações externas ainda não concluídas e os gates `FIN-04`).
+- [x] Documento `docs/evidence/onda-0-prova-tecnica.md` contém matriz de versões exatas, comandos reproduzíveis e resumo das evidências de todos os 5 pontos técnicos da Onda 0.
+- [x] Nenhum segredo, credencial ou dado pessoal aparece no dossiê ou nos commits.
+- [x] `docs/BACKLOG.md` reflete estritamente o que foi comprovado (mantendo pendentes as validações externas ainda não concluídas e os gates `FIN-04`).
 
 **Verification:**
-- [ ] Reexecução limpa ponta a ponta: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path backend/Cargo.toml` e `cd frontend && npm run build && npm test -- --watch=false`
-- [ ] Checagem manual: revisão de `git diff` para garantir ausência de segredos e coerência documental.
+- [x] Reexecução limpa ponta a ponta: `cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path backend/Cargo.toml` e `cd frontend && npm run build && npm test -- --watch=false`
+- [x] Checagem manual: revisão de `git diff` para garantir ausência de segredos e coerência documental.
 
 **Dependencies:** Task 4, Task 5, Task 6
 
@@ -197,7 +197,7 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 ---
 
 ## Checkpoint: Após Tasks 6–7 (Gate da Onda 0 → Onda 1)
-- [ ] Prova técnica completa aprovada e reproduzível
+- [x] Prova técnica completa aprovada e reproduzível
 - [ ] PR aberto de `feature/onda-0-poc-tecnica` para `main` e revisado pelo responsável
 - [ ] Após merge, executar `graphify . --update` e iniciar planejamento detalhado da Onda 1 (Fundação)
 

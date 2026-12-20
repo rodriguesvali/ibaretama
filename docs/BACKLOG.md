@@ -147,7 +147,7 @@ Definição conceitual da Fase 2 (DOM-01 a DOM-10) concluída; itens de implemen
 
 #### Onda 0 — Critérios de saída
 
-- [ ] Para iniciar a fundação, compilar aplicações mínimas nas versões escolhidas de Rust e Angular, executar migração e teste SQLx no PostgreSQL real, validar sessão persistida e demonstrar que duas transações disputando a última unidade produzem um único compromisso. Registrar versões e resultado reproduzível.
+- [x] Para iniciar a fundação, compilar aplicações mínimas nas versões escolhidas de Rust e Angular, executar migração e teste SQLx no PostgreSQL real, validar sessão persistida e demonstrar que duas transações disputando a última unidade produzem um único compromisso. Registrar versões e resultado reproduzível. *(Evidência registrada em `docs/evidence/onda-0-prova-tecnica.md` em 20/12/2026; validações externas paralelas e execução Docker/homologação integral permanecem pendentes.)*
 - [ ] Em paralelo, registrar resultados e impedimentos de UX-03, COM-06–08, LOG-01–03, LOG-08 e LOG-10. Cada pendência condiciona o fluxo correspondente. Manter vendas reais bloqueadas até FIN-04.
 
 #### Ondas 2 a 4 — Da vitrine à reserva

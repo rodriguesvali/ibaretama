@@ -66,29 +66,29 @@ A Onda 0 é dividida em dois trilhos independentes:
 O detalhamento completo com critérios de aceite, comandos de verificação e arquivos previstos está em [tasks/todo.md](file:///workspaces/ibaretama/tasks/todo.md).
 
 ### Subfase A1 — Bootstrap e Backend Mínimo
-- [ ] **Task 1:** Criar branch `feature/onda-0-poc-tecnica` e validar ambiente local
-- [ ] **Task 2:** Criar crate Rust mínimo em `backend/` com Axum, `tracing` e health checks (`/health/live`, `/health/ready`)
+- [x] **Task 1:** Criar branch `feature/onda-0-poc-tecnica` e validar ambiente local
+- [x] **Task 2:** Criar crate Rust mínimo em `backend/` com Axum, `tracing` e health checks (`/health/live`, `/health/ready`)
 
 ### Checkpoint A1 — Backend Compila e Conecta ao PostgreSQL
-- [ ] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` e `cargo test` passando
-- [ ] `/health/live` e `/health/ready` respondem `200 OK` conectados ao PostgreSQL 18.7
+- [x] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` e `cargo test` passando
+- [x] `/health/live` e `/health/ready` respondem `200 OK` conectados ao PostgreSQL 18.7
 
 ### Subfase A2 — Banco Real, Concorrência e Sessão Persistida
-- [ ] **Task 3:** Criar migração SQLx de POC e teste automatizado em PostgreSQL real (`#[sqlx::test]`)
-- [ ] **Task 4:** Demonstrar disputa concorrente pela última unidade (2 transações simultâneas → 1 único compromisso)
-- [ ] **Task 5:** Validar `tower-sessions` + `tower-sessions-sqlx-store` no PostgreSQL (criação, persistência pós-reinício, rotação, logout e expiração)
+- [x] **Task 3:** Criar migração SQLx de POC e teste automatizado em PostgreSQL real (`#[sqlx::test]`)
+- [x] **Task 4:** Demonstrar disputa concorrente pela última unidade (2 transações simultâneas → 1 único compromisso)
+- [x] **Task 5:** Validar `tower-sessions` + `tower-sessions-sqlx-store` no PostgreSQL (criação, persistência pós-reinício, rotação, logout e expiração)
 
 ### Checkpoint A2 — Riscos Críticos de Backend Comprovados
-- [ ] Teste de concorrência passa consistentemente em múltiplas execuções sem saldo negativo ou efeito parcial
-- [ ] Sessão persistida sobrevive à recriação do app sobre o mesmo PostgreSQL e respeita atributos de cookie (`HttpOnly`, `SameSite=Lax`)
+- [x] Teste de concorrência passa consistentemente em múltiplas execuções sem saldo negativo ou efeito parcial
+- [x] Sessão persistida sobrevive à recriação do app sobre o mesmo PostgreSQL e respeita atributos de cookie (`HttpOnly`, `SameSite=Lax`)
 
 ### Subfase A3 — Frontend Mínimo e Fechamento do Gate da Onda 0
-- [ ] **Task 6:** Criar aplicação Angular `22.3.x` mínima em `frontend/` com Angular Material, CDK, Tailwind CSS 4 e Vitest
-- [ ] **Task 7:** Consolidar evidências reproduzíveis da Prova Técnica (`docs/evidence/onda-0-prova-tecnica.md`) e atualizar `docs/BACKLOG.md`
+- [x] **Task 6:** Criar aplicação Angular `22.3.x` mínima em `frontend/` com Angular Material, CDK, Tailwind CSS 4 e Vitest
+- [x] **Task 7:** Consolidar evidências reproduzíveis da Prova Técnica (`docs/evidence/onda-0-prova-tecnica.md`) e atualizar `docs/BACKLOG.md`
 
 ### Checkpoint A3 — Gate de Saída para a Onda 1 (Fundação)
-- [ ] Todos os critérios da prova técnica da Onda 0 em `docs/BACKLOG.md` demonstrados com evidência reproduzível
-- [ ] Versões exatas registradas (`Cargo.lock`, `package-lock.json`, `rust-toolchain.toml`, `.nvmrc`)
+- [x] Todos os critérios da prova técnica da Onda 0 em `docs/BACKLOG.md` demonstrados com evidência reproduzível
+- [x] Versões exatas registradas (`Cargo.lock`, `package-lock.json`, `rust-toolchain.toml`, `.nvmrc`)
 - [ ] Revisão e aprovação humana para abrir a Onda 1 (Fundação)
 
 ### Subfase B — Validações Externas e Regulatórias (Paralelo)
