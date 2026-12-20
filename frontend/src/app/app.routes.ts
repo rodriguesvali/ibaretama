@@ -1,8 +1,11 @@
 import { Routes } from '@angular/router';
 
+import { authGuard, staffGuard } from './core/auth/auth.guards';
+
 export const routes: Routes = [
   {
     path: 'admin',
+    canActivate: [staffGuard],
     loadChildren: () =>
       import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
   },
@@ -37,7 +40,14 @@ export const routes: Routes = [
           import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),
       },
       {
+        path: 'entrar',
+        title: 'Entrar — Ibaretama',
+        loadComponent: () =>
+          import('./features/auth/login-page').then((m) => m.LoginPage),
+      },
+      {
         path: 'conta',
+        canActivate: [authGuard],
         title: 'Minha conta — Ibaretama',
         loadComponent: () =>
           import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),

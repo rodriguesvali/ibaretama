@@ -71,15 +71,15 @@ O detalhamento completo com critérios de aceite, verificações e arquivos est�
 - [x] **Task 6:** Estruturar Angular 22 Feature-First com layouts `/` e `/admin` lazy-loaded (`ADR-019`)
 
 ### Checkpoint 1A — Fundação Core + CI Ativo
-- [ ] CI verde para backend e frontend; PR 1A revisado e integrado na `main`
+- [x] CI verde para backend e frontend; PR 1A revisado e integrado na `main`
 
 ### PR 1B — Identidade, Sessões, CSRF e RBAC (`feature/onda-1b-identidade-seguranca`)
-- [ ] **Task 7:** Implementar núcleo do contexto `Identity` (domínio, portas, adaptador SQLx)
-- [ ] **Task 8:** Implementar verificação de ID token Google (`openidconnect` + testes `wiremock`)
-- [ ] **Task 9:** Integrar `tower-sessions` + `PostgresStore` com limites `TEC-24`, revogação e CSRF
-- [ ] **Task 10:** Expor `/api/v1/auth/*`, `/api/v1/me`, `/api/v1/me/addresses` e `/api/v1/admin/users` com RBAC e rate limiting inicial
-- [ ] **Task 11:** Implementar comando CLI de uso único para criação do primeiro `ADMIN` (`LOG-07`)
-- [ ] **Task 12:** Integrar `AuthService` (Signals), interceptor CSRF, route guards e login GIS no Angular
+- [x] **Task 7:** Implementar núcleo do contexto `Identity` (domínio, portas, adaptador SQLx)
+- [x] **Task 8:** Implementar verificação de ID token Google (`openidconnect` + testes `wiremock`)
+- [x] **Task 9:** Integrar `tower-sessions` + `PostgresStore` com limites `TEC-24`, revogação e CSRF
+- [x] **Task 10:** Expor `/api/v1/auth/*`, `/api/v1/me`, `/api/v1/me/addresses` e `/api/v1/admin/users` com RBAC e rate limiting inicial
+- [x] **Task 11:** Implementar comando CLI de uso único para criação do primeiro `ADMIN` (`LOG-07`)
+- [x] **Task 12:** Integrar `AuthService` (Signals), interceptor CSRF, route guards e login GIS no Angular
 
 ### Checkpoint 1B — Fechamento da Onda 1
 - [ ] Todos os testes (unitários, integração PostgreSQL, `wiremock`, Vitest) e quality gates passando no CI

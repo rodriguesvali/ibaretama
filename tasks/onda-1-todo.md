@@ -306,12 +306,12 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Implementar `core/auth/auth.service.ts` (Angular Signals + `HttpClient` com `withCredentials: true`, sem `localStorage` para sessão), `core/http/csrf.interceptor.ts` (anexa `X-CSRF-Token` em mutações), `authGuard` (`/conta`) e `roleGuard` (`/admin` exigindo `ADMIN` ou `MANAGER`), tela de login com botão Google Identity Services (`GOOGLE_CLIENT_ID` configurável via ambiente/endpoint público sem segredos) e testes Vitest cobrindo guards, interceptor e fluxo de login/logout.
 
 **Acceptance criteria:**
-- [ ] Nenhuma credencial ou token de sessão é salvo em `localStorage` ou `sessionStorage`.
-- [ ] `csrfInterceptor` envia `X-CSRF-Token` automaticamente em mutações e nunca em requisições cross-origin.
-- [ ] `authGuard` e `roleGuard` redirecionam visitantes/usuários sem papel adequado; testes Vitest passam 100%.
+- [x] Nenhuma credencial ou token de sessão é salvo em `localStorage` ou `sessionStorage`.
+- [x] `csrfInterceptor` envia `X-CSRF-Token` automaticamente em mutações e nunca em requisições cross-origin.
+- [x] `authGuard` e `roleGuard` redirecionam visitantes/usuários sem papel adequado; testes Vitest passam 100%.
 
 **Verification:**
-- [ ] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 - [ ] Manual check (quando Client ID GIS estiver disponível): validar login Google real em `http://localhost:4200` e acesso a `/me` e `/admin`.
 
 **Dependencies:** Task 6, Task 10 (e Client ID GIS do responsável para validação real ao vivo)
@@ -320,7 +320,7 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 - `frontend/src/app/core/auth/auth.service.ts`
 - `frontend/src/app/core/auth/auth.guards.ts`
 - `frontend/src/app/core/http/csrf.interceptor.ts`
-- `frontend/src/app/features/auth/login.ts`
+- `frontend/src/app/features/auth/login-page.ts`
 - `frontend/src/app/core/auth/auth.service.spec.ts`
 
 **Estimated scope:** M (5 arquivos)
@@ -328,6 +328,6 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 1B: Fechamento da Onda 1 (`feature/onda-1b-identidade-seguranca`)
-- [ ] Todos os testes de backend (incluindo Onda 0 + Onda 1) e frontend passando localmente e no GitHub Actions CI
+- [x] Todos os testes de backend (incluindo Onda 0 + Onda 1) e frontend passando localmente e no GitHub Actions CI
 - [ ] Homologação local do login Google GIS registrada (se Client ID disponível)
 - [ ] PR 1B revisado e integrado na `main`; `docs/BACKLOG.md` atualizado e `graphify . --update` executado

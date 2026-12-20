@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
+
+import { AuthService } from '../../core/auth/auth.service';
 
 @Component({
   selector: 'app-admin-layout',
@@ -22,6 +24,7 @@ import { RouterLink, RouterOutlet } from '@angular/router';
           <nav aria-label="Navegação administrativa" class="flex items-center gap-2">
             <a mat-button routerLink="/admin">Painel</a>
             <a mat-stroked-button routerLink="/">Loja</a>
+            <button mat-button type="button" (click)="logout()">Sair</button>
           </nav>
         </mat-toolbar>
       </header>
@@ -32,4 +35,12 @@ import { RouterLink, RouterOutlet } from '@angular/router';
     </div>
   `,
 })
-export class AdminLayout {}
+export class AdminLayout {
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  protected async logout(): Promise<void> {
+    await this.auth.logout();
+    await this.router.navigateByUrl('/');
+  }
+}

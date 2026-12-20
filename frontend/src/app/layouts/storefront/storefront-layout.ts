@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+
+import { AuthService } from '../../core/auth/auth.service';
 
 @Component({
   selector: 'app-storefront-layout',
@@ -22,15 +24,30 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
           </a>
 
           <nav aria-label="Navegação principal" class="flex items-center gap-1">
-            <a mat-button routerLink="/" routerLinkActive="font-semibold" [routerLinkActiveOptions]="{ exact: true }">
+            <a
+              mat-button
+              routerLink="/"
+              routerLinkActive="font-semibold"
+              [routerLinkActiveOptions]="{ exact: true }"
+            >
               Stands
             </a>
             <a mat-button routerLink="/catalogo" routerLinkActive="font-semibold">
               Catálogo
             </a>
-            <a mat-button routerLink="/conta" routerLinkActive="font-semibold">
-              Conta
-            </a>
+            @if (auth.isAuthenticated()) {
+              <a mat-button routerLink="/conta" routerLinkActive="font-semibold">
+                Conta
+              </a>
+              @if (auth.isStaff()) {
+                <a mat-button routerLink="/admin">Admin</a>
+              }
+              <button mat-button type="button" (click)="logout()">Sair</button>
+            } @else {
+              <a mat-button routerLink="/entrar" routerLinkActive="font-semibold">
+                Entrar
+              </a>
+            }
           </nav>
         </mat-toolbar>
       </header>
@@ -45,4 +62,12 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
     </div>
   `,
 })
-export class StorefrontLayout {}
+export class StorefrontLayout {
+  protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  protected async logout(): Promise<void> {
+    await this.auth.logout();
+    await this.router.navigateByUrl('/');
+  }
+}
