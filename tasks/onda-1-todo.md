@@ -227,13 +227,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Promover `tower-sessions` e `tower-sessions-sqlx-store` para `[dependencies]`, montar `SessionManagerLayer` com `HttpOnly=true`, `SameSite=Lax`, `Secure` via config, e implementar extractor `AuthenticatedUser` que valida: (a) janela de inatividade e **duração absoluta** por papel (`TEC-24`: 7d/30d cliente, 30m/12h admin/manager), (b) `session_version` atual do usuário no banco (revogação imediata após mudança de privilégio), e (c) middleware/extractor CSRF (`X-CSRF-Token` pareado com token da sessão + validação de `Origin`) em operações mutáveis.
 
 **Acceptance criteria:**
-- [ ] Sessão que excede inatividade OU duração absoluta é invalidada no servidor (`401`) e removida do PostgreSQL.
-- [ ] Alteração de papel (`session_version` incrementado) invalida imediatamente sessões ativas daquele usuário.
-- [ ] Requisições mutáveis (`POST`/`PATCH`/`PUT`/`DELETE`) autenticadas sem `X-CSRF-Token` válido retornam `403 Forbidden`.
+- [x] Sessão que excede inatividade OU duração absoluta é invalidada no servidor (`401`) e removida do PostgreSQL.
+- [x] Alteração de papel (`session_version` incrementado) invalida imediatamente sessões ativas daquele usuário.
+- [x] Requisições mutáveis (`POST`/`PATCH`/`PUT`/`DELETE`) autenticadas sem `X-CSRF-Token` válido retornam `403 Forbidden`.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test session_security`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test session_security`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 7
 
@@ -248,7 +248,7 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint: Após Tasks 7–9
-- [ ] Domínio `Identity`, verificação OIDC (`wiremock`), limites `TEC-24`, revogação e CSRF 100% testados em PostgreSQL `18.7`
+- [x] Domínio `Identity`, verificação OIDC (`wiremock`), limites `TEC-24`, revogação e CSRF 100% testados em PostgreSQL `18.7`
 
 ---
 

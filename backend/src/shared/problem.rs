@@ -108,6 +108,28 @@ impl IntoResponse for ProblemDetails {
     }
 }
 
+/// Boxed wrapper for `ProblemDetails` so `Result<T, ApiError>` stays pointer-sized.
+#[derive(Debug)]
+pub struct ApiError(Box<ProblemDetails>);
+
+impl ApiError {
+    pub fn into_inner(self) -> ProblemDetails {
+        *self.0
+    }
+}
+
+impl From<ProblemDetails> for ApiError {
+    fn from(problem: ProblemDetails) -> Self {
+        Self(Box::new(problem))
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (*self.0).into_response()
+    }
+}
+
 pub fn extract_request_id(headers: &HeaderMap) -> Option<String> {
     headers
         .get("x-request-id")
