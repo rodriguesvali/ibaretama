@@ -34,13 +34,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar `backend/src/inventory/` (`domain/`, `application/`, `adapters/outbound/pg_repository.rs`) para a parcela da Onda 2 (`FIN-01`): `Inventory` aggregate root, `StockBalance` (`available = physical - reserved - sold`), operação atômica `register_initial_entry` (cria/atualiza `inventories`, grava `inventory_movements` `INITIAL_ENTRY` e `business_audit` na mesma transação; rejeita `KIT` e impõe teto de 1 unidade para `UNIQUE`), porta de consulta de disponibilidade por SKU avulso e cálculo derivado de disponibilidade de `KIT` (`min(floor(avail / qty))` exigindo componentes `ACTIVE`).
 
 **Acceptance criteria:**
-- [ ] `INITIAL_ENTRY` cria saldo físico e movimentação imutável + `business_audit` atomicamente; rejeita segunda entrada inicial ou quantidade `> 1` em `UNIQUE` e rejeita `KIT`.
-- [ ] Consulta de disponibilidade calcula corretamente `STANDARD`, `UNIQUE` e `KIT` (inclusive com componente inativo → disponibilidade 0) e deriva o selo público simplificado (`AVAILABLE`, `LOW_STOCK`, `UNIQUE_AVAILABLE`, `OUT_OF_STOCK`).
-- [ ] Testes unitários e de integração PostgreSQL `18.7` cobrem cenários positivos, negativos e limites.
+- [x] `INITIAL_ENTRY` cria saldo físico e movimentação imutável + `business_audit` atomicamente; rejeita segunda entrada inicial ou quantidade `> 1` em `UNIQUE` e rejeita `KIT`.
+- [x] Consulta de disponibilidade calcula corretamente `STANDARD`, `UNIQUE` e `KIT` (inclusive com componente inativo → disponibilidade 0) e deriva o selo público simplificado (`AVAILABLE`, `LOW_STOCK`, `UNIQUE_AVAILABLE`, `OUT_OF_STOCK`).
+- [x] Testes unitários e de integração PostgreSQL `18.7` cobrem cenários positivos, negativos e limites.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_initial`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_initial`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 1
 
