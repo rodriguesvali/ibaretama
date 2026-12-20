@@ -142,13 +142,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Organizar `frontend/src/app/` no padrão Feature-First (`core/`, `layouts/storefront/`, `layouts/admin/`, `features/` mínimos para shells de rota), configurando rotas lazy-loaded separadas para loja (`/`, `/catalogo`, `/stands/:slug`, `/produtos/:slug`, `/conta`) e administração (`/admin`), **sem preloading administrativo** para visitantes, `LOCALE_ID = 'pt-BR'`, `DEFAULT_CURRENCY_CODE = 'BRL'` e estrutura acessível básica (skip link, `<header>`, `<main>`, `<nav>`).
 
 **Acceptance criteria:**
-- [ ] Layout da loja (`/`) e layout administrativo (`/admin`) são independentes visualmente e carregados via lazy loading em `app.routes.ts`.
-- [ ] Bundle de produção gera chunks separados para as rotas `/admin` (comprovável na saída de `ng build`).
-- [ ] `pt-BR` e `BRL` configurados em `app.config.ts`; testes Vitest cobrem navegação para `/` e `/admin` e presença de landmarks acessíveis.
+- [x] Layout da loja (`/`) e layout administrativo (`/admin`) são independentes visualmente e carregados via lazy loading em `app.routes.ts`.
+- [x] Bundle de produção gera chunks separados para as rotas `/admin` (comprovável na saída de `ng build`).
+- [x] `pt-BR` e `BRL` configurados em `app.config.ts`; testes Vitest cobrem navegação para `/` e `/admin` e presença de landmarks acessíveis.
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build` (verificar chunk lazy de `admin`)
-- [ ] Testes: `cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build` (verificar chunk lazy de `admin`)
+- [x] Testes: `cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** None
 
@@ -164,8 +164,8 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 1A: Fechamento do PR 1A (`feature/onda-1a-fundacao-core`)
-- [ ] Backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --locked` verdes
-- [ ] Frontend: `npm run build` (chunks lazy verificados) e `npm test -- --watch=false` verdes
+- [x] Backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --locked` verdes
+- [x] Frontend: `npm run build` (chunks lazy verificados) e `npm test -- --watch=false` verdes
 - [ ] Revisão, PR aberto para `main` e merge após CI verde; rodar `graphify . --update`
 
 ---

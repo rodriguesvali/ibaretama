@@ -63,12 +63,12 @@ A **Onda 1 (Fundação)** estabelece a base definitiva do monólito modular Rust
 O detalhamento completo com critérios de aceite, verificações e arquivos está em [tasks/onda-1-todo.md](file:///workspaces/ibaretama/tasks/onda-1-todo.md).
 
 ### PR 1A — Fundação Core (`feature/onda-1a-fundacao-core`)
-- [ ] **Task 1:** Estruturar `shared/` (erros `application/problem+json`, tipos base) e `bootstrap/` no backend
-- [ ] **Task 2:** Criar migração SQLx definitiva `0001_identity_and_audit.sql` (`DAT-01`) e testes de esquema
-- [ ] **Task 3:** Integrar OpenAPI 3.1 (`utoipa`) e Swagger UI restrito a desenvolvimento (`TEC-20`)
-- [ ] **Task 4:** Implementar porta e adaptador `BusinessAudit` em PostgreSQL (`ADR-017`)
-- [ ] **Task 5:** Configurar GitHub Actions CI (`ADR-016`/`ADR-018`) e Compose dev
-- [ ] **Task 6:** Estruturar Angular 22 Feature-First com layouts `/` e `/admin` lazy-loaded (`ADR-019`)
+- [x] **Task 1:** Estruturar `shared/` (erros `application/problem+json`, tipos base) e `bootstrap/` no backend
+- [x] **Task 2:** Criar migração SQLx definitiva `0001_identity_and_audit.sql` (`DAT-01`) e testes de esquema
+- [x] **Task 3:** Integrar OpenAPI 3.1 (`utoipa`) e Swagger UI restrito a desenvolvimento (`TEC-20`)
+- [x] **Task 4:** Implementar porta e adaptador `BusinessAudit` em PostgreSQL (`ADR-017`)
+- [x] **Task 5:** Configurar GitHub Actions CI (`ADR-016`/`ADR-018`) e Compose dev
+- [x] **Task 6:** Estruturar Angular 22 Feature-First com layouts `/` e `/admin` lazy-loaded (`ADR-019`)
 
 ### Checkpoint 1A — Fundação Core + CI Ativo
 - [ ] CI verde para backend e frontend; PR 1A revisado e integrado na `main`
