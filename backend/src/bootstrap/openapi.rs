@@ -30,8 +30,20 @@ use crate::identity::{
     domain::Role,
 };
 use crate::inventory::{
-    adapters::inbound::http::{self as inventory_http, InitialEntryRequest, InitialEntryResponse},
-    domain::{PublicAvailability, StockBalance},
+    adapters::inbound::http::{
+        self as inventory_http, AdminInventoryBalanceDto, IncidentResolutionResponse,
+        InitialEntryRequest, InitialEntryResponse, InventoryMovementDto, InventorySettingsDto,
+        MovementListResponse, MovementOutcomeDto, ReallocateDeficitRequest,
+        RegisterMovementRequest, ResolveQuarantineRequest, StockIncidentDto, TransferOutcomeDto,
+        TransferSkusRequest, UpdateInventorySettingsRequest,
+    },
+    domain::{
+        PublicAvailability, StockBalance,
+        operations::{
+            CommittedPool, InventoryBalances, MovementType, QuarantineResolutionAction,
+            StockIncidentStatus, StockIncidentType,
+        },
+    },
 };
 use crate::shared::problem::ProblemDetails;
 
@@ -95,6 +107,15 @@ use crate::shared::problem::ProblemDetails;
         stands_http::list_public_stands,
         stands_http::get_public_stand_by_slug,
         inventory_http::register_initial_entry,
+        inventory_http::list_inventory_balances,
+        inventory_http::list_inventory_movements,
+        inventory_http::register_inventory_movement,
+        inventory_http::transfer_inventory_skus,
+        inventory_http::list_stock_incidents,
+        inventory_http::resolve_quarantine_incident,
+        inventory_http::reallocate_deficit_incident,
+        inventory_http::get_inventory_settings,
+        inventory_http::update_inventory_settings,
     ),
     components(
         schemas(
@@ -117,6 +138,12 @@ use crate::shared::problem::ProblemDetails;
             ImageRepresentationKind,
             PublicAvailability,
             StockBalance,
+            InventoryBalances,
+            CommittedPool,
+            MovementType,
+            StockIncidentType,
+            StockIncidentStatus,
+            QuarantineResolutionAction,
             FamilyDto,
             GenusDto,
             SpeciesDto,
@@ -144,6 +171,19 @@ use crate::shared::problem::ProblemDetails;
             PublicStandDetailDto,
             InitialEntryRequest,
             InitialEntryResponse,
+            AdminInventoryBalanceDto,
+            RegisterMovementRequest,
+            MovementOutcomeDto,
+            InventoryMovementDto,
+            MovementListResponse,
+            TransferSkusRequest,
+            TransferOutcomeDto,
+            StockIncidentDto,
+            ResolveQuarantineRequest,
+            ReallocateDeficitRequest,
+            IncidentResolutionResponse,
+            InventorySettingsDto,
+            UpdateInventorySettingsRequest,
         )
     ),
     tags(

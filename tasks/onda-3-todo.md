@@ -40,12 +40,12 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Guardas explícitas por modalidade: `KIT` nunca tem estoque próprio; `UNIQUE` rejeita `RESTOCK`, rejeita qualquer entrada que gere `physical > 1` ou reabasteça exemplar já vendido, e rejeita realocação de déficit (`LOG-06`).
 
 **Acceptance criteria:**
-- [ ] Testes unitários validam todas as transições de saldo, invariantes negativas/limites e bloqueios em `UNIQUE` e `KIT`.
-- [ ] Perda de unidade comprometida mantém `available` inalterado (nunca cria saldo fictício) e incrementa o déficit correspondente.
+- [x] Testes unitários validam todas as transições de saldo, invariantes negativas/limites e bloqueios em `UNIQUE` e `KIT`.
+- [x] Perda de unidade comprometida mantém `available` inalterado (nunca cria saldo fictício) e incrementa o déficit correspondente.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --lib inventory::domain`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --lib inventory::domain`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** None
 
@@ -68,13 +68,13 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Consultas paginadas de saldos administrativos, histórico imutável de movimentações, listagem de incidentes e leitura/atualização `ADMIN`-only de `inventory_settings`.
 
 **Acceptance criteria:**
-- [ ] Toda operação grava `inventory_movements` com saldos antes/depois exatos + `business_audit` atomicamente; rollback não deixa efeito parcial.
-- [ ] Transferência entre SKUs trava em ordem global por `product_id` (evitando deadlock entre A→B e B→A simultâneos) e rejeita `KIT`, `ARCHIVED` ou destino `UNIQUE` incompatível.
-- [ ] Realocação de déficit em `UNIQUE` é recusada (`409`); em `STANDARD` consome saldo disponível e resolve o incidente bloqueante.
+- [x] Toda operação grava `inventory_movements` com saldos antes/depois exatos + `business_audit` atomicamente; rollback não deixa efeito parcial.
+- [x] Transferência entre SKUs trava em ordem global por `product_id` (evitando deadlock entre A→B e B→A simultâneos) e rejeita `KIT`, `ARCHIVED` ou destino `UNIQUE` incompatível.
+- [x] Realocação de déficit em `UNIQUE` é recusada (`409`); em `STANDARD` consome saldo disponível e resolve o incidente bloqueante.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_operations`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_operations`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 1, Task 2
 
@@ -100,13 +100,13 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Documentar todos os endpoints e schemas no OpenAPI 3.1 (`bootstrap/openapi.rs`).
 
 **Acceptance criteria:**
-- [ ] `CUSTOMER` recebe `403`, anônimo recebe `401`, mutações exigem CSRF.
-- [ ] `MANAGER` opera movimentações, quarentena, perdas e transferências, mas recebe `403` ao tentar `PATCH /admin/inventory/settings` (`ADMIN`-only).
-- [ ] OpenAPI 3.1 compila e inclui todos os novos caminhos/schemas.
+- [x] `CUSTOMER` recebe `403`, anônimo recebe `401`, mutações exigem CSRF.
+- [x] `MANAGER` opera movimentações, quarentena, perdas e transferências, mas recebe `403` ao tentar `PATCH /admin/inventory/settings` (`ADMIN`-only).
+- [x] OpenAPI 3.1 compila e inclui todos os novos caminhos/schemas.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_admin_http --test openapi`
-- [ ] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_admin_http --test openapi`
+- [x] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 3
 
@@ -120,7 +120,7 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 3A: Fechamento do PR 3A (`feature/onda-3a-estoque-movimentos-log06`)
-- [ ] Todos os testes Rust, Clippy, `fmt`, `cargo audit` e OpenAPI 3.1 passando
+- [x] Todos os testes Rust, Clippy, `fmt`, `cargo audit` e OpenAPI 3.1 passando
 - [ ] PR 3A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

@@ -65,7 +65,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 1:** Criar migração `0003_inventory_operations_and_reservations.sql` e testes de schema/constraints
 - [x] **Task 2:** Expandir domínio puro `Inventory` (5 saldos, regras por modalidade, quarentena, déficit, transferências)
 - [x] **Task 3:** Implementar casos de uso e repositório SQLx de movimentações, incidentes, realocação e transferências correlacionadas
-- [ ] **Task 4:** Expor endpoints REST Admin `/api/v1/admin/inventory/*` + OpenAPI 3.1 + testes HTTP/RBAC
+- [x] **Task 4:** Expor endpoints REST Admin `/api/v1/admin/inventory/*` + OpenAPI 3.1 + testes HTTP/RBAC
 
 ### PR 3B — Agregado `StockReservation`, Concorrência e Worker Tokio (`feature/onda-3b-reservas-concorrencia-worker`)
 - [ ] **Task 5:** Implementar domínio puro `StockReservation` (FSM 5 estados `DOM-08`, consolidação SKU/KIT, política backoff/alertas)
