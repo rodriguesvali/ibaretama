@@ -166,7 +166,7 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 ## Checkpoint 1A: Fechamento do PR 1A (`feature/onda-1a-fundacao-core`)
 - [x] Backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --locked` verdes
 - [x] Frontend: `npm run build` (chunks lazy verificados) e `npm test -- --watch=false` verdes
-- [ ] Revisão, PR aberto para `main` e merge após CI verde; rodar `graphify . --update`
+- [x] Revisão, PR aberto para `main` e merge após CI verde; rodar `graphify . --update`
 
 ---
 
@@ -177,13 +177,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar `backend/src/identity/` com separação hexagonal pragmática (`domain/`, `application/`, `adapters/outbound/pg_repository.rs`): Newtypes `UserId`, `ExternalIdentity(issuer, subject)`, enum `Role { Admin, Manager, Customer }`, `CustomerProfile`, `Address` e casos de uso `authenticate_google_user` (cadastro automático como `CUSTOMER` no primeiro login, sem vincular contas por coincidência de e-mail), `get_me`, `manage_addresses` (ownership strict) e `update_user_role` (apenas `ADMIN`, incrementa `session_version` e grava `business_audit` na mesma transação).
 
 **Acceptance criteria:**
-- [ ] Primeiro login válido cria `users (CUSTOMER)` + `user_identities (issuer, subject)` + `customer_profiles` atomicamente; segundo login com mesmo `(issuer, subject)` reutiliza o usuário.
-- [ ] Dois `(issuer, subject)` distintos com o mesmo e-mail **não** são mesclados automaticamente (`ADR-026`).
-- [ ] `update_user_role` incrementa `session_version` e registra `business_audit` na mesma transação ACID; não-`ADMIN` recebe erro de autorização.
+- [x] Primeiro login válido cria `users (CUSTOMER)` + `user_identities (issuer, subject)` + `customer_profiles` atomicamente; segundo login com mesmo `(issuer, subject)` reutiliza o usuário.
+- [x] Dois `(issuer, subject)` distintos com o mesmo e-mail **não** são mesclados automaticamente (`ADR-026`).
+- [x] `update_user_role` incrementa `session_version` e registra `business_audit` na mesma transação ACID; não-`ADMIN` recebe erro de autorização.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml identity`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml identity`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Checkpoint 1A (Task 2 + Task 4)
 
