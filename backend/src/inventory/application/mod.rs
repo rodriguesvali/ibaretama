@@ -1,4 +1,5 @@
 pub mod ports;
+pub mod reservation_service;
 
 use std::collections::HashMap;
 

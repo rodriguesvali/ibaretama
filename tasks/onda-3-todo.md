@@ -163,13 +163,13 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - `release_reservation(reservation_id, target: Expired | Cancelled, actor, reason)`: `ACTIVE`/`RECONCILING → EXPIRED`/`CANCELLED`, devolve apenas a parcela apta (`reserved_qty -= normal_qty`), **encerra a parcela em déficit (`reserved_deficit_qty -= deficit_qty`) sem elevar `available` (`LOG-06`)**, resolve incidente vinculado, grava `RELEASE` + `business_audit`.
 
 **Acceptance criteria:**
-- [ ] Idempotência, unicidade de reserva aberta por cliente e expansão atômica avulsa+`KIT` funcionam integralmente.
-- [ ] Pagamento sobre reserva em déficit converte `reserved_deficit → sold_deficit` mantendo bloqueio; cancelamento/expiração encerra `reserved_deficit` sem criar estoque disponível fictício.
-- [ ] Pagamento após `EXPIRED`/`CANCELLED` retorna erro explícito `LatePaymentAfterRelease` sem tocar em estoque.
+- [x] Idempotência, unicidade de reserva aberta por cliente e expansão atômica avulsa+`KIT` funcionam integralmente.
+- [x] Pagamento sobre reserva em déficit converte `reserved_deficit → sold_deficit` mantendo bloqueio; cancelamento/expiração encerra `reserved_deficit` sem criar estoque disponível fictício.
+- [x] Pagamento após `EXPIRED`/`CANCELLED` retorna erro explícito `LatePaymentAfterRelease` sem tocar em estoque.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test reservation_use_cases`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test reservation_use_cases`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 5
 
