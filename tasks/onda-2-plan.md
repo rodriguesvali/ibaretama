@@ -94,7 +94,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 12:** Criar teste de integração ponta a ponta validando integralmente o cenário vertical da Onda 2 no backend
 
 ### PR 2C — Frontend Mobile-First Admin e Storefront (`feature/onda-2c-frontend-catalogo-stands`)
-- [ ] **Task 13:** Criar modelos e serviços Angular (`core`/`features`) alinhados ao OpenAPI 3.1
+- [x] **Task 13:** Criar modelos e serviços Angular (`core`/`features`) alinhados ao OpenAPI 3.1
 - [ ] **Task 14:** Implementar telas Admin mobile-first de Produtos, Taxonomia (autocomplete), Kits e Entrada Inicial
 - [ ] **Task 15:** Implementar galeria Admin mobile-first (captura móvel, upload, reordenação, principal, real/representativa)
 - [ ] **Task 16:** Implementar telas Admin mobile-first de Stands (CRUD, capa, ordenação, publicação, duplicação e link)

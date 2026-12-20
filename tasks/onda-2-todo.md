@@ -321,7 +321,7 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 
 ## Checkpoint 2B: Fechamento do PR 2B (`feature/onda-2b-imagens-stands-og`)
 - [x] Todos os testes backend (Onda 0 + Onda 1 + PR 2A + PR 2B), `clippy` e `cargo audit` verdes
-- [ ] PR 2B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] PR 2B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---
 
@@ -332,11 +332,11 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar modelos TypeScript e serviços baseados em `HttpClient` + Angular Signals em `frontend/src/app/features/catalog/` e `frontend/src/app/features/stands/` (alinhados ao OpenAPI 3.1), incluindo pipe/helper de formatação BRL para strings decimais e atualização de `proxy.conf.json` para encaminhar `/media` ao backend em dev.
 
 **Acceptance criteria:**
-- [ ] Serviços cobrem taxonomia, produtos admin/públicos, fotos (FormData), entrada inicial e stands admin/públicos usando o `csrfInterceptor` existente.
-- [ ] `proxy.conf.json` encaminha `/media` para `http://127.0.0.1:8080` em dev.
+- [x] Serviços cobrem taxonomia, produtos admin/públicos, fotos (FormData), entrada inicial e stands admin/públicos usando o `csrfInterceptor` existente.
+- [x] `proxy.conf.json` encaminha `/media` para `http://127.0.0.1:8080` em dev.
 
 **Verification:**
-- [ ] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** Checkpoint 2B
 
