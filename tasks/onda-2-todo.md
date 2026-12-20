@@ -11,13 +11,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar a branch `feature/onda-2a-catalogo-botanica-estoque` a partir de `main` e adicionar a migração SQLx definitiva `backend/migrations/0002_catalog_and_inventory.sql` com as tabelas do contexto `Catalog` (`families`, `genera`, `species`, `products`, `product_images`, `kit_components`, `stands`, `stand_items`) e base de `Inventory` (`inventories`, `inventory_movements`), aplicando chaves únicas, `CHECK` constraints (`DAT-02`), enums de domínio e índices de busca/paginação.
 
 **Acceptance criteria:**
-- [ ] `0002_catalog_and_inventory.sql` aplica limpa sobre `0001_identity_and_audit.sql` no PostgreSQL `18.7`.
-- [ ] Constraints garantem: `SKU` e `slug` únicos; `price_regular > 0` quando definido; `price_promo < price_regular`; `kit_components` sem autorreferência nem duplicata; no máximo 1 foto principal por produto; `inventories` com saldos não negativos e `physical_qty >= reserved_qty + sold_qty`.
-- [ ] Testes de integração validam aplicação da migração e violação controlada das constraints principais.
+- [x] `0002_catalog_and_inventory.sql` aplica limpa sobre `0001_identity_and_audit.sql` no PostgreSQL `18.7`.
+- [x] Constraints garantem: `SKU` e `slug` únicos; `price_regular > 0` quando definido; `price_promo < price_regular`; `kit_components` sem autorreferência nem duplicata; no máximo 1 foto principal por produto; `inventories` com saldos não negativos e `physical_qty >= reserved_qty + sold_qty`.
+- [x] Testes de integração validam aplicação da migração e violação controlada das constraints principais.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_migrations`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test catalog_migrations`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** None (Onda 1 integrada na `main`)
 
