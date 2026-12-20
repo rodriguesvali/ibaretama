@@ -151,14 +151,14 @@ Plano de referência: [tasks/plan.md](file:///workspaces/ibaretama/tasks/plan.md
 **Description:** Gerar a aplicação Angular única mínima em `frontend/` com Angular CLI `22.3.2` (Standalone Components, CSR, sem SSR/PWA, `package-lock.json` versionado), adicionar `@angular/material`, `@angular/cdk` e Tailwind CSS 4 (`ng add tailwindcss`), configurar teste unitário com Vitest (`@angular/build:unit-test`) e validar que um componente mínimo usando Angular Material + utilitários Tailwind compila e passa nos testes sem conflito de tema/CSS.
 
 **Acceptance criteria:**
-- [ ] `frontend/` criado com Angular `22.3.x`, `@angular/material` `22.x`, `@angular/cdk` `22.x` e `tailwindcss` `4.x`, com `package-lock.json` versionado.
-- [ ] Componente inicial renderiza elemento Angular Material (ex.: `MatButton` ou `MatCard`) combinado com classes utilitárias Tailwind CSS 4 sem sobrescrever classes internas do Material (`ADR-027`).
-- [ ] Build de produção CSR (`npm run build`) e testes unitários Vitest (`npm test` / `ng test --watch=false`) concluem com sucesso.
+- [x] `frontend/` criado com Angular `22.3.x`, `@angular/material` `22.x`, `@angular/cdk` `22.x` e `tailwindcss` `4.x`, com `package-lock.json` versionado.
+- [x] Componente inicial renderiza elemento Angular Material (ex.: `MatButton` ou `MatCard`) combinado com classes utilitárias Tailwind CSS 4 sem sobrescrever classes internas do Material (`ADR-027`).
+- [x] Build de produção CSR (`npm run build`) e testes unitários Vitest (`npm test` / `ng test --watch=false`) concluem com sucesso.
 
 **Verification:**
-- [ ] Testes: `cd frontend && npm test -- --watch=false`
-- [ ] Build: `cd frontend && npm run build`
-- [ ] Checagem manual: confirmar que não há runtime Node.js de SSR configurado (`angular.json`) e que os arquivos estáticos são gerados em `frontend/dist/`.
+- [x] Testes: `cd frontend && npm test -- --watch=false`
+- [x] Build: `cd frontend && npm run build`
+- [x] Checagem manual: confirmar que não há runtime Node.js de SSR configurado (`angular.json`) e que os arquivos estáticos são gerados em `frontend/dist/`.
 
 **Dependencies:** Task 1
 
