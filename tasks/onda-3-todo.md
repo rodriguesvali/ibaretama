@@ -14,13 +14,13 @@ Plano de referência: [tasks/onda-3-plan.md](file:///workspaces/ibaretama/tasks/
 - Criar enums/tabelas `stock_incidents` (quarentena e ocorrências bloqueantes de déficit), `inventory_settings` (singleton com `reservation_ttl_minutes = 30`, faixa `5..=120`), `stock_reservations` (FSM 5 estados, `order_id UUID NOT NULL UNIQUE`, `idempotency_key UNIQUE`, índice parcial único `uq_stock_reservations_open_customer` para `ACTIVE`/`RECONCILING`, campos de reconciliação/alertas) e `reservation_items` (com `deficit_qty`).
 
 **Acceptance criteria:**
-- [ ] `0003_inventory_operations_and_reservations.sql` aplica limpa sobre `0001` e `0002` no PostgreSQL `18.7`.
-- [ ] Índice parcial único bloqueia duas reservas `ACTIVE`/`RECONCILING` para o mesmo `customer_id`, permitindo novas reservas após estados terminais (`CONSUMED`/`EXPIRED`/`CANCELLED`).
-- [ ] Constraints impedem `remaining_qty > quantity`, `deficit_qty > quantity`, `reservation_ttl_minutes` fora de `5..=120` e saldos/déficits negativos.
+- [x] `0003_inventory_operations_and_reservations.sql` aplica limpa sobre `0001` e `0002` no PostgreSQL `18.7`.
+- [x] Índice parcial único bloqueia duas reservas `ACTIVE`/`RECONCILING` para o mesmo `customer_id`, permitindo novas reservas após estados terminais (`CONSUMED`/`EXPIRED`/`CANCELLED`).
+- [x] Constraints impedem `remaining_qty > quantity`, `deficit_qty > quantity`, `reservation_ttl_minutes` fora de `5..=120` e saldos/déficits negativos.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_migrations`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test inventory_migrations`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Onda 2 integrada na `main`
 
