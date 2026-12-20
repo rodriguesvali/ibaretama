@@ -25,19 +25,19 @@ export const routes: Routes = [
         path: 'catalogo',
         title: 'Catálogo — Ibaretama',
         loadComponent: () =>
-          import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),
+          import('./features/storefront/catalog-list').then((m) => m.CatalogList),
       },
       {
         path: 'stands/:slug',
         title: 'Stand — Ibaretama',
         loadComponent: () =>
-          import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),
+          import('./features/storefront/stand-detail').then((m) => m.StandDetail),
       },
       {
         path: 'produtos/:slug',
         title: 'Produto — Ibaretama',
         loadComponent: () =>
-          import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),
+          import('./features/storefront/product-detail').then((m) => m.ProductDetail),
       },
       {
         path: 'entrar',

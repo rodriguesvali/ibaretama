@@ -28,7 +28,7 @@ function sessionFor(role: 'ADMIN' | 'MANAGER' | 'CUSTOMER'): MeResponse {
 async function waitForHttpRequest(
   httpMock: HttpTestingController,
   url: string,
-  maxTicks = 20,
+  maxTicks = 60,
 ) {
   for (let i = 0; i < maxTicks; i++) {
     const matches = httpMock.match(url);
@@ -66,7 +66,11 @@ describe('App foundation, lazy layouts, and auth guards', () => {
     const fixture = TestBed.createComponent(App);
 
     await router.navigateByUrl('/');
+    fixture.detectChanges();
+    const standsReq = await waitForHttpRequest(httpMock, '/api/v1/stands');
+    standsReq.flush([]);
     await fixture.whenStable();
+    fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('header')).toBeTruthy();
@@ -101,6 +105,9 @@ describe('App foundation, lazy layouts, and auth guards', () => {
     const meReq = await waitForHttpRequest(httpMock, '/api/v1/me');
     meReq.flush(sessionFor('CUSTOMER'));
     await navPromise;
+    fixture.detectChanges();
+    const standsReq = await waitForHttpRequest(httpMock, '/api/v1/stands');
+    standsReq.flush([]);
     await fixture.whenStable();
 
     expect(router.url).toBe('/');

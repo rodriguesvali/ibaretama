@@ -427,13 +427,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 - **`/produtos/:slug`:** galeria de 1–6 fotos com zoom acessível (`MatDialog`), selo claro *Foto real do exemplar* vs *Imagem representativa*, **aviso explícito de envio em raiz nua**, preço efetivo/promocional em BRL e disponibilidade simplificada (*Disponível*, *Restam poucas unidades*, *Exemplar único*, *Esgotado*).
 
 **Acceptance criteria:**
-- [ ] Fluxo público responsivo desde `360px` com estados honestos de carregamento, vazio e erro (`UX-06`) e textos alternativos/rótulos acessíveis (`UX-05`).
-- [ ] Nunca exibe custo nem saldo numérico exato na loja pública.
-- [ ] Aviso de envio em raiz nua e identificação real/representativa sempre visíveis no detalhe do produto.
+- [x] Fluxo público responsivo desde `360px` com estados honestos de carregamento, vazio e erro (`UX-06`) e textos alternativos/rótulos acessíveis (`UX-05`).
+- [x] Nunca exibe custo nem saldo numérico exato na loja pública.
+- [x] Aviso de envio em raiz nua e identificação real/representativa sempre visíveis no detalhe do produto.
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build` (confirmar que telas `/admin/*` seguem em chunks lazy!)
-- [ ] Testes: `cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build` (confirmar que telas `/admin/*` seguem em chunks lazy!)
+- [x] Testes: `cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** Task 13
 
