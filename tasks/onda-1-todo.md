@@ -282,13 +282,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar subcomando/binário administrativo `bootstrap-admin` (fora do fluxo HTTP público) que promove ou provisiona o primeiro `ADMIN` a partir de `(issuer, sub)` verificado, recusa executar caso já exista um `ADMIN` ativo (uso único), registra o evento em `business_audit` com ator `SYSTEM` e revoga sessões existentes daquele usuário.
 
 **Acceptance criteria:**
-- [ ] Execução em banco sem `ADMIN` cria/promove exatamente 1 `ADMIN` identificado por `(issuer, sub)` e grava `business_audit`.
-- [ ] Segunda execução quando já existe `ADMIN` falha de forma segura sem alterar privilégios.
-- [ ] Não existe endpoint HTTP público capaz de elevar privilégios.
+- [x] Execução em banco sem `ADMIN` cria/promove exatamente 1 `ADMIN` identificado por `(issuer, sub)` e grava `business_audit`.
+- [x] Segunda execução quando já existe `ADMIN` falha de forma segura sem alterar privilégios.
+- [x] Não existe endpoint HTTP público capaz de elevar privilégios.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test bootstrap_admin`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test bootstrap_admin`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 7
 

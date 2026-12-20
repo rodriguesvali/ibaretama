@@ -24,6 +24,132 @@ impl PgIdentityRepository {
         &self.pool
     }
 
+    /// One-shot bootstrap of the first active ADMIN outside the public HTTP flow (LOG-07 / ADR-006).
+    pub async fn bootstrap_first_admin(
+        &self,
+        identity: &crate::identity::domain::ExternalIdentity,
+        full_name: &str,
+        email: Option<&str>,
+    ) -> Result<User, IdentityError> {
+        let trimmed_name = full_name.trim();
+        if trimmed_name.is_empty() {
+            return Err(IdentityError::InvalidInput(
+                "full_name cannot be empty".into(),
+            ));
+        }
+
+        let mut tx = self.pool.begin().await.map_err(db_err)?;
+
+        // Serialize concurrent bootstrap invocations across the database.
+        sqlx::query("SELECT pg_advisory_xact_lock(719283746501)")
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+        let existing_admins: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM users WHERE role = 'ADMIN'::user_role AND is_active = TRUE",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err)?;
+
+        if existing_admins > 0 {
+            return Err(IdentityError::Conflict(
+                "an active ADMIN already exists; bootstrap is one-shot".into(),
+            ));
+        }
+
+        let existing_user_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id
+             FROM user_identities
+             WHERE issuer = $1 AND subject = $2
+             FOR UPDATE",
+        )
+        .bind(identity.issuer())
+        .bind(identity.subject())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err)?;
+
+        let admin_user = if let Some(uid) = existing_user_id {
+            let row = sqlx::query(
+                "UPDATE users
+                 SET role = 'ADMIN'::user_role,
+                     is_active = TRUE,
+                     session_version = session_version + 1,
+                     updated_at = NOW()
+                 WHERE id = $1
+                 RETURNING id, role::text AS role, is_active, session_version, created_at, updated_at",
+            )
+            .bind(uid)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+            map_user_row(row)?
+        } else {
+            let user_id = UserId::new();
+            let row = sqlx::query(
+                "INSERT INTO users (id, role)
+                 VALUES ($1, 'ADMIN'::user_role)
+                 RETURNING id, role::text AS role, is_active, session_version, created_at, updated_at",
+            )
+            .bind(user_id.into_inner())
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+            sqlx::query(
+                "INSERT INTO user_identities (id, user_id, issuer, subject, email, email_verified)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(Uuid::new_v4())
+            .bind(user_id.into_inner())
+            .bind(identity.issuer())
+            .bind(identity.subject())
+            .bind(email)
+            .bind(email.is_some())
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+            sqlx::query(
+                "INSERT INTO customer_profiles (id, user_id, full_name, contact_email)
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(ProfileId::new().into_inner())
+            .bind(user_id.into_inner())
+            .bind(trimmed_name)
+            .bind(email)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+            map_user_row(row)?
+        };
+
+        let audit_entry = AuditEntry::new(
+            AuditActor::System,
+            "BOOTSTRAP_FIRST_ADMIN",
+            "user",
+            admin_user.id.into_inner().to_string(),
+        )
+        .map_err(|e| IdentityError::Internal(e.to_string()))?
+        .with_metadata(json!({
+            "issuer": identity.issuer(),
+            "role": "ADMIN",
+            "session_version": admin_user.session_version,
+        }))
+        .map_err(|e| IdentityError::Internal(e.to_string()))?;
+
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| IdentityError::Internal(e.to_string()))?;
+
+        tx.commit().await.map_err(db_err)?;
+        Ok(admin_user)
+    }
+
     async fn find_profile_id_in_tx(
         tx: &mut Transaction<'_, Postgres>,
         user_id: UserId,
