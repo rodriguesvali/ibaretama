@@ -86,7 +86,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 6:** Expor endpoints REST Públicos (`/api/v1/products`, `/api/v1/products/{slug}`) com filtros, paginação 24 e disponibilidade simplificada
 
 ### PR 2B — Imagens WebP, Stands e Open Graph Dinâmico (`feature/onda-2b-imagens-stands-og`)
-- [ ] **Task 7:** Implementar `ImageStorage` + `LocalImageStorage` + pipeline WebP (`image 0.25` + `webp 0.3`, `TEC-23`)
+- [x] **Task 7:** Implementar `ImageStorage` + `LocalImageStorage` + pipeline WebP (`image 0.25` + `webp 0.3`, `TEC-23`)
 - [ ] **Task 8:** Implementar galeria de produtos (1–6 fotos, principal, ordenação, `REAL`/`REPRESENTATIVE`) e rota `/media/images/*`
 - [ ] **Task 9:** Implementar agregado `Stand` (`DOM-05`/`06` FSM, ordenação N:N, regra de publicação com saldo, duplicação)
 - [ ] **Task 10:** Expor endpoints REST Admin e Públicos de Stands (`/admin/stands*`, `/stands`, `/stands/{slug}`)

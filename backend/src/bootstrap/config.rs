@@ -1,5 +1,6 @@
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 
 use thiserror::Error;
 
@@ -46,6 +47,8 @@ pub struct AppConfig {
     pub cookie_secure: bool,
     pub google_client_id: Option<String>,
     pub allowed_origins: Vec<String>,
+    pub image_storage_path: PathBuf,
+    pub public_base_url: String,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -116,6 +119,22 @@ impl AppConfig {
             ],
         };
 
+        let image_storage_path = match lookup("IMAGE_STORAGE_PATH") {
+            Some(raw) if !raw.trim().is_empty() => PathBuf::from(raw.trim()),
+            _ if matches!(app_env, AppEnv::Production) => {
+                return Err(ConfigError::MissingVar("IMAGE_STORAGE_PATH"));
+            }
+            _ => PathBuf::from("./storage/images"),
+        };
+
+        let public_base_url = match lookup("PUBLIC_BASE_URL") {
+            Some(raw) if !raw.trim().is_empty() => raw.trim().trim_end_matches('/').to_string(),
+            _ if matches!(app_env, AppEnv::Production) => {
+                return Err(ConfigError::MissingVar("PUBLIC_BASE_URL"));
+            }
+            _ => "http://localhost:4200".to_string(),
+        };
+
         Ok(Self {
             app_env,
             bind_addr: SocketAddr::new(host, port),
@@ -123,6 +142,8 @@ impl AppConfig {
             cookie_secure,
             google_client_id,
             allowed_origins,
+            image_storage_path,
+            public_base_url,
         })
     }
 
@@ -193,6 +214,8 @@ mod tests {
             "prod-client-id.apps.googleusercontent.com",
         );
         vars.insert("ALLOWED_ORIGINS", "https://ibaretama.example");
+        vars.insert("IMAGE_STORAGE_PATH", "/var/lib/ibaretama/images");
+        vars.insert("PUBLIC_BASE_URL", "https://ibaretama.example/");
 
         let cfg = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))
             .expect("production config with required vars should parse");
@@ -200,6 +223,11 @@ mod tests {
         assert!(cfg.cookie_secure);
         assert!(!cfg.swagger_enabled());
         assert_eq!(cfg.allowed_origins, vec!["https://ibaretama.example"]);
+        assert_eq!(
+            cfg.image_storage_path.to_str(),
+            Some("/var/lib/ibaretama/images")
+        );
+        assert_eq!(cfg.public_base_url, "https://ibaretama.example");
 
         vars.insert("COOKIE_SECURE", "false");
         let err = AppConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string()))

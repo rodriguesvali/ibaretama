@@ -162,7 +162,7 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 
 ## Checkpoint 2A: Fechamento do PR 2A (`feature/onda-2a-catalogo-botanica-estoque`)
 - [x] Todos os testes Rust, Clippy, `fmt`, `cargo audit` e OpenAPI 3.1 passando
-- [ ] PR 2A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] PR 2A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---
 
@@ -173,13 +173,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar porta `ImageStorage` e adaptador `LocalImageStorage` (usando `IMAGE_STORAGE_PATH` configurado no `AppConfig`) com pipeline de processamento (`image 0.25` + `webp 0.3` em `spawn_blocking`): validação por *magic bytes* (`JPEG`/`PNG`/`WebP`), limite `15 MB` e `50 MP`, `Limits` de decodificação, correção de orientação EXIF + remoção total de EXIF/GPS, geração de variantes WebP `300`, `800` e `1600` px (sem upscaling, qualidade `85%`), nomes internos seguros UUID e descarte do original.
 
 **Acceptance criteria:**
-- [ ] Rejeita arquivos acima de 15 MB, acima de 50 MP ou com magic bytes inválidos (ex.: texto renomeado para `.jpg`).
-- [ ] Gera arquivos `.webp` válidos para as variantes (`300`/`800`/`1600`), não amplia imagens menores e remove metadados EXIF.
-- [ ] `cargo audit` segue verde com as crates de imagem adicionadas.
+- [x] Rejeita arquivos acima de 15 MB, acima de 50 MP ou com magic bytes inválidos (ex.: texto renomeado para `.jpg`).
+- [x] Gera arquivos `.webp` válidos para as variantes (`300`/`800`/`1600`), não amplia imagens menores e remove metadados EXIF.
+- [x] `cargo audit` segue verde com as crates de imagem adicionadas.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test image_pipeline`
-- [ ] Audit/Lint: `cargo clippy --all-targets -- -D warnings && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test image_pipeline`
+- [x] Audit/Lint: `cargo clippy --all-targets -- -D warnings && (cd backend && cargo audit)`
 
 **Dependencies:** Checkpoint 2A
 

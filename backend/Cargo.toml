@@ -17,6 +17,7 @@ path = "src/bin/bootstrap_admin.rs"
 axum = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 openidconnect = "4.1"
 rust_decimal = { version = "1.43", features = ["serde-with-str"] }
 serde = { version = "1.0", features = ["derive"] }
@@ -43,6 +44,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid", "decimal"] }
 utoipa-swagger-ui = { version = "10.0", features = ["axum", "vendored"] }
 uuid = { version = "1.29", features = ["v4", "serde"] }
+webp = "0.3"
 
 [dev-dependencies]
 http-body-util = "0.1"

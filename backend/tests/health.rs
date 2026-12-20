@@ -22,6 +22,8 @@ fn test_config() -> AppConfig {
         cookie_secure: true,
         google_client_id: None,
         allowed_origins: vec!["http://localhost:4200".to_string()],
+        image_storage_path: std::env::temp_dir().join("ibaretama-test-images"),
+        public_base_url: "http://localhost:4200".to_string(),
     }
 }
 

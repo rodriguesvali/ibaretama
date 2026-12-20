@@ -54,6 +54,8 @@ async fn setup_app(pool: &PgPool) -> Router {
         cookie_secure: true,
         google_client_id: Some("test-gis-client.apps.googleusercontent.com".to_string()),
         allowed_origins: vec!["http://localhost:4200".to_string()],
+        image_storage_path: std::env::temp_dir().join("ibaretama-test-images"),
+        public_base_url: "http://localhost:4200".to_string(),
     };
 
     build_router_with_verifier(
