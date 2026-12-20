@@ -95,13 +95,13 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Definir no módulo `shared/audit.rs` a abstração (porta `BusinessAuditWriter` + tipo `AuditEntry` com `actor_type`, `actor_id`, `operation`, `resource_type`, `resource_id`, `request_id`, `metadata` sanitizado) e o adaptador SQLx `PgBusinessAuditWriter` gravando em `business_audit` (suportando gravação tanto via pool quanto dentro de uma transação SQLx para atomicidade com casos de uso).
 
 **Acceptance criteria:**
-- [ ] `AuditEntry` grava ator (`USER` ou `SYSTEM`), operação, recurso, `request_id` e timestamp UTC em `business_audit`.
-- [ ] Teste de integração comprova persistência atômica dentro de transação (rollback descarta auditoria; commit persiste).
-- [ ] Nenhuma chave sensível (tokens/senhas) é aceita ou registrada nos exemplos/testes.
+- [x] `AuditEntry` grava ator (`USER` ou `SYSTEM`), operação, recurso, `request_id` e timestamp UTC em `business_audit`.
+- [x] Teste de integração comprova persistência atômica dentro de transação (rollback descarta auditoria; commit persiste).
+- [x] Nenhuma chave sensível (tokens/senhas) é aceita ou registrada nos exemplos/testes.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test audit`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test audit`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** Task 2
 
