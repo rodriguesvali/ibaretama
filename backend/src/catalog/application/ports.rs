@@ -4,9 +4,9 @@ use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::catalog::domain::{
-    CatalogError, Family, Genus, Product, Species,
+    CatalogError, Family, Genus, Product, ProductImage, Species,
     money::{Money, ProductPrice},
-    product::{ProductModality, ProductStatus, Sku, Slug, TriStateFlag},
+    product::{ImageRepresentationKind, ProductModality, ProductStatus, Sku, Slug, TriStateFlag},
 };
 
 #[derive(Debug, Clone)]
@@ -56,6 +56,25 @@ pub struct UpdateProductCommand {
     pub length_cm: Option<Decimal>,
     pub width_cm: Option<Decimal>,
     pub height_cm: Option<Decimal>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AddProductImageCommand {
+    pub storage_key: Uuid,
+    pub representation_kind: ImageRepresentationKind,
+    pub alt_text: String,
+    pub width_px: i32,
+    pub height_px: i32,
+    pub make_primary: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReplaceProductImageCommand {
+    pub storage_key: Uuid,
+    pub representation_kind: ImageRepresentationKind,
+    pub alt_text: String,
+    pub width_px: i32,
+    pub height_px: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,4 +207,30 @@ pub trait CatalogRepository: Send + Sync {
         &self,
         filter: &PublicProductFilter,
     ) -> impl Future<Output = Result<PaginatedProducts, CatalogError>> + Send;
+
+    fn add_product_image(
+        &self,
+        product_id: Uuid,
+        cmd: &AddProductImageCommand,
+    ) -> impl Future<Output = Result<ProductImage, CatalogError>> + Send;
+
+    fn replace_product_image(
+        &self,
+        product_id: Uuid,
+        image_id: Uuid,
+        cmd: &ReplaceProductImageCommand,
+    ) -> impl Future<Output = Result<(ProductImage, Uuid), CatalogError>> + Send;
+
+    fn reorder_product_images(
+        &self,
+        product_id: Uuid,
+        ordered_image_ids: &[Uuid],
+        primary_image_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Vec<ProductImage>, CatalogError>> + Send;
+
+    fn delete_product_image(
+        &self,
+        product_id: Uuid,
+        image_id: Uuid,
+    ) -> impl Future<Output = Result<Uuid, CatalogError>> + Send;
 }

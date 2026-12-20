@@ -16,7 +16,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::catalog::{
-    adapters::outbound::pg_repository::PgCatalogRepository,
+    adapters::outbound::{
+        local_image_storage::LocalImageStorage, pg_repository::PgCatalogRepository,
+    },
     application::{
         CatalogService,
         ports::{
@@ -55,6 +57,7 @@ pub struct CatalogHttpState {
     pub identity_repo: PgIdentityRepository,
     pub catalog_service: CatalogService<PgCatalogRepository>,
     pub inventory_service: InventoryService<PgInventoryRepository>,
+    pub image_storage: LocalImageStorage,
     pub allowed_origins: Vec<String>,
     pub session_policy: SessionPolicy,
     pub mutation_limiter: FixedWindowRateLimiter,
@@ -65,12 +68,14 @@ impl CatalogHttpState {
         identity_repo: PgIdentityRepository,
         catalog_repo: PgCatalogRepository,
         inventory_repo: PgInventoryRepository,
+        image_storage: LocalImageStorage,
         allowed_origins: Vec<String>,
     ) -> Self {
         Self {
             identity_repo,
             catalog_service: CatalogService::new(catalog_repo),
             inventory_service: InventoryService::new(inventory_repo),
+            image_storage,
             allowed_origins,
             session_policy: SessionPolicy::default(),
             mutation_limiter: FixedWindowRateLimiter::new(30, Duration::from_secs(60)),
@@ -849,7 +854,7 @@ async fn transition_status_handler(
     Ok(Json(dto))
 }
 
-async fn require_staff(
+pub(crate) async fn require_staff(
     state: &CatalogHttpState,
     session: &Session,
     request_id: Option<String>,
@@ -874,7 +879,7 @@ async fn require_staff(
     Ok(auth)
 }
 
-async fn require_staff_mutation(
+pub(crate) async fn require_staff_mutation(
     state: &CatalogHttpState,
     headers: &HeaderMap,
     session: &Session,

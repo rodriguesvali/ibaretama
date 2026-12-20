@@ -199,13 +199,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Habilitar feature `multipart` do `axum` e expor endpoints admin em `/api/v1/admin/products/{id}/images` (upload com limite 1–6 fotos e campo `representation_kind: REAL | REPRESENTATIVE`, reordenação, definir principal, substituição/remoção impedindo zerar fotos de produto `ACTIVE` e exigindo `REAL` para `UNIQUE`). Expor `GET /media/images/{key}/{variant}.webp` validando estritamente UUID + variante permitida (`300`/`800`/`1600`) contra path traversal, com cache imutável público.
 
 **Acceptance criteria:**
-- [ ] Upload multipart grava variantes WebP e metadados em `product_images`; rejeita a 7ª foto (`409`/`400`) e rejeita `REPRESENTATIVE` em produto `UNIQUE`.
-- [ ] Remover a última foto de produto `ACTIVE` é bloqueado; substituir/reordenar e trocar foto principal funcionam atomicamente.
-- [ ] `/media/images/{key}/{variant}.webp` entrega `image/webp` com `Cache-Control` público e bloqueia qualquer tentativa de path traversal (`../`).
+- [x] Upload multipart grava variantes WebP e metadados em `product_images`; rejeita a 7ª foto (`409`/`400`) e rejeita `REPRESENTATIVE` em produto `UNIQUE`.
+- [x] Remover a última foto de produto `ACTIVE` é bloqueado; substituir/reordenar e trocar foto principal funcionam atomicamente.
+- [x] `/media/images/{key}/{variant}.webp` entrega `image/webp` com `Cache-Control` público e bloqueia qualquer tentativa de path traversal (`../`).
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test product_images_http`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test product_images_http`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 7
 

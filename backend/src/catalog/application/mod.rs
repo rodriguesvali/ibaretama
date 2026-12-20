@@ -5,11 +5,12 @@ use uuid::Uuid;
 
 use crate::catalog::{
     application::ports::{
-        AdminProductFilter, CatalogRepository, CreateProductCommand, KitComponentInput,
-        PaginatedProducts, PublicProductFilter, UpdateProductCommand,
+        AddProductImageCommand, AdminProductFilter, CatalogRepository, CreateProductCommand,
+        KitComponentInput, PaginatedProducts, PublicProductFilter, ReplaceProductImageCommand,
+        UpdateProductCommand,
     },
     domain::{
-        CatalogError, Family, Genus, Product, Species,
+        CatalogError, Family, Genus, Product, ProductImage, Species,
         product::{ProductModality, ProductStatus, normalize_taxonomy_name},
     },
 };
@@ -222,5 +223,69 @@ impl<R: CatalogRepository> CatalogService<R> {
         filter: &PublicProductFilter,
     ) -> Result<PaginatedProducts, CatalogError> {
         self.repository.list_public_products(filter).await
+    }
+
+    pub async fn add_product_image(
+        &self,
+        actor_role: Role,
+        product_id: Uuid,
+        cmd: &AddProductImageCommand,
+    ) -> Result<ProductImage, CatalogError> {
+        if !actor_role.is_staff() {
+            return Err(CatalogError::Forbidden(
+                "only ADMIN or MANAGER can upload product images".into(),
+            ));
+        }
+        self.repository.add_product_image(product_id, cmd).await
+    }
+
+    pub async fn replace_product_image(
+        &self,
+        actor_role: Role,
+        product_id: Uuid,
+        image_id: Uuid,
+        cmd: &ReplaceProductImageCommand,
+    ) -> Result<(ProductImage, Uuid), CatalogError> {
+        if !actor_role.is_staff() {
+            return Err(CatalogError::Forbidden(
+                "only ADMIN or MANAGER can replace product images".into(),
+            ));
+        }
+        self.repository
+            .replace_product_image(product_id, image_id, cmd)
+            .await
+    }
+
+    pub async fn reorder_product_images(
+        &self,
+        actor_role: Role,
+        product_id: Uuid,
+        ordered_image_ids: &[Uuid],
+        primary_image_id: Option<Uuid>,
+    ) -> Result<Vec<ProductImage>, CatalogError> {
+        if !actor_role.is_staff() {
+            return Err(CatalogError::Forbidden(
+                "only ADMIN or MANAGER can reorder product images".into(),
+            ));
+        }
+        self.repository
+            .reorder_product_images(product_id, ordered_image_ids, primary_image_id)
+            .await
+    }
+
+    pub async fn delete_product_image(
+        &self,
+        actor_role: Role,
+        product_id: Uuid,
+        image_id: Uuid,
+    ) -> Result<Uuid, CatalogError> {
+        if !actor_role.is_staff() {
+            return Err(CatalogError::Forbidden(
+                "only ADMIN or MANAGER can delete product images".into(),
+            ));
+        }
+        self.repository
+            .delete_product_image(product_id, image_id)
+            .await
     }
 }

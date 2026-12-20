@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 use crate::catalog::{
     application::ports::{
-        AdminProductFilter, CatalogRepository, CreateProductCommand, KitComponentInput,
-        PaginatedProducts, PublicProductFilter, UpdateProductCommand,
+        AddProductImageCommand, AdminProductFilter, CatalogRepository, CreateProductCommand,
+        KitComponentInput, PaginatedProducts, PublicProductFilter, ReplaceProductImageCommand,
+        UpdateProductCommand,
     },
     domain::{
         CatalogError, Family, Genus, KitComponent, Product, ProductImage, Species,
@@ -805,6 +806,392 @@ impl CatalogRepository for PgCatalogRepository {
             page_size,
         })
     }
+
+    async fn add_product_image(
+        &self,
+        product_id: Uuid,
+        cmd: &AddProductImageCommand,
+    ) -> Result<ProductImage, CatalogError> {
+        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+
+        let row = sqlx::query(
+            "SELECT modality::text AS modality, status::text AS status
+             FROM products WHERE id = $1 FOR UPDATE",
+        )
+        .bind(product_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_err)?
+        .ok_or_else(|| CatalogError::NotFound("product not found".into()))?;
+
+        let modality =
+            ProductModality::parse(&row.try_get::<String, _>("modality").map_err(map_db_err)?)?;
+        let status =
+            ProductStatus::parse(&row.try_get::<String, _>("status").map_err(map_db_err)?)?;
+
+        if status == ProductStatus::Archived {
+            return Err(CatalogError::Conflict(
+                "archived product cannot have images added".into(),
+            ));
+        }
+        if modality == ProductModality::Unique
+            && cmd.representation_kind != ImageRepresentationKind::Real
+        {
+            return Err(CatalogError::InvalidInput(
+                "UNIQUE products require REAL photographs (DOM-03)".into(),
+            ));
+        }
+
+        let existing_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM product_images WHERE product_id = $1")
+                .bind(product_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(map_db_err)?;
+
+        if existing_count >= 6 {
+            return Err(CatalogError::Conflict(
+                "product already has the maximum of 6 images (DOM-03)".into(),
+            ));
+        }
+
+        let is_primary = existing_count == 0 || cmd.make_primary;
+        if is_primary && existing_count > 0 {
+            sqlx::query(
+                "UPDATE product_images SET is_primary = FALSE
+                 WHERE product_id = $1 AND is_primary = TRUE",
+            )
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        }
+
+        let image_id = Uuid::new_v4();
+        let position = i32::try_from(existing_count)
+            .map_err(|_| CatalogError::Internal("image count overflow".into()))?;
+
+        let inserted = sqlx::query(
+            "INSERT INTO product_images (
+                id, product_id, storage_key, position, is_primary,
+                representation_kind, alt_text, width_px, height_px
+             )
+             VALUES ($1, $2, $3, $4, $5, $6::image_representation_kind, $7, $8, $9)
+             RETURNING id, product_id, storage_key, position, is_primary,
+                       representation_kind::text AS representation_kind,
+                       alt_text, width_px, height_px, created_at",
+        )
+        .bind(image_id)
+        .bind(product_id)
+        .bind(cmd.storage_key)
+        .bind(position)
+        .bind(is_primary)
+        .bind(cmd.representation_kind.as_str())
+        .bind(cmd.alt_text.trim())
+        .bind(cmd.width_px)
+        .bind(cmd.height_px)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_err)?;
+
+        sqlx::query("UPDATE products SET updated_at = NOW() WHERE id = $1")
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+        tx.commit().await.map_err(map_db_err)?;
+
+        map_product_image_row(&inserted)
+    }
+
+    async fn replace_product_image(
+        &self,
+        product_id: Uuid,
+        image_id: Uuid,
+        cmd: &ReplaceProductImageCommand,
+    ) -> Result<(ProductImage, Uuid), CatalogError> {
+        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+
+        let row = sqlx::query(
+            "SELECT modality::text AS modality, status::text AS status
+             FROM products WHERE id = $1 FOR UPDATE",
+        )
+        .bind(product_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_err)?
+        .ok_or_else(|| CatalogError::NotFound("product not found".into()))?;
+
+        let modality =
+            ProductModality::parse(&row.try_get::<String, _>("modality").map_err(map_db_err)?)?;
+        let status =
+            ProductStatus::parse(&row.try_get::<String, _>("status").map_err(map_db_err)?)?;
+
+        if status == ProductStatus::Archived {
+            return Err(CatalogError::Conflict(
+                "archived product cannot have images replaced".into(),
+            ));
+        }
+        if modality == ProductModality::Unique
+            && cmd.representation_kind != ImageRepresentationKind::Real
+        {
+            return Err(CatalogError::InvalidInput(
+                "UNIQUE products require REAL photographs (DOM-03)".into(),
+            ));
+        }
+
+        let old_storage_key: Uuid = sqlx::query_scalar(
+            "SELECT storage_key FROM product_images WHERE id = $1 AND product_id = $2",
+        )
+        .bind(image_id)
+        .bind(product_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_err)?
+        .ok_or_else(|| CatalogError::NotFound("product image not found".into()))?;
+
+        let updated = sqlx::query(
+            "UPDATE product_images
+             SET storage_key = $1,
+                 representation_kind = $2::image_representation_kind,
+                 alt_text = $3,
+                 width_px = $4,
+                 height_px = $5
+             WHERE id = $6 AND product_id = $7
+             RETURNING id, product_id, storage_key, position, is_primary,
+                       representation_kind::text AS representation_kind,
+                       alt_text, width_px, height_px, created_at",
+        )
+        .bind(cmd.storage_key)
+        .bind(cmd.representation_kind.as_str())
+        .bind(cmd.alt_text.trim())
+        .bind(cmd.width_px)
+        .bind(cmd.height_px)
+        .bind(image_id)
+        .bind(product_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_err)?;
+
+        sqlx::query("UPDATE products SET updated_at = NOW() WHERE id = $1")
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+        tx.commit().await.map_err(map_db_err)?;
+
+        Ok((map_product_image_row(&updated)?, old_storage_key))
+    }
+
+    async fn reorder_product_images(
+        &self,
+        product_id: Uuid,
+        ordered_image_ids: &[Uuid],
+        primary_image_id: Option<Uuid>,
+    ) -> Result<Vec<ProductImage>, CatalogError> {
+        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+
+        let status_raw: String =
+            sqlx::query_scalar("SELECT status::text FROM products WHERE id = $1 FOR UPDATE")
+                .bind(product_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_db_err)?
+                .ok_or_else(|| CatalogError::NotFound("product not found".into()))?;
+
+        if ProductStatus::parse(&status_raw)? == ProductStatus::Archived {
+            return Err(CatalogError::Conflict(
+                "archived product images cannot be modified".into(),
+            ));
+        }
+
+        let current_ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM product_images WHERE product_id = $1 ORDER BY position ASC",
+        )
+        .bind(product_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_db_err)?;
+
+        if ordered_image_ids.len() != current_ids.len() {
+            return Err(CatalogError::InvalidInput(
+                "image_ids must include every existing image of the product exactly once".into(),
+            ));
+        }
+
+        let mut seen = std::collections::HashSet::with_capacity(ordered_image_ids.len());
+        for id in ordered_image_ids {
+            if !seen.insert(*id) || !current_ids.contains(id) {
+                return Err(CatalogError::InvalidInput(
+                    "image_ids must be an exact permutation of the product images".into(),
+                ));
+            }
+        }
+
+        if let Some(pid) = primary_image_id
+            && !seen.contains(&pid)
+        {
+            return Err(CatalogError::InvalidInput(
+                "primary_image_id must belong to this product".into(),
+            ));
+        }
+
+        for (idx, image_id) in ordered_image_ids.iter().enumerate() {
+            let pos = i32::try_from(idx)
+                .map_err(|_| CatalogError::Internal("image position overflow".into()))?;
+            sqlx::query(
+                "UPDATE product_images SET position = $1 WHERE id = $2 AND product_id = $3",
+            )
+            .bind(pos)
+            .bind(image_id)
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        }
+
+        if let Some(pid) = primary_image_id {
+            sqlx::query(
+                "UPDATE product_images SET is_primary = FALSE
+                 WHERE product_id = $1 AND is_primary = TRUE",
+            )
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+            sqlx::query(
+                "UPDATE product_images SET is_primary = TRUE
+                 WHERE id = $1 AND product_id = $2",
+            )
+            .bind(pid)
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        }
+
+        sqlx::query("UPDATE products SET updated_at = NOW() WHERE id = $1")
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+        let rows = sqlx::query(
+            "SELECT id, product_id, storage_key, position, is_primary,
+                    representation_kind::text AS representation_kind,
+                    alt_text, width_px, height_px, created_at
+             FROM product_images
+             WHERE product_id = $1
+             ORDER BY position ASC, created_at ASC",
+        )
+        .bind(product_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_db_err)?;
+
+        tx.commit().await.map_err(map_db_err)?;
+
+        rows.iter().map(map_product_image_row).collect()
+    }
+
+    async fn delete_product_image(
+        &self,
+        product_id: Uuid,
+        image_id: Uuid,
+    ) -> Result<Uuid, CatalogError> {
+        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+
+        let status_raw: String =
+            sqlx::query_scalar("SELECT status::text FROM products WHERE id = $1 FOR UPDATE")
+                .bind(product_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_db_err)?
+                .ok_or_else(|| CatalogError::NotFound("product not found".into()))?;
+        let status = ProductStatus::parse(&status_raw)?;
+
+        if status == ProductStatus::Archived {
+            return Err(CatalogError::Conflict(
+                "archived product images cannot be deleted".into(),
+            ));
+        }
+
+        let current_rows = sqlx::query(
+            "SELECT id, storage_key, is_primary
+             FROM product_images
+             WHERE product_id = $1
+             ORDER BY position ASC, created_at ASC",
+        )
+        .bind(product_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_db_err)?;
+
+        let target = current_rows
+            .iter()
+            .find(|r| r.try_get::<Uuid, _>("id").ok() == Some(image_id))
+            .ok_or_else(|| CatalogError::NotFound("product image not found".into()))?;
+
+        if status == ProductStatus::Active && current_rows.len() <= 1 {
+            return Err(CatalogError::Conflict(
+                "ACTIVE product must retain at least 1 photograph (DOM-03)".into(),
+            ));
+        }
+
+        let removed_key: Uuid = target.try_get("storage_key").map_err(map_db_err)?;
+        let was_primary: bool = target.try_get("is_primary").map_err(map_db_err)?;
+
+        sqlx::query("DELETE FROM product_images WHERE id = $1 AND product_id = $2")
+            .bind(image_id)
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+        let remaining: Vec<Uuid> = current_rows
+            .iter()
+            .filter_map(|r| r.try_get::<Uuid, _>("id").ok())
+            .filter(|id| *id != image_id)
+            .collect();
+
+        for (idx, rem_id) in remaining.iter().enumerate() {
+            let pos = i32::try_from(idx)
+                .map_err(|_| CatalogError::Internal("image position overflow".into()))?;
+            sqlx::query(
+                "UPDATE product_images SET position = $1 WHERE id = $2 AND product_id = $3",
+            )
+            .bind(pos)
+            .bind(rem_id)
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        }
+
+        if was_primary && let Some(new_primary_id) = remaining.first() {
+            sqlx::query(
+                "UPDATE product_images SET is_primary = TRUE
+                 WHERE id = $1 AND product_id = $2",
+            )
+            .bind(new_primary_id)
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        }
+
+        sqlx::query("UPDATE products SET updated_at = NOW() WHERE id = $1")
+            .bind(product_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+        tx.commit().await.map_err(map_db_err)?;
+
+        Ok(removed_key)
+    }
 }
 
 const PRODUCT_SELECT_BASE: &str = "
@@ -1191,6 +1578,21 @@ fn map_component_row(row: sqlx::postgres::PgRow) -> Result<KitComponent, Catalog
         component_name: row.try_get("component_name").map_err(map_db_err)?,
         component_modality: ProductModality::parse(&mod_raw)?,
         quantity: row.try_get("quantity").map_err(map_db_err)?,
+    })
+}
+
+fn map_product_image_row(row: &sqlx::postgres::PgRow) -> Result<ProductImage, CatalogError> {
+    let kind_raw: String = row.try_get("representation_kind").map_err(map_db_err)?;
+    Ok(ProductImage {
+        id: row.try_get("id").map_err(map_db_err)?,
+        product_id: row.try_get("product_id").map_err(map_db_err)?,
+        storage_key: row.try_get("storage_key").map_err(map_db_err)?,
+        position: row.try_get("position").map_err(map_db_err)?,
+        is_primary: row.try_get("is_primary").map_err(map_db_err)?,
+        representation_kind: ImageRepresentationKind::parse(&kind_raw)?,
+        alt_text: row.try_get("alt_text").map_err(map_db_err)?,
+        width_px: row.try_get("width_px").map_err(map_db_err)?,
+        height_px: row.try_get("height_px").map_err(map_db_err)?,
     })
 }
 

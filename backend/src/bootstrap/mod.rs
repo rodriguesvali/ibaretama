@@ -25,9 +25,10 @@ use crate::bootstrap::openapi::ApiDoc;
 use crate::catalog::adapters::{
     inbound::{
         http::{CatalogHttpState, catalog_admin_routes},
+        images_http::{media_public_routes, product_images_admin_routes},
         public_http::catalog_public_routes,
     },
-    outbound::pg_repository::PgCatalogRepository,
+    outbound::{local_image_storage::LocalImageStorage, pg_repository::PgCatalogRepository},
 };
 use crate::identity::adapters::{
     inbound::{
@@ -84,6 +85,7 @@ pub fn build_router_with_verifier(
     let identity_repo = PgIdentityRepository::new(db.clone());
     let catalog_repo = PgCatalogRepository::new(db.clone());
     let inventory_repo = PgInventoryRepository::new(db.clone());
+    let image_storage = LocalImageStorage::new(config.image_storage_path.clone());
 
     let identity_state = IdentityHttpState::new(
         identity_repo.clone(),
@@ -95,6 +97,7 @@ pub fn build_router_with_verifier(
         identity_repo.clone(),
         catalog_repo,
         inventory_repo.clone(),
+        image_storage.clone(),
         config.allowed_origins.clone(),
     );
     let inventory_state = InventoryHttpState::new(
@@ -105,7 +108,8 @@ pub fn build_router_with_verifier(
 
     let api_v1 = identity_routes(identity_state)
         .merge(catalog_public_routes(catalog_state.clone()))
-        .merge(catalog_admin_routes(catalog_state))
+        .merge(catalog_admin_routes(catalog_state.clone()))
+        .merge(product_images_admin_routes(catalog_state))
         .merge(inventory_admin_routes(inventory_state))
         .layer(session_layer)
         .fallback(api_not_found);
@@ -114,6 +118,7 @@ pub fn build_router_with_verifier(
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
         .with_state(AppState { db })
+        .merge(media_public_routes(image_storage))
         .nest("/api/v1", api_v1);
 
     if config.swagger_enabled() {

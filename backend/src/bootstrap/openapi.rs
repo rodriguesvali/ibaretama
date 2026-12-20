@@ -9,6 +9,7 @@ use crate::catalog::{
             SetKitComponentsRequest, SpeciesDto, UpdateProductRequest, UpsertFamilyRequest,
             UpsertGenusRequest, UpsertSpeciesRequest,
         },
+        images_http::{self as catalog_images_http, ReorderProductImagesRequest},
         public_http::{self as catalog_public_http, PublicProductDto, PublicProductListResponse},
     },
     domain::product::{ImageRepresentationKind, ProductModality, ProductStatus, TriStateFlag},
@@ -62,6 +63,11 @@ use crate::shared::problem::ProblemDetails;
         catalog_http::deactivate_product,
         catalog_http::archive_product,
         catalog_http::set_kit_components,
+        catalog_images_http::upload_product_image,
+        catalog_images_http::replace_product_image,
+        catalog_images_http::reorder_product_images,
+        catalog_images_http::delete_product_image,
+        catalog_images_http::serve_media_image,
         catalog_public_http::list_public_products,
         catalog_public_http::get_public_product_by_slug,
         catalog_public_http::list_public_families,
@@ -100,6 +106,7 @@ use crate::shared::problem::ProblemDetails;
             KitComponentItemRequest,
             SetKitComponentsRequest,
             ProductImageDto,
+            ReorderProductImagesRequest,
             KitComponentDto,
             AdminProductDto,
             AdminProductListResponse,
@@ -116,6 +123,7 @@ use crate::shared::problem::ProblemDetails;
         (name = "admin", description = "Gestão administrativa protegida por RBAC"),
         (name = "catalog-admin", description = "Administração de taxonomia, produtos e kits"),
         (name = "catalog-public", description = "Catálogo público de produtos ativos e filtros botânicos"),
+        (name = "media", description = "Entrega pública imutável de variantes WebP"),
         (name = "inventory", description = "Operações de estoque auditadas")
     )
 )]
