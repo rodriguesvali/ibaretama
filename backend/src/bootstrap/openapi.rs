@@ -22,6 +22,13 @@ use crate::catalog::{
         stand::StandStatus,
     },
 };
+use crate::checkout::{
+    adapters::inbound::http::{
+        self as checkout_http, AcceptDivergencesRequest, AddCartItemRequest, CartDivergenceDto,
+        CartItemDto, CartResponseDto, UpdateCartItemRequest,
+    },
+    domain::cart::{CartDivergenceKind, CartKitComponentView, CartStatus},
+};
 use crate::identity::{
     adapters::inbound::http::{
         self as identity_http, AddressDto, AdminUserDto, AuthConfigResponse, CustomerProfileDto,
@@ -116,6 +123,12 @@ use crate::shared::problem::ProblemDetails;
         inventory_http::reallocate_deficit_incident,
         inventory_http::get_inventory_settings,
         inventory_http::update_inventory_settings,
+        checkout_http::get_cart,
+        checkout_http::add_cart_item,
+        checkout_http::update_cart_item,
+        checkout_http::remove_cart_item,
+        checkout_http::clear_cart,
+        checkout_http::accept_cart_divergences,
     ),
     components(
         schemas(
@@ -184,6 +197,15 @@ use crate::shared::problem::ProblemDetails;
             IncidentResolutionResponse,
             InventorySettingsDto,
             UpdateInventorySettingsRequest,
+            CartStatus,
+            CartDivergenceKind,
+            CartKitComponentView,
+            AddCartItemRequest,
+            UpdateCartItemRequest,
+            AcceptDivergencesRequest,
+            CartDivergenceDto,
+            CartItemDto,
+            CartResponseDto,
         )
     ),
     tags(
@@ -196,7 +218,8 @@ use crate::shared::problem::ProblemDetails;
         (name = "stands-admin", description = "Gestão administrativa de stands virtuais"),
         (name = "stands-public", description = "Vitrines públicas de stands virtuais"),
         (name = "media", description = "Entrega pública imutável de variantes WebP"),
-        (name = "inventory", description = "Operações de estoque auditadas")
+        (name = "inventory", description = "Operações de estoque auditadas"),
+        (name = "cart", description = "Carrinho persistente anônimo e autenticado (COM-01/02)")
     )
 )]
 pub struct ApiDoc;

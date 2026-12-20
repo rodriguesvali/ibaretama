@@ -102,13 +102,13 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Proteção CSRF para sessões autenticadas + validação de origem `Origin`/`Referer` em mutações anônimas + rate limit `DAT-05` + OpenAPI 3.1.
 
 **Acceptance criteria:**
-- [ ] Carrinho anônimo funciona sem login, persiste no PostgreSQL e é unificado automaticamente no `POST /api/v1/auth/google` com limpeza do cookie anônimo.
-- [ ] Logout não deixa o carrinho do cliente acessível anonimamente; `CartId` isolado não concede acesso.
-- [ ] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) 100% verde.
+- [x] Carrinho anônimo funciona sem login, persiste no PostgreSQL e é unificado automaticamente no `POST /api/v1/auth/google` com limpeza do cookie anônimo.
+- [x] Logout não deixa o carrinho do cliente acessível anonimamente; `CartId` isolado não concede acesso.
+- [x] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) 100% verde.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test cart_http --test openapi`
-- [ ] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test cart_http --test openapi`
+- [x] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 3
 
@@ -124,7 +124,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 4A: Fechamento do PR 4A (`feature/onda-4a-carrinho-merge-com01-02`)
-- [ ] Todos os cenários `COM-01`/`COM-02` e suíte backend completos verdes
+- [x] Todos os cenários `COM-01`/`COM-02` e suíte backend completos verdes
 - [ ] PR 4A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

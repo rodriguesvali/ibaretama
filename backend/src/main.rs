@@ -1,8 +1,12 @@
 use std::time::Duration;
 
+use chrono::Utc;
 use ibaretama::{
     bootstrap::MIGRATOR,
     build_router,
+    checkout::{
+        adapters::outbound::pg_cart_repository::PgCartRepository, application::CartService,
+    },
     config::AppConfig,
     inventory::{
         adapters::outbound::pg_reservation_repository::PgReservationRepository,
@@ -64,7 +68,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ReservationService::new(worker_repo),
         FailClosedUnconfiguredReconciler,
     );
-    let worker_handle = tokio::spawn(worker.run_loop(DEFAULT_WORKER_INTERVAL, shutdown_rx));
+    let worker_handle = tokio::spawn(worker.run_loop(DEFAULT_WORKER_INTERVAL, shutdown_rx.clone()));
+
+    // COM-02: Periodic expiration (30d inactivity) and purge (+30d grace) of carts.
+    let cart_service = CartService::new(PgCartRepository::new(pool.clone()));
+    let mut cart_shutdown_rx = shutdown_rx;
+    let cart_worker_handle = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(3600));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    match cart_service.expire_and_purge_inactive_carts(Utc::now()).await {
+                        Ok(stats) if stats.expired_inactive_count > 0 || stats.purged_expired_count > 0 => {
+                            tracing::info!(
+                                expired = stats.expired_inactive_count,
+                                purged = stats.purged_expired_count,
+                                "cart inactivity maintenance completed"
+                            );
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            tracing::error!(error = %err, "cart inactivity maintenance failed");
+                        }
+                    }
+                }
+                _ = cart_shutdown_rx.changed() => {
+                    if *cart_shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
 
     let app = build_router(pool, &config);
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
@@ -83,6 +119,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let _ = shutdown_tx.send(true);
     let _ = worker_handle.await;
+    let _ = cart_worker_handle.await;
     Ok(())
 }
 

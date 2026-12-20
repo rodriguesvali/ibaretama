@@ -16,6 +16,13 @@ use tower_sessions::Session;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::checkout::{
+    adapters::{
+        inbound::http::{build_clear_cart_cookie_header, extract_cart_cookie},
+        outbound::pg_cart_repository::PgCartRepository,
+    },
+    application::CartService,
+};
 use crate::identity::{
     adapters::{
         inbound::{
@@ -100,6 +107,8 @@ pub struct IdentityHttpState {
     pub session_policy: SessionPolicy,
     pub login_limiter: FixedWindowRateLimiter,
     pub mutation_limiter: FixedWindowRateLimiter,
+    pub cart_service: Option<CartService<PgCartRepository>>,
+    pub cookie_secure: bool,
 }
 
 impl IdentityHttpState {
@@ -119,7 +128,19 @@ impl IdentityHttpState {
             // DAT-05 initial limits: 10 logins/min/IP and 30 mutations/min/session.
             login_limiter: FixedWindowRateLimiter::new(10, Duration::from_secs(60)),
             mutation_limiter: FixedWindowRateLimiter::new(30, Duration::from_secs(60)),
+            cart_service: None,
+            cookie_secure: false,
         }
+    }
+
+    pub fn with_cart_service(
+        mut self,
+        cart_service: CartService<PgCartRepository>,
+        cookie_secure: bool,
+    ) -> Self {
+        self.cart_service = Some(cart_service);
+        self.cookie_secure = cookie_secure;
+        self
     }
 }
 
@@ -247,7 +268,7 @@ pub async fn login_with_google(
     headers: HeaderMap,
     session: Session,
     Json(payload): Json<GoogleLoginRequest>,
-) -> Result<Json<MeResponse>, Response> {
+) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
     let client_key = client_ip_key(&headers);
     if let Err(retry_after) = state.login_limiter.check(&client_key) {
@@ -268,15 +289,48 @@ pub async fn login_with_google(
         .await
         .map_err(|err| map_identity_error(err, request_id.clone()).into_response())?;
 
-    let csrf_token = establish_session(&session, &authenticated.user, Utc::now())
+    let now = Utc::now();
+    let csrf_token = establish_session(&session, &authenticated.user, now)
         .await
-        .map_err(|err| map_identity_error(err, request_id).into_response())?;
+        .map_err(|err| map_identity_error(err, request_id.clone()).into_response())?;
 
-    Ok(Json(MeResponse {
+    // COM-02: If an anonymous cart cookie is present, merge/link atomically into the customer cart
+    // and clear the anonymous cookie immediately so repeated logins never duplicate items.
+    let had_anon_cookie = extract_cart_cookie(&headers);
+    if let (Some(cart_service), Some(raw_anon_token)) =
+        (state.cart_service.as_ref(), had_anon_cookie.as_deref())
+        && let Err(err) = cart_service
+            .merge_anonymous_cart_on_login(
+                raw_anon_token,
+                authenticated.user.id.into_inner(),
+                now,
+                request_id.clone(),
+            )
+            .await
+    {
+        tracing::error!(error = %err, "failed to merge anonymous cart during login");
+        return Err(ProblemDetails::internal_server_error()
+            .with_request_id(request_id)
+            .into_response());
+    }
+
+    let mut response = Json(MeResponse {
         user: UserDto::from(authenticated.user),
         profile: CustomerProfileDto::from(authenticated.profile),
         csrf_token,
-    }))
+    })
+    .into_response();
+
+    if had_anon_cookie.is_some()
+        && let Ok(clear_cookie) =
+            HeaderValue::from_str(&build_clear_cart_cookie_header(state.cookie_secure))
+    {
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, clear_cookie);
+    }
+
+    Ok(response)
 }
 
 #[utoipa::path(
@@ -293,7 +347,7 @@ pub async fn logout(
     State(state): State<IdentityHttpState>,
     headers: HeaderMap,
     session: Session,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Response, ApiError> {
     let request_id = extract_request_id(&headers);
     let auth = validate_and_touch_session(&session, &state.repo, state.session_policy, Utc::now())
         .await
@@ -305,7 +359,16 @@ pub async fn logout(
         .await
         .map_err(|err| map_identity_error(err, request_id))?;
 
-    Ok(StatusCode::NO_CONTENT)
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if let Ok(clear_cookie) =
+        HeaderValue::from_str(&build_clear_cart_cookie_header(state.cookie_secure))
+    {
+        response
+            .headers_mut()
+            .append(header::SET_COOKIE, clear_cookie);
+    }
+
+    Ok(response)
 }
 
 #[utoipa::path(

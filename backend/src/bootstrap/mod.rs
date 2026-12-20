@@ -36,6 +36,10 @@ use crate::catalog::adapters::{
         pg_stand_repository::PgStandRepository,
     },
 };
+use crate::checkout::adapters::{
+    inbound::http::{CheckoutHttpState, cart_routes},
+    outbound::pg_cart_repository::PgCartRepository,
+};
 use crate::identity::adapters::{
     inbound::{
         csrf::CSRF_HEADER_NAME,
@@ -92,14 +96,22 @@ pub fn build_router_with_verifier(
     let catalog_repo = PgCatalogRepository::new(db.clone());
     let stand_repo = PgStandRepository::new(db.clone());
     let inventory_repo = PgInventoryRepository::new(db.clone());
+    let cart_repo = PgCartRepository::new(db.clone());
     let image_storage = LocalImageStorage::new(config.image_storage_path.clone());
 
+    let checkout_state = CheckoutHttpState::new(
+        identity_repo.clone(),
+        cart_repo,
+        config.allowed_origins.clone(),
+        config.cookie_secure,
+    );
     let identity_state = IdentityHttpState::new(
         identity_repo.clone(),
         verifier,
         config.google_client_id.clone(),
         config.allowed_origins.clone(),
-    );
+    )
+    .with_cart_service(checkout_state.cart_service.clone(), config.cookie_secure);
     let catalog_state = CatalogHttpState::new(
         identity_repo.clone(),
         catalog_repo,
@@ -127,6 +139,7 @@ pub fn build_router_with_verifier(
         .merge(product_images_admin_routes(catalog_state.clone()))
         .merge(stands_admin_routes(catalog_state))
         .merge(inventory_admin_routes(inventory_state))
+        .merge(cart_routes(checkout_state))
         .layer(session_layer)
         .fallback(api_not_found);
 
