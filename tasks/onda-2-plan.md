@@ -95,9 +95,9 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 
 ### PR 2C — Frontend Mobile-First Admin e Storefront (`feature/onda-2c-frontend-catalogo-stands`)
 - [x] **Task 13:** Criar modelos e serviços Angular (`core`/`features`) alinhados ao OpenAPI 3.1
-- [ ] **Task 14:** Implementar telas Admin mobile-first de Produtos, Taxonomia (autocomplete), Kits e Entrada Inicial
-- [ ] **Task 15:** Implementar galeria Admin mobile-first (captura móvel, upload, reordenação, principal, real/representativa)
-- [ ] **Task 16:** Implementar telas Admin mobile-first de Stands (CRUD, capa, ordenação, publicação, duplicação e link)
+- [x] **Task 14:** Implementar telas Admin mobile-first de Produtos, Taxonomia (autocomplete), Kits e Entrada Inicial
+- [x] **Task 15:** Implementar galeria Admin mobile-first (captura móvel, upload, reordenação, principal, real/representativa)
+- [x] **Task 16:** Implementar telas Admin mobile-first de Stands (CRUD, capa, ordenação, publicação, duplicação e link)
 - [ ] **Task 17:** Implementar Storefront (Home stands, `/stands/:slug`, `/catalogo` com filtros/24 por página, `/produtos/:slug` com zoom e aviso de raiz nua)
 - [ ] **Task 18:** Consolidar testes Vitest, verificar chunks lazy no `ng build` e atualizar `docs/BACKLOG.md`
 

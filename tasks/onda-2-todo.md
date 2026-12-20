@@ -401,11 +401,11 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Construir telas lazy-loaded sob `/admin/stands`: listagem por status, formulário mobile-first com upload de capa, link opcional de vídeo do YouTube, seleção e ordenação manual de produtos (`stand_items`), ações `Publicar`, `Suspender`, `Encerrar` (com confirmação irreversível), `Duplicar como rascunho` e botão para copiar link compartilhável (`/stands/:slug`), exibindo claramente a recusa do backend quando o stand não tiver produto ativo com saldo.
 
 **Acceptance criteria:**
-- [ ] Gestora cria stand, envia capa, ordena produtos, publica após entrada de estoque e copia URL `/stands/:slug`.
-- [ ] Mensagem de erro do backend é exibida claramente ao tentar publicar stand sem produto com saldo disponível.
+- [x] Gestora cria stand, envia capa, ordena produtos, publica após entrada de estoque e copia URL `/stands/:slug`.
+- [x] Mensagem de erro do backend é exibida claramente ao tentar publicar stand sem produto com saldo disponível.
 
 **Verification:**
-- [ ] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** Task 13
 

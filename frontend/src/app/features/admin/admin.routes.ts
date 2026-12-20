@@ -3,6 +3,8 @@ import { Routes } from '@angular/router';
 import { AdminDashboard } from './admin-dashboard';
 import { AdminProductForm } from './products/admin-product-form';
 import { AdminProductsList } from './products/admin-products-list';
+import { AdminStandForm } from './stands/admin-stand-form';
+import { AdminStandsList } from './stands/admin-stands-list';
 import { AdminLayout } from '../../layouts/admin/admin-layout';
 
 export const ADMIN_ROUTES: Routes = [
@@ -30,6 +32,21 @@ export const ADMIN_ROUTES: Routes = [
         path: 'produtos/:id',
         title: 'Editar Produto — Ibaretama Admin',
         component: AdminProductForm,
+      },
+      {
+        path: 'stands',
+        title: 'Stands — Ibaretama Admin',
+        component: AdminStandsList,
+      },
+      {
+        path: 'stands/novo',
+        title: 'Novo Stand — Ibaretama Admin',
+        component: AdminStandForm,
+      },
+      {
+        path: 'stands/:id',
+        title: 'Editar Stand — Ibaretama Admin',
+        component: AdminStandForm,
       },
     ],
   },
