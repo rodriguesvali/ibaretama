@@ -1,27 +1,50 @@
-import { Component } from '@angular/core';
-import { MatCardModule } from '@angular/material/card';
+import { Component, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
+
+import { AuthService } from '../../core/auth/auth.service';
 
 @Component({
   selector: 'app-admin-dashboard',
-  imports: [MatCardModule],
+  imports: [RouterLink, MatButtonModule],
   template: `
-    <section class="flex flex-col gap-4">
-      <mat-card appearance="outlined" class="p-4">
-        <mat-card-header>
-          <mat-card-title>
-            <h1 class="text-2xl font-medium m-0">Painel Administrativo</h1>
-          </mat-card-title>
-          <mat-card-subtitle>Área restrita — gestão mobile-first</mat-card-subtitle>
-        </mat-card-header>
+    <section class="space-y-6">
+      <div>
+        <h1 class="text-2xl font-semibold m-0">Painel Administrativo</h1>
+        <p class="text-sm text-neutral-600 mt-1 mb-0">
+          Olá, {{ auth.profile()?.full_name ?? 'equipe' }} ({{ auth.user()?.role }}). Gerencie
+          produtos, fotos, estoque inicial e stands virtuais pelo celular ou computador.
+        </p>
+      </div>
 
-        <mat-card-content class="mt-4">
-          <p class="text-sm">
-            Layout administrativo carregado sob demanda (lazy loading). Controle de acesso RBAC será
-            ativado no PR 1B.
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
+          <h2 class="text-lg font-medium m-0">Catálogo e Estoque Inicial</h2>
+          <p class="text-sm text-neutral-600 m-0">
+            Cadastre plantas avulsas, exemplares únicos e kits, envie fotos reais e registre a
+            entrada inicial de estoque.
           </p>
-        </mat-card-content>
-      </mat-card>
+          <div class="flex flex-wrap gap-2">
+            <a mat-flat-button routerLink="/admin/produtos">Ver produtos</a>
+            <a mat-stroked-button routerLink="/admin/produtos/novo">Novo produto</a>
+          </div>
+        </article>
+
+        <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
+          <h2 class="text-lg font-medium m-0">Stands Virtuais</h2>
+          <p class="text-sm text-neutral-600 m-0">
+            Monte vitrines temáticas, ordene produtos manualmente, publique após dar entrada no
+            estoque e copie o link compartilhável.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a mat-flat-button routerLink="/admin/stands">Ver stands</a>
+            <a mat-stroked-button routerLink="/admin/stands/novo">Novo stand</a>
+          </div>
+        </article>
+      </div>
     </section>
   `,
 })
-export class AdminDashboard {}
+export class AdminDashboard {
+  protected readonly auth = inject(AuthService);
+}

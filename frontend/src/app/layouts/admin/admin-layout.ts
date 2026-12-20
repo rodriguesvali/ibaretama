@@ -21,8 +21,10 @@ import { AuthService } from '../../core/auth/auth.service';
         <mat-toolbar class="flex flex-wrap items-center justify-between gap-2 px-4">
           <span class="text-lg font-medium">Ibaretama Admin</span>
 
-          <nav aria-label="Navegação administrativa" class="flex items-center gap-2">
+          <nav aria-label="Navegação administrativa" class="flex flex-wrap items-center gap-1">
             <a mat-button routerLink="/admin">Painel</a>
+            <a mat-button routerLink="/admin/produtos">Produtos</a>
+            <a mat-button routerLink="/admin/stands">Stands</a>
             <a mat-stroked-button routerLink="/">Loja</a>
             <button mat-button type="button" (click)="logout()">Sair</button>
           </nav>

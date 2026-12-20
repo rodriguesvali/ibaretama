@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 
 import { AdminDashboard } from './admin-dashboard';
+import { AdminProductForm } from './products/admin-product-form';
+import { AdminProductsList } from './products/admin-products-list';
 import { AdminLayout } from '../../layouts/admin/admin-layout';
 
 export const ADMIN_ROUTES: Routes = [
@@ -13,6 +15,21 @@ export const ADMIN_ROUTES: Routes = [
         pathMatch: 'full',
         title: 'Painel — Ibaretama Admin',
         component: AdminDashboard,
+      },
+      {
+        path: 'produtos',
+        title: 'Produtos — Ibaretama Admin',
+        component: AdminProductsList,
+      },
+      {
+        path: 'produtos/novo',
+        title: 'Novo Produto — Ibaretama Admin',
+        component: AdminProductForm,
+      },
+      {
+        path: 'produtos/:id',
+        title: 'Editar Produto — Ibaretama Admin',
+        component: AdminProductForm,
       },
     ],
   },

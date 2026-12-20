@@ -356,12 +356,12 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Construir as telas administrativas lazy-loaded sob `/admin/produtos` (`UX-04`, desde `360px`): listagem com saldo real e status, formulário mobile-first com autocomplete progressivo de família/gênero/espécie (`DOM-02`), seleção de modalidade (`STANDARD`/`UNIQUE`/`KIT`), composição de kit com soma auxiliar dos avulsos, campo `cost_price` exibido **exclusivamente quando `auth.isAdmin()`**, ações de FSM (`ACTIVE`/`INACTIVE`/`ARCHIVED` com confirmação irreversível) e ação de entrada inicial (`INITIAL_ENTRY`).
 
 **Acceptance criteria:**
-- [ ] Campo de custo não é renderizado nem enviado quando logado como `MANAGER`; aparece e funciona para `ADMIN`.
-- [ ] Validação cliente + exibição de erros `ProblemDetails` do servidor (ex.: ativação bloqueada sem foto).
-- [ ] Ação irreversível (`ARCHIVED`) exige confirmação explícita do usuário.
+- [x] Campo de custo não é renderizado nem enviado quando logado como `MANAGER`; aparece e funciona para `ADMIN`.
+- [x] Validação cliente + exibição de erros `ProblemDetails` do servidor (ex.: ativação bloqueada sem foto).
+- [x] Ação irreversível (`ARCHIVED`) exige confirmação explícita do usuário.
 
 **Verification:**
-- [ ] Testes: `cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Testes: `cd frontend && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** Task 13
 
@@ -380,11 +380,11 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar componente `admin-product-gallery.ts` integrado ao formulário do produto permitindo captura direta pela câmera móvel (`capture="environment"`) e seleção da galeria, indicador de 1–6 fotos, seleção de `REAL`/`REPRESENTATIVE` (travado em `REAL` para `UNIQUE`), definição de imagem principal, reordenação e exclusão com feedback claro de carregamento/erro.
 
 **Acceptance criteria:**
-- [ ] Suporta upload multipart de `JPEG`/`PNG`/`WebP` (até 6 fotos), reordenação, escolha da principal e remoção.
-- [ ] Produto `UNIQUE` impõe `REAL` na UI (coerente com validação do servidor).
+- [x] Suporta upload multipart de `JPEG`/`PNG`/`WebP` (até 6 fotos), reordenação, escolha da principal e remoção.
+- [x] Produto `UNIQUE` impõe `REAL` na UI (coerente com validação do servidor).
 
 **Verification:**
-- [ ] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
+- [x] Build & Testes: `cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false`
 
 **Dependencies:** Task 14
 
