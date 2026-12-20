@@ -61,7 +61,8 @@ jobs:
         uses: taiki-e/install-action@cargo-audit
 
       - name: Audit Rust dependencies
-        run: cargo audit --file backend/Cargo.lock
+        working-directory: backend
+        run: cargo audit
 
   frontend:
     name: Frontend (Angular 22 / Vitest)
