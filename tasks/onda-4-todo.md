@@ -72,13 +72,13 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Ciclo de expiração (30 dias sem alteração significativa → `EXPIRED (INACTIVITY)`) e purga após +30 dias sem referências (`COM-02`).
 
 **Acceptance criteria:**
-- [ ] Trocar componente de um kit mantendo preço e consultar carrinho duas vezes mantém a divergência até `accept_divergences` explícito (`COM-01`).
-- [ ] Merge com e sem carrinho prévio do cliente + login repetido não duplica itens; conflito de versão concorrente retorna `409`.
-- [ ] Expiração de carrinho inativo após 30 dias funciona de forma idempotente.
+- [x] Trocar componente de um kit mantendo preço e consultar carrinho duas vezes mantém a divergência até `accept_divergences` explícito (`COM-01`).
+- [x] Merge com e sem carrinho prévio do cliente + login repetido não duplica itens; conflito de versão concorrente retorna `409`.
+- [x] Expiração de carrinho inativo após 30 dias funciona de forma idempotente.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test cart_use_cases`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test cart_use_cases`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 1, Task 2
 

@@ -83,7 +83,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 ### PR 4A — Carrinho Persistente e Merge Transacional (`feature/onda-4a-carrinho-merge-com01-02`)
 - [x] **Task 1:** Criar migração `0004_carts.sql` e testes de schema/unicidade parcial (`DAT-01`/`DAT-02`)
 - [x] **Task 2:** Implementar domínio puro `Cart` (`COM-01`: FSM, consolidação de demanda SKU/KIT, detecção de divergências e aceite)
-- [ ] **Task 3:** Implementar `PgCartRepository`, `CartService`, merge atômico no `POST /api/v1/auth/google` (`COM-02`) e limpeza/expiração 30 d
+- [x] **Task 3:** Implementar `PgCartRepository`, `CartService`, merge atômico no `POST /api/v1/auth/google` (`COM-02`) e limpeza/expiração 30 d
 - [ ] **Task 4:** Expor endpoints `/api/v1/cart*` (cookie opaco SHA-256 separado da sessão, controle de versão `409`, OpenAPI 3.1) e testes HTTP
 
 ### PR 4B — Empacotamento Raiz Nua, Elegibilidade e Cotação SuperFrete (`feature/onda-4b-frete-empacotamento-cotacao`)
