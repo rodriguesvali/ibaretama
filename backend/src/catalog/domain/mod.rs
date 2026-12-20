@@ -1,5 +1,6 @@
 pub mod money;
 pub mod product;
+pub mod stand;
 
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;

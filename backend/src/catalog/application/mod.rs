@@ -1,5 +1,6 @@
 pub mod image_storage;
 pub mod ports;
+pub mod stand_service;
 
 use uuid::Uuid;
 

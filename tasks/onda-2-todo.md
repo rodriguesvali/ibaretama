@@ -224,13 +224,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Implementar `Stand` Aggregate Root em `backend/src/catalog/domain/stand.rs` e casos de uso/repositório SQLx: FSM `DRAFT → PUBLISHED`, `PUBLISHED → SUSPENDED|CLOSED`, `SUSPENDED → PUBLISHED|CLOSED`, `CLOSED` terminal; critérios de publicação/reativação exigindo título, descrição, slug único, capa, `≥ 1` produto associado e **`≥ 1` produto `ACTIVE` com estoque disponível positivo** (consultando `Inventory`); slug imutável após 1ª publicação; exclusão física somente de `DRAFT` nunca publicado; duplicação como novo `DRAFT`; ordenação manual de `stand_items`.
 
 **Acceptance criteria:**
-- [ ] Publicar stand cujo único produto está sem saldo (`available == 0`) é recusado com erro de domínio claro (`409`/`422`).
-- [ ] Após entrada de estoque, publicação sucede; após publicar, tentativa de alterar slug falha e `CLOSED` não reativa.
-- [ ] Duplicar stand cria novo `DRAFT` com novo slug e mesmos itens, sem duplicar produtos ou estoque.
+- [x] Publicar stand cujo único produto está sem saldo (`available == 0`) é recusado com erro de domínio claro (`409`/`422`).
+- [x] Após entrada de estoque, publicação sucede; após publicar, tentativa de alterar slug falha e `CLOSED` não reativa.
+- [x] Duplicar stand cria novo `DRAFT` com novo slug e mesmos itens, sem duplicar produtos ou estoque.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test stand_use_cases`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test stand_use_cases`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 2, Task 4
 
@@ -245,7 +245,7 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint: Após Tasks 7–9
-- [ ] Pipeline WebP, galeria 1–6 fotos e FSM/invariantes de `Stand` validados em PostgreSQL `18.7`
+- [x] Pipeline WebP, galeria 1–6 fotos e FSM/invariantes de `Stand` validados em PostgreSQL `18.7`
 
 ---
 
