@@ -38,14 +38,14 @@ Plano de referência: [tasks/onda-1-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar a primeira migração definitiva em `backend/migrations/` cobrindo o contexto `Identity` (`users` com `role` fixo `ADMIN`/`MANAGER`/`CUSTOMER` e `session_version`, `user_identities` com `UNIQUE(issuer, subject)`, `customer_profiles` 1:1, `addresses` N:1 com índice parcial para endereço padrão único) e a tabela transversal `business_audit` (`ADR-017`), com UUIDs, `TIMESTAMPTZ` UTC e integridade referencial. Validar aplicação do zero e idempotência via `#[sqlx::test]`.
 
 **Acceptance criteria:**
-- [ ] `backend/migrations/0001_identity_and_audit.sql` aplica limpa no PostgreSQL `18.7` via `sqlx::migrate!`.
-- [ ] Constraints garantem: `UNIQUE(issuer, subject)` em `user_identities`, `role IN ('ADMIN', 'MANAGER', 'CUSTOMER')`, 1:1 em `customer_profiles`, no máximo 1 endereço `is_default = true` por perfil.
-- [ ] Testes de integração validam criação, constraints de unicidade e rejeição de papéis inválidos.
+- [x] `backend/migrations/0001_identity_and_audit.sql` aplica limpa no PostgreSQL `18.7` via `sqlx::migrate!`.
+- [x] Constraints garantem: `UNIQUE(issuer, subject)` em `user_identities`, `role IN ('ADMIN', 'MANAGER', 'CUSTOMER')`, 1:1 em `customer_profiles`, no máximo 1 endereço `is_default = true` por perfil.
+- [x] Testes de integração validam criação, constraints de unicidade e rejeição de papéis inválidos.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test identity_migrations`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
-- [ ] Manual check: confirmar que `backend/tests/poc_migrations/` continua isolado e verde.
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test identity_migrations`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Manual check: confirmar que `backend/tests/poc_migrations/` continua isolado e verde.
 
 **Dependencies:** Task 1
 

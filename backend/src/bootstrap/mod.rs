@@ -18,6 +18,8 @@ use tower_http::{
 use crate::bootstrap::config::AppConfig;
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
