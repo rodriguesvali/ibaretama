@@ -42,12 +42,12 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Função pura `plan_cart_merge(anon_items, customer_items, product_modalities)` implementando `COM-02`: soma `STANDARD`/`KIT`, limita `UNIQUE` a no máximo 1 unidade, preserva itens indisponíveis com aviso e força flag de revisão quando ofertas divergirem.
 
 **Acceptance criteria:**
-- [ ] Testes unitários cobrem todas as divergências (incluindo troca de componente de kit mantendo o mesmo preço!), demanda agregada avulsa+kit, limite de 1 unidade para `UNIQUE` e cálculo de merge `COM-02`.
-- [ ] Conversão e expiração são terminais; nunca existe estado `EMPTY`.
+- [x] Testes unitários cobrem todas as divergências (incluindo troca de componente de kit mantendo o mesmo preço!), demanda agregada avulsa+kit, limite de 1 unidade para `UNIQUE` e cálculo de merge `COM-02`.
+- [x] Conversão e expiração são terminais; nunca existe estado `EMPTY`.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --lib checkout::domain`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --lib checkout::domain`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** None
 
