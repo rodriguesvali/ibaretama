@@ -60,13 +60,13 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar `backend/src/catalog/domain/` (100% puro Rust, sem Axum/SQLx) com Newtypes/Value Objects (`ProductId`, `StandId`, `Sku`, `Slug`, `Money` em `rust_decimal::Decimal` BRL com escala 2 e half-up, `Dimensions`, `WeightGrams`), `ProductModality` (`STANDARD`/`UNIQUE`/`KIT`), `ProductStatus` FSM (`DRAFT`/`ACTIVE`/`INACTIVE`/`ARCHIVED`), `TriStateFlag` (`YES`/`NO`/`UNKNOWN`), `ProductPrice` (preço efetivo por vigência promocional UTC), regras de composição de `KIT` (`≥ 2` unidades totais, sem autorreferência, sem duplicata, sem kit aninhado, `UNIQUE` máximo 1) e validador de ativação (`DOM-01`–`04`/`09`).
 
 **Acceptance criteria:**
-- [ ] FSM de `ProductStatus` permite apenas transições válidas (`ARCHIVED` terminal) e impede alterar `SKU`, `slug` ou `modality` após primeira ativação (`DOM-01.7`).
-- [ ] `Money` valida BRL não negativo/positivo, escala 2, arredondamento half-up e serializa como string decimal (`"49.90"`).
-- [ ] `ProductPrice::effective_price(now)` respeita vigência opcional de `promo_starts_at` / `promo_ends_at` e rejeita `promo >= regular` ou intervalo inválido.
+- [x] FSM de `ProductStatus` permite apenas transições válidas (`ARCHIVED` terminal) e impede alterar `SKU`, `slug` ou `modality` após primeira ativação (`DOM-01.7`).
+- [x] `Money` valida BRL não negativo/positivo, escala 2, arredondamento half-up e serializa como string decimal (`"49.90"`).
+- [x] `ProductPrice::effective_price(now)` respeita vigência opcional de `promo_starts_at` / `promo_ends_at` e rejeita `promo >= regular` ou intervalo inválido.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --lib catalog::domain`
-- [ ] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --lib catalog::domain`
+- [x] Lint: `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings`
 
 **Dependencies:** None
 
@@ -81,7 +81,7 @@ Plano de referência: [tasks/onda-2-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint: Após Tasks 1–3
-- [ ] `0002_catalog_and_inventory.sql`, domínio `Catalog` e `Inventory` (slice Onda 2) verdes em `fmt`, `clippy` e testes PostgreSQL `18.7`
+- [x] `0002_catalog_and_inventory.sql`, domínio `Catalog` e `Inventory` (slice Onda 2) verdes em `fmt`, `clippy` e testes PostgreSQL `18.7`
 
 ---
 

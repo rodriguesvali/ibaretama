@@ -1,4 +1,5 @@
 pub mod bootstrap;
+pub mod catalog;
 pub mod identity;
 pub mod inventory;
 pub mod shared;
