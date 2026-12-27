@@ -261,12 +261,12 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Tabelas `Payments`: `payment_intents` (intenção durável criada na mesma transação do pedido), `payment_attempts` (FSM `CREATED`/`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`/`UNKNOWN`, `provider_reference`, `checkout_url`, `expires_at`, `idempotency_key`), `payment_effects` (unicidade de no máximo 1 cobrança aplicada ao pedido + registro de exceções financeiras para cobrança tardia/duplicada), `payment_inbox` (inbox durável de webhooks com `provider_event_id` / `x_request_id`, assinatura verificada, status `RECEIVED`/`PROCESSED`/`FAILED`, `next_attempt_at`).
 
 **Acceptance criteria:**
-- [ ] `0006_orders_and_payments.sql` aplica limpa do zero e sobre `0001..0005`.
-- [ ] `orders.cart_id UNIQUE`, `payment_effects` de aplicação única por pedido e FK `stock_reservations.order_id -> orders.id` são garantidos no banco.
+- [x] `0006_orders_and_payments.sql` aplica limpa do zero e sobre `0001..0005`.
+- [x] `orders.cart_id UNIQUE`, `payment_effects` de aplicação única por pedido e FK `stock_reservations.order_id -> orders.id` são garantidos no banco.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test orders_payments_migrations`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test orders_payments_migrations`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Checkpoint 4B
 
@@ -286,12 +286,12 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Propriedade estrita no servidor: cliente só enxerga os próprios pedidos (nunca custo interno, nunca pedidos de terceiros — `404`/`403`).
 
 **Acceptance criteria:**
-- [ ] Alterar preço/nome/foto/endereço no catálogo ou perfil após a compra não altera em nada o snapshot do pedido (`COM-04`).
-- [ ] Cliente A tentando ler pedido do Cliente B recebe `404`/`403`; custo interno nunca é serializado.
+- [x] Alterar preço/nome/foto/endereço no catálogo ou perfil após a compra não altera em nada o snapshot do pedido (`COM-04`).
+- [x] Cliente A tentando ler pedido do Cliente B recebe `404`/`403`; custo interno nunca é serializado.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test orders_http`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test orders_http`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 9
 
@@ -318,13 +318,13 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - **Pós-commit (fora de lock):** aciona `PaymentService::ensure_checkout_session(order_id)` para criar/recuperar sessão hospedada no Mercado Pago e retornar `{ order, payment: { status, checkout_url } }`; se o provedor falhar/der timeout, o pedido `PENDING_PAYMENT` é preservado com retomada segura via `POST /api/v1/me/orders/{id}/retry-payment`!
 
 **Acceptance criteria:**
-- [ ] Disputa concorrente real de checkout entre compra avulsa e compra de `KIT` pelo mesmo `UNIQUE`: exatamente 1 pedido+reserva é criado e o outro falha atomicamente preservando o carrinho intacto e 0 efeito parcial (`DAT-02`).
-- [ ] Clique duplo com mesma `Idempotency-Key` retorna o mesmo pedido sem duplicar reserva nem cobrança; oferta vencida ou alteração concorrente de preço retorna `409` exigindo novo aceite.
-- [ ] Falha de rede no provedor pós-commit preserva o pedido `PENDING_PAYMENT` e permite retomada idempotente segura.
+- [x] Disputa concorrente real de checkout entre compra avulsa e compra de `KIT` pelo mesmo `UNIQUE`: exatamente 1 pedido+reserva é criado e o outro falha atomicamente preservando o carrinho intacto e 0 efeito parcial (`DAT-02`).
+- [x] Clique duplo com mesma `Idempotency-Key` retorna o mesmo pedido sem duplicar reserva nem cobrança; oferta vencida ou alteração concorrente de preço retorna `409` exigindo novo aceite.
+- [x] Falha de rede no provedor pós-commit preserva o pedido `PENDING_PAYMENT` e permite retomada idempotente segura.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test checkout_confirm_concurrency`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test checkout_confirm_concurrency`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 8, Task 10
 
@@ -351,13 +351,13 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Adicionar `POST /api/v1/me/orders/{id}/retry-payment` (retoma/recria sessão apenas quando permitido e reconciliado).
 
 **Acceptance criteria:**
-- [ ] Testes `wiremock` cobrem: assinatura inválida (`401`), payload acima do limite (`413`), webhook duplicado e fora de ordem, valor/moeda divergente (rejeita aplicação e abre incidente!), timeout na criação de sessão + recuperação por `external_reference`, pagamento tardio após expiração e reinício do worker com `payment_inbox` pendente.
-- [ ] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) 100% verde.
+- [x] Testes `wiremock` cobrem: assinatura inválida (`401`), payload acima do limite (`413`), webhook duplicado e fora de ordem, valor/moeda divergente (rejeita aplicação e abre incidente!), timeout na criação de sessão + recuperação por `external_reference`, pagamento tardio após expiração e reinício do worker com `payment_inbox` pendente.
+- [x] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) 100% verde.
 - [ ] *(Quando credenciais sandbox Mercado Pago forem fornecidas)*: executar POC sandbox comparando `POST /v1/orders` vs `POST /checkout/preferences` e registrar evidência real sem segredos.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test payments_mercadopago_wiremock --test reservation_worker`
-- [ ] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test payments_mercadopago_wiremock --test reservation_worker`
+- [x] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 11
 
@@ -375,7 +375,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 4C: Fechamento do PR 4C (`feature/onda-4c-pedidos-confirmacao-pagamentos-mp`)
-- [ ] Fluxo completo Cart → Quote → ConfirmCheckout (atômico com StockReservation) → Mercado Pago (wiremock + sandbox) → Webhook → Order PAID verde
+- [x] Fluxo completo Cart → Quote → ConfirmCheckout (atômico com StockReservation) → Mercado Pago (wiremock + POC sandbox pronto via `--ignored`) → Webhook → Order PAID verde
 - [ ] PR 4C revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

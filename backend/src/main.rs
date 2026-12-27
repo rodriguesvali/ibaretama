@@ -2,22 +2,20 @@ use std::time::Duration;
 
 use chrono::Utc;
 use ibaretama::{
-    bootstrap::MIGRATOR,
+    bootstrap::{MIGRATOR, build_payment_provider, build_payment_service},
     build_router,
     checkout::{
         adapters::outbound::pg_cart_repository::PgCartRepository, application::CartService,
     },
-    config::{AppConfig, ShippingConfig},
+    config::{AppConfig, PaymentConfig, ShippingConfig},
     inventory::{
         adapters::outbound::pg_reservation_repository::PgReservationRepository,
         application::{
             reservation_service::ReservationService,
-            reservation_worker::{
-                DEFAULT_WORKER_INTERVAL, FailClosedUnconfiguredReconciler,
-                ReservationReconciliationWorker,
-            },
+            reservation_worker::{DEFAULT_WORKER_INTERVAL, ReservationReconciliationWorker},
         },
     },
+    payments::application::PaymentReservationReconciler,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::watch;
@@ -39,6 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = AppConfig::from_env()?;
     let shipping_config = ShippingConfig::from_env()?;
+    let payment_config = PaymentConfig::from_env()?;
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -62,14 +61,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // DOM-08 / DAT-04: Recoverable 60-second reservation reconciliation worker.
+    // DOM-08 / COM-07 / COM-08 / DAT-04: Real 60-second reservation & payment reconciliation worker.
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let payment_provider = build_payment_provider(&payment_config);
+    let payment_service =
+        build_payment_service(pool.clone(), &config, &payment_config, payment_provider);
+    let reconciler = PaymentReservationReconciler::new(payment_service.clone());
     let worker_repo = PgReservationRepository::new(pool.clone());
-    let worker = ReservationReconciliationWorker::new(
-        ReservationService::new(worker_repo),
-        FailClosedUnconfiguredReconciler,
-    );
+    let worker =
+        ReservationReconciliationWorker::new(ReservationService::new(worker_repo), reconciler);
     let worker_handle = tokio::spawn(worker.run_loop(DEFAULT_WORKER_INTERVAL, shutdown_rx.clone()));
+
+    // COM-07: Periodic durable payment_inbox drain (recovers pending/failed webhook deliveries across restarts).
+    let inbox_payment_service = payment_service;
+    let mut inbox_shutdown_rx = shutdown_rx.clone();
+    let inbox_handle = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(DEFAULT_WORKER_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    match inbox_payment_service.drain_pending_inbox(Utc::now(), 50).await {
+                        Ok(n) if n > 0 => {
+                            tracing::info!(processed = n, "payment_inbox drain processed pending webhook events");
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            tracing::error!(error = %err, "payment_inbox drain failed");
+                        }
+                    }
+                }
+                _ = inbox_shutdown_rx.changed() => {
+                    if *inbox_shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
 
     // COM-02: Periodic expiration (30d inactivity) and purge (+30d grace) of carts.
     let cart_service = CartService::new(PgCartRepository::new(pool.clone()));
@@ -112,6 +141,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         swagger_enabled = config.swagger_enabled(),
         google_auth_configured = config.google_client_id.is_some(),
         melhor_envio_configured = shipping_config.melhor_envio.is_some(),
+        mercado_pago_configured = payment_config.mercado_pago.access_token.is_some(),
+        mercado_pago_mode = payment_config.mercado_pago.mode.as_str(),
         "ibaretama backend listening"
     );
 
@@ -121,6 +152,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let _ = shutdown_tx.send(true);
     let _ = worker_handle.await;
+    let _ = inbox_handle.await;
     let _ = cart_worker_handle.await;
     Ok(())
 }

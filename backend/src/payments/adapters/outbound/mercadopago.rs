@@ -1,0 +1,720 @@
+use std::str::FromStr;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::payments::{
+    application::ports::{CreateCheckoutSessionRequest, CreatedCheckoutSession, PaymentProvider},
+    domain::{MERCADO_PAGO_PROVIDER_CODE, MercadoPagoMode, OfficialPaymentVerdict, PaymentError},
+};
+
+pub const DEFAULT_MERCADO_PAGO_BASE_URL: &str = "https://api.mercadopago.com";
+pub const MAX_CARD_INSTALLMENTS: i32 = 3;
+
+/// Fail-closed stub used when MERCADOPAGO_ACCESS_TOKEN is not configured.
+/// Never approves or cancels orders on its own (COM-06 / COM-08).
+#[derive(Debug, Clone, Copy)]
+pub struct UnconfiguredPaymentProvider {
+    pub mode: MercadoPagoMode,
+}
+
+impl Default for UnconfiguredPaymentProvider {
+    fn default() -> Self {
+        Self {
+            mode: MercadoPagoMode::Orders,
+        }
+    }
+}
+
+impl PaymentProvider for UnconfiguredPaymentProvider {
+    fn provider_code(&self) -> &'static str {
+        MERCADO_PAGO_PROVIDER_CODE
+    }
+
+    fn mode(&self) -> MercadoPagoMode {
+        self.mode
+    }
+
+    async fn create_checkout_session(
+        &self,
+        _req: &CreateCheckoutSessionRequest,
+    ) -> Result<CreatedCheckoutSession, PaymentError> {
+        Err(PaymentError::ProviderUnavailable(
+            "Mercado Pago access token is not configured".into(),
+        ))
+    }
+
+    async fn query_by_resource(
+        &self,
+        _event_type: &str,
+        _resource_id: &str,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        Ok(OfficialPaymentVerdict::Uncertain {
+            reason: "Mercado Pago access token is not configured".into(),
+        })
+    }
+
+    async fn query_by_external_reference(
+        &self,
+        _order_id: Uuid,
+        _order_created_at: DateTime<Utc>,
+        _now: DateTime<Utc>,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        Ok(OfficialPaymentVerdict::Uncertain {
+            reason: "Mercado Pago access token is not configured".into(),
+        })
+    }
+}
+
+/// Official Mercado Pago Checkout Pro adapter supporting both `POST /v1/orders` (primary)
+/// and `POST /checkout/preferences` (classic fallback) per COM-06 / ADR-003.
+/// Strictly decimal-safe (`rust_decimal::Decimal`), explicit timeouts, never logs tokens.
+#[derive(Clone)]
+pub struct MercadoPagoPaymentAdapter {
+    client: reqwest::Client,
+    base_url: String,
+    access_token: String,
+    mode: MercadoPagoMode,
+    use_sandbox_init_point: bool,
+}
+
+impl MercadoPagoPaymentAdapter {
+    pub fn new(
+        base_url: impl Into<String>,
+        access_token: impl Into<String>,
+        mode: MercadoPagoMode,
+        use_sandbox_init_point: bool,
+    ) -> Result<Self, PaymentError> {
+        let base_url = base_url.into().trim().trim_end_matches('/').to_string();
+        let access_token = access_token.into().trim().to_string();
+        if base_url.is_empty() || access_token.is_empty() {
+            return Err(PaymentError::InvalidInput(
+                "Mercado Pago base_url and access_token must be non-empty".into(),
+            ));
+        }
+
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(12))
+            .build()
+            .map_err(|e| PaymentError::Internal(format!("failed to build reqwest client: {e}")))?;
+
+        Ok(Self {
+            client,
+            base_url,
+            access_token,
+            mode,
+            use_sandbox_init_point,
+        })
+    }
+
+    async fn create_via_orders_api(
+        &self,
+        req: &CreateCheckoutSessionRequest,
+    ) -> Result<CreatedCheckoutSession, PaymentError> {
+        let url = format!("{}/v1/orders", self.base_url);
+        let return_url = format!(
+            "{}/checkout/retorno?order_id={}",
+            req.return_base_url.trim_end_matches('/'),
+            req.order_id
+        );
+
+        let mut items_json: Vec<Value> = req
+            .items
+            .iter()
+            .map(|item| {
+                json!({
+                    "title": item.title,
+                    "unit_price": format!("{:.2}", item.unit_price),
+                    "quantity": item.quantity,
+                    "external_code": item.sku,
+                })
+            })
+            .collect();
+
+        if req.shipping_amount > Decimal::ZERO {
+            items_json.push(json!({
+                "title": format!("Frete envio raiz nua ({})", req.public_number),
+                "unit_price": format!("{:.2}", req.shipping_amount),
+                "quantity": 1,
+                "external_code": "SHIPPING",
+            }));
+        }
+
+        let mut payload = json!({
+            "type": "online",
+            "processing_mode": "automatic",
+            "external_reference": req.order_id.to_string(),
+            "total_amount": format!("{:.2}", req.total_amount),
+            "description": format!("Pedido Ibaretama {}", req.public_number),
+            "items": items_json,
+            "config": {
+                "online": {
+                    "success_url": format!("{return_url}&status=success"),
+                    "failure_url": format!("{return_url}&status=failure"),
+                    "pending_url": format!("{return_url}&status=pending"),
+                    "auto_return": "approved",
+                    "max_installments": MAX_CARD_INSTALLMENTS,
+                }
+            }
+        });
+
+        if let Some(email) = req.payer_email.as_deref().filter(|s| !s.trim().is_empty()) {
+            payload["payer"] = json!({ "email": email.trim() });
+        }
+
+        let response = self
+            .client
+            .post(&url)
+            .bearer_auth(&self.access_token)
+            .header("Accept", "application/json")
+            .header("X-Idempotency-Key", &req.idempotency_key)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| PaymentError::ProviderUnavailable(format!("MP orders HTTP error: {e}")))?;
+
+        let status = response.status();
+        let body_bytes = response
+            .bytes()
+            .await
+            .map_err(|e| PaymentError::ProviderUnavailable(format!("MP orders read error: {e}")))?;
+
+        if !status.is_success() {
+            return Err(PaymentError::ProviderUnavailable(format!(
+                "MP orders returned HTTP {}",
+                status.as_u16()
+            )));
+        }
+
+        let parsed: Value = serde_json::from_slice(&body_bytes).map_err(|e| {
+            PaymentError::ProviderUnavailable(format!("invalid MP orders JSON: {e}"))
+        })?;
+
+        let provider_ref = parsed["id"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                PaymentError::ProviderUnavailable("MP orders response missing id".into())
+            })?
+            .to_string();
+
+        let checkout_url =
+            extract_checkout_url(&parsed, self.use_sandbox_init_point).ok_or_else(|| {
+                PaymentError::ProviderUnavailable(
+                    "MP orders response missing checkout_url/init_point".into(),
+                )
+            })?;
+
+        Ok(CreatedCheckoutSession {
+            provider_code: MERCADO_PAGO_PROVIDER_CODE.to_string(),
+            provider_mode: MercadoPagoMode::Orders,
+            provider_reference: provider_ref,
+            checkout_url,
+            expires_at: req.expires_at,
+        })
+    }
+
+    async fn create_via_preferences_api(
+        &self,
+        req: &CreateCheckoutSessionRequest,
+    ) -> Result<CreatedCheckoutSession, PaymentError> {
+        let url = format!("{}/checkout/preferences", self.base_url);
+        let return_url = format!(
+            "{}/checkout/retorno?order_id={}",
+            req.return_base_url.trim_end_matches('/'),
+            req.order_id
+        );
+
+        let mut items_json: Vec<Value> = req
+            .items
+            .iter()
+            .map(|item| {
+                // Preferences API expects numeric JSON unit_price; serialize from exact Decimal string via serde_json::Number
+                let price_num: Value = serde_json::from_str(&format!("{:.2}", item.unit_price))
+                    .unwrap_or_else(|_| json!(0));
+                json!({
+                    "id": item.sku,
+                    "title": item.title,
+                    "quantity": item.quantity,
+                    "currency_id": "BRL",
+                    "unit_price": price_num,
+                })
+            })
+            .collect();
+
+        if req.shipping_amount > Decimal::ZERO {
+            let ship_num: Value = serde_json::from_str(&format!("{:.2}", req.shipping_amount))
+                .unwrap_or_else(|_| json!(0));
+            items_json.push(json!({
+                "id": "SHIPPING",
+                "title": format!("Frete envio raiz nua ({})", req.public_number),
+                "quantity": 1,
+                "currency_id": "BRL",
+                "unit_price": ship_num,
+            }));
+        }
+
+        let mut payload = json!({
+            "items": items_json,
+            "external_reference": req.order_id.to_string(),
+            "payment_methods": {
+                "installments": MAX_CARD_INSTALLMENTS,
+            },
+            "back_urls": {
+                "success": format!("{return_url}&status=success"),
+                "failure": format!("{return_url}&status=failure"),
+                "pending": format!("{return_url}&status=pending"),
+            },
+            "auto_return": "approved",
+            "expires": true,
+            "expiration_date_to": req.expires_at.to_rfc3339(),
+        });
+
+        if let Some(email) = req.payer_email.as_deref().filter(|s| !s.trim().is_empty()) {
+            payload["payer"] = json!({ "email": email.trim() });
+        }
+        if let Some(notif) = req
+            .notification_url
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            payload["notification_url"] = json!(notif.trim());
+        }
+
+        let response = self
+            .client
+            .post(&url)
+            .bearer_auth(&self.access_token)
+            .header("Accept", "application/json")
+            .header("X-Idempotency-Key", &req.idempotency_key)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| {
+                PaymentError::ProviderUnavailable(format!("MP preferences HTTP error: {e}"))
+            })?;
+
+        let status = response.status();
+        let body_bytes = response.bytes().await.map_err(|e| {
+            PaymentError::ProviderUnavailable(format!("MP preferences read error: {e}"))
+        })?;
+
+        if !status.is_success() {
+            return Err(PaymentError::ProviderUnavailable(format!(
+                "MP preferences returned HTTP {}",
+                status.as_u16()
+            )));
+        }
+
+        let parsed: Value = serde_json::from_slice(&body_bytes).map_err(|e| {
+            PaymentError::ProviderUnavailable(format!("invalid MP preferences JSON: {e}"))
+        })?;
+
+        let provider_ref = parsed["id"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                PaymentError::ProviderUnavailable("MP preferences response missing id".into())
+            })?
+            .to_string();
+
+        let checkout_url =
+            extract_checkout_url(&parsed, self.use_sandbox_init_point).ok_or_else(|| {
+                PaymentError::ProviderUnavailable(
+                    "MP preferences response missing init_point/sandbox_init_point".into(),
+                )
+            })?;
+
+        Ok(CreatedCheckoutSession {
+            provider_code: MERCADO_PAGO_PROVIDER_CODE.to_string(),
+            provider_mode: MercadoPagoMode::Preferences,
+            provider_reference: provider_ref,
+            checkout_url,
+            expires_at: req.expires_at,
+        })
+    }
+
+    async fn fetch_json(&self, url: &str) -> Result<Option<Value>, PaymentError> {
+        let resp = self
+            .client
+            .get(url)
+            .bearer_auth(&self.access_token)
+            .header("Accept", "application/json")
+            .send()
+            .await
+            .map_err(|e| PaymentError::ProviderUnavailable(format!("MP GET error: {e}")))?;
+
+        let status = resp.status();
+        if status == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !status.is_success() {
+            return Err(PaymentError::ProviderUnavailable(format!(
+                "MP GET returned HTTP {}",
+                status.as_u16()
+            )));
+        }
+
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| PaymentError::ProviderUnavailable(format!("MP GET read error: {e}")))?;
+        let val: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| PaymentError::ProviderUnavailable(format!("invalid MP JSON: {e}")))?;
+        Ok(Some(val))
+    }
+}
+
+impl PaymentProvider for MercadoPagoPaymentAdapter {
+    fn provider_code(&self) -> &'static str {
+        MERCADO_PAGO_PROVIDER_CODE
+    }
+
+    fn mode(&self) -> MercadoPagoMode {
+        self.mode
+    }
+
+    async fn create_checkout_session(
+        &self,
+        req: &CreateCheckoutSessionRequest,
+    ) -> Result<CreatedCheckoutSession, PaymentError> {
+        match self.mode {
+            MercadoPagoMode::Orders => self.create_via_orders_api(req).await,
+            MercadoPagoMode::Preferences => self.create_via_preferences_api(req).await,
+        }
+    }
+
+    async fn query_by_resource(
+        &self,
+        event_type: &str,
+        resource_id: &str,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        let clean_id = resource_id.trim();
+        if clean_id.is_empty() {
+            return Ok(OfficialPaymentVerdict::Uncertain {
+                reason: "empty provider resource id".into(),
+            });
+        }
+
+        let normalized_type = event_type.trim().to_ascii_lowercase();
+        let url = if normalized_type.contains("order") {
+            format!("{}/v1/orders/{clean_id}", self.base_url)
+        } else {
+            format!("{}/v1/payments/{clean_id}", self.base_url)
+        };
+
+        let Some(body) = self.fetch_json(&url).await? else {
+            return Ok(OfficialPaymentVerdict::Uncertain {
+                reason: format!("provider resource {clean_id} not found (404)"),
+            });
+        };
+
+        if normalized_type.contains("order") {
+            Ok(parse_order_verdict(&body, None))
+        } else {
+            Ok(parse_payment_verdict(&body))
+        }
+    }
+
+    async fn query_by_external_reference(
+        &self,
+        order_id: Uuid,
+        order_created_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        let ext_ref = order_id.to_string();
+
+        if self.mode == MercadoPagoMode::Orders {
+            let begin = (order_created_at - chrono::Duration::hours(1)).to_rfc3339();
+            let end = (now + chrono::Duration::hours(1)).to_rfc3339();
+            let url = format!(
+                "{}/v1/orders?external_reference={ext_ref}&begin_date={}&end_date={}&limit=10",
+                self.base_url,
+                url_encode_minimal(&begin),
+                url_encode_minimal(&end)
+            );
+            if let Ok(Some(val)) = self.fetch_json(&url).await
+                && let Some(arr) = val["data"].as_array().or_else(|| val["results"].as_array())
+                && !arr.is_empty()
+            {
+                return Ok(combine_verdicts(
+                    arr.iter().map(|o| parse_order_verdict(o, Some(&ext_ref))),
+                    &ext_ref,
+                ));
+            }
+        }
+
+        // Classic / universal search by external_reference on Payments API
+        let search_url = format!(
+            "{}/v1/payments/search?external_reference={ext_ref}&sort=date_created&criteria=desc",
+            self.base_url
+        );
+        let Some(body) = self.fetch_json(&search_url).await? else {
+            return Ok(OfficialPaymentVerdict::Uncertain {
+                reason: "payment search returned 404".into(),
+            });
+        };
+
+        let Some(results) = body["results"].as_array() else {
+            return Ok(OfficialPaymentVerdict::Uncertain {
+                reason: "payment search response missing results array".into(),
+            });
+        };
+
+        if results.is_empty() {
+            return Ok(OfficialPaymentVerdict::DefinitivelyFailed {
+                provider_payment_id: None,
+                external_reference: ext_ref,
+                provider_status: "no_payment_found".into(),
+                provider_status_detail: Some("no_attempts_for_external_reference".into()),
+            });
+        }
+
+        Ok(combine_verdicts(
+            results.iter().map(parse_payment_verdict),
+            &ext_ref,
+        ))
+    }
+}
+
+fn extract_checkout_url(parsed: &Value, prefer_sandbox: bool) -> Option<String> {
+    let candidates: &[Option<&str>] = if prefer_sandbox {
+        &[
+            parsed["sandbox_init_point"].as_str(),
+            parsed["checkout_url"].as_str(),
+            parsed["init_point"].as_str(),
+            parsed["integration_data"]["checkout_url"].as_str(),
+        ]
+    } else {
+        &[
+            parsed["checkout_url"].as_str(),
+            parsed["init_point"].as_str(),
+            parsed["sandbox_init_point"].as_str(),
+            parsed["integration_data"]["checkout_url"].as_str(),
+        ]
+    };
+
+    candidates
+        .iter()
+        .flatten()
+        .map(|s| s.trim())
+        .find(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn parse_decimal_field(val: &Value) -> Option<Decimal> {
+    if let Some(s) = val.as_str() {
+        Decimal::from_str(s.trim()).ok()
+    } else if val.is_number() {
+        Decimal::from_str(&val.to_string()).ok()
+    } else {
+        None
+    }
+}
+
+fn parse_payment_verdict(p: &Value) -> OfficialPaymentVerdict {
+    let ext_ref = p["external_reference"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let payment_id = p["id"]
+        .as_str()
+        .map(ToString::to_string)
+        .or_else(|| p["id"].as_i64().map(|n| n.to_string()))
+        .or_else(|| p["id"].as_u64().map(|n| n.to_string()));
+    let status = p["status"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let status_detail = p["status_detail"].as_str().map(|s| s.trim().to_string());
+    let currency = p["currency_id"]
+        .as_str()
+        .unwrap_or("BRL")
+        .trim()
+        .to_ascii_uppercase();
+    let amount = parse_decimal_field(&p["transaction_amount"]);
+
+    match status.as_str() {
+        "approved" => match (payment_id, amount) {
+            (Some(pid), Some(amt)) => OfficialPaymentVerdict::Approved {
+                provider_payment_id: pid,
+                external_reference: ext_ref,
+                currency,
+                amount: amt,
+                provider_status: status,
+                provider_status_detail: status_detail,
+            },
+            _ => OfficialPaymentVerdict::Uncertain {
+                reason: "approved MP payment missing id or transaction_amount".into(),
+            },
+        },
+        "pending" | "in_process" | "authorized" | "in_mediation" => {
+            OfficialPaymentVerdict::Pending {
+                provider_payment_id: payment_id,
+                external_reference: ext_ref,
+                provider_status: status,
+                provider_status_detail: status_detail,
+            }
+        }
+        "rejected" | "cancelled" | "expired" => OfficialPaymentVerdict::DefinitivelyFailed {
+            provider_payment_id: payment_id,
+            external_reference: ext_ref,
+            provider_status: status,
+            provider_status_detail: status_detail,
+        },
+        other => OfficialPaymentVerdict::Uncertain {
+            reason: format!("unmapped MP payment status '{other}'"),
+        },
+    }
+}
+
+fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> OfficialPaymentVerdict {
+    let ext_ref = order["external_reference"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(fallback_ext_ref)
+        .unwrap_or_default()
+        .to_string();
+
+    // If order contains nested transactions.payments[], inspect them first
+    if let Some(payments) = order["transactions"]["payments"].as_array()
+        && !payments.is_empty()
+    {
+        let mut mapped = Vec::with_capacity(payments.len());
+        for pay in payments {
+            let mut p = pay.clone();
+            if p.get("external_reference").is_none() {
+                p["external_reference"] = json!(&ext_ref);
+            }
+            if p.get("transaction_amount").is_none()
+                && let Some(amt) = p
+                    .get("amount")
+                    .cloned()
+                    .or_else(|| order.get("total_amount").cloned())
+            {
+                p["transaction_amount"] = amt;
+            }
+            if p.get("currency_id").is_none() {
+                p["currency_id"] = order
+                    .get("currency")
+                    .cloned()
+                    .unwrap_or_else(|| json!("BRL"));
+            }
+            mapped.push(parse_payment_verdict(&p));
+        }
+        return combine_verdicts(mapped.into_iter(), &ext_ref);
+    }
+
+    let order_id = order["id"].as_str().map(|s| s.trim().to_string());
+    let status = order["status"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let status_detail = order["status_detail"]
+        .as_str()
+        .map(|s| s.trim().to_string());
+    let currency = order["currency"]
+        .as_str()
+        .unwrap_or("BRL")
+        .trim()
+        .to_ascii_uppercase();
+    let amount = parse_decimal_field(&order["total_paid_amount"])
+        .or_else(|| parse_decimal_field(&order["total_amount"]));
+
+    match status.as_str() {
+        "processed" | "paid" | "approved" => match (order_id, amount) {
+            (Some(pid), Some(amt)) => OfficialPaymentVerdict::Approved {
+                provider_payment_id: pid,
+                external_reference: ext_ref,
+                currency,
+                amount: amt,
+                provider_status: status,
+                provider_status_detail: status_detail,
+            },
+            _ => OfficialPaymentVerdict::Uncertain {
+                reason: "processed MP order missing id or amount".into(),
+            },
+        },
+        "created" | "action_required" | "pending" | "in_process" => {
+            OfficialPaymentVerdict::Pending {
+                provider_payment_id: order_id,
+                external_reference: ext_ref,
+                provider_status: status,
+                provider_status_detail: status_detail,
+            }
+        }
+        "canceled" | "cancelled" | "expired" | "failed" | "rejected" => {
+            OfficialPaymentVerdict::DefinitivelyFailed {
+                provider_payment_id: order_id,
+                external_reference: ext_ref,
+                provider_status: status,
+                provider_status_detail: status_detail,
+            }
+        }
+        other => OfficialPaymentVerdict::Uncertain {
+            reason: format!("unmapped MP order status '{other}'"),
+        },
+    }
+}
+
+/// COM-07 / COM-08 precedence across multiple provider records for the same external_reference:
+/// Approved > Pending > Uncertain > DefinitivelyFailed (never release stock if any record is approved/pending/uncertain!).
+fn combine_verdicts(
+    verdicts: impl Iterator<Item = OfficialPaymentVerdict>,
+    ext_ref: &str,
+) -> OfficialPaymentVerdict {
+    let mut pending: Option<OfficialPaymentVerdict> = None;
+    let mut uncertain: Option<OfficialPaymentVerdict> = None;
+    let mut failed: Option<OfficialPaymentVerdict> = None;
+
+    for v in verdicts {
+        match v {
+            OfficialPaymentVerdict::Approved { .. } => return v,
+            OfficialPaymentVerdict::Pending { .. } => {
+                if pending.is_none() {
+                    pending = Some(v);
+                }
+            }
+            OfficialPaymentVerdict::Uncertain { .. } => {
+                if uncertain.is_none() {
+                    uncertain = Some(v);
+                }
+            }
+            OfficialPaymentVerdict::DefinitivelyFailed { .. } => {
+                if failed.is_none() {
+                    failed = Some(v);
+                }
+            }
+        }
+    }
+
+    pending
+        .or(uncertain)
+        .or(failed)
+        .unwrap_or_else(|| OfficialPaymentVerdict::Uncertain {
+            reason: format!("no verdicts available for external_reference {ext_ref}"),
+        })
+}
+
+fn url_encode_minimal(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 16);
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}

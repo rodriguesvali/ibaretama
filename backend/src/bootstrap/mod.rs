@@ -21,7 +21,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::bootstrap::config::{AppConfig, ShippingConfig};
+use crate::bootstrap::config::{AppConfig, PaymentConfig, ShippingConfig};
 use crate::bootstrap::open_graph::{OpenGraphState, open_graph_routes};
 use crate::bootstrap::openapi::ApiDoc;
 use crate::catalog::adapters::{
@@ -36,11 +36,14 @@ use crate::catalog::adapters::{
         pg_stand_repository::PgStandRepository,
     },
 };
-use crate::checkout::adapters::{
-    inbound::http::{CheckoutHttpState, cart_routes},
-    outbound::{
-        pg_cart_repository::PgCartRepository, pg_confirm_checkout::PgConfirmCheckoutRepository,
+use crate::checkout::{
+    adapters::{
+        inbound::http::{CheckoutHttpState, cart_routes},
+        outbound::{
+            pg_cart_repository::PgCartRepository, pg_confirm_checkout::PgConfirmCheckoutRepository,
+        },
     },
+    application::confirm_checkout::SharedCheckoutPaymentStarter,
 };
 use crate::identity::adapters::{
     inbound::{
@@ -59,6 +62,16 @@ use crate::inventory::adapters::{
 use crate::orders::adapters::{
     inbound::http::{OrdersHttpState, orders_routes},
     outbound::pg_order_repository::PgOrderRepository,
+};
+use crate::payments::{
+    adapters::{
+        inbound::webhook_http::{PaymentsHttpState, payment_routes},
+        outbound::{
+            mercadopago::{MercadoPagoPaymentAdapter, UnconfiguredPaymentProvider},
+            pg_payment_repository::PgPaymentRepository,
+        },
+    },
+    application::{PaymentService, ports::SharedPaymentProvider},
 };
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 use crate::shipping::{
@@ -103,17 +116,59 @@ pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
         tracing::error!(error = %err, "invalid shipping configuration; falling back to defaults");
         ShippingConfig::default()
     });
+    let payment_config = PaymentConfig::from_env().unwrap_or_else(|err| {
+        tracing::error!(error = %err, "invalid payment configuration; falling back to defaults");
+        PaymentConfig::default()
+    });
     let shipping_repo = PgShippingRepository::new(db.clone());
     let (shipping_provider, melhor_envio_oauth) =
         build_shipping_provider(&shipping_config, shipping_repo);
+    let payment_provider = build_payment_provider(&payment_config);
+    let payment_service =
+        build_payment_service(db.clone(), config, &payment_config, payment_provider);
 
-    build_router_with_shipping(
+    build_router_with_all(
         db,
         config,
         verifier,
         &shipping_config,
         shipping_provider,
         melhor_envio_oauth,
+        payment_service,
+    )
+}
+
+pub fn build_payment_provider(payment_config: &PaymentConfig) -> SharedPaymentProvider {
+    let mp = &payment_config.mercado_pago;
+    match &mp.access_token {
+        Some(token) => match MercadoPagoPaymentAdapter::new(
+            mp.base_url.clone(),
+            token.clone(),
+            mp.mode,
+            mp.use_sandbox_init_point,
+        ) {
+            Ok(adapter) => SharedPaymentProvider::new(adapter),
+            Err(err) => {
+                tracing::error!(error = %err, "invalid Mercado Pago configuration");
+                SharedPaymentProvider::new(UnconfiguredPaymentProvider { mode: mp.mode })
+            }
+        },
+        None => SharedPaymentProvider::new(UnconfiguredPaymentProvider { mode: mp.mode }),
+    }
+}
+
+pub fn build_payment_service(
+    db: PgPool,
+    config: &AppConfig,
+    payment_config: &PaymentConfig,
+    provider: SharedPaymentProvider,
+) -> PaymentService {
+    PaymentService::new(
+        PgPaymentRepository::new(db),
+        provider,
+        config.public_base_url.clone(),
+        payment_config.mercado_pago.notification_url.clone(),
+        payment_config.mercado_pago.webhook_secret.clone(),
     )
 }
 
@@ -218,6 +273,30 @@ pub fn build_router_with_shipping(
     shipping_provider: SharedShippingProvider,
     melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
 ) -> Router {
+    let payment_config = PaymentConfig::default();
+    let payment_provider = build_payment_provider(&payment_config);
+    let payment_service =
+        build_payment_service(db.clone(), config, &payment_config, payment_provider);
+    build_router_with_all(
+        db,
+        config,
+        verifier,
+        shipping_config,
+        shipping_provider,
+        melhor_envio_oauth,
+        payment_service,
+    )
+}
+
+pub fn build_router_with_all(
+    db: PgPool,
+    config: &AppConfig,
+    verifier: SharedTokenVerifier,
+    shipping_config: &ShippingConfig,
+    shipping_provider: SharedShippingProvider,
+    melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
+    payment_service: PaymentService,
+) -> Router {
     let request_id_header = HeaderName::from_static("x-request-id");
     let session_store = PostgresStore::new(db.clone());
     let session_layer = build_session_layer(session_store, config.cookie_secure);
@@ -236,7 +315,10 @@ pub fn build_router_with_shipping(
         config.allowed_origins.clone(),
         config.cookie_secure,
     )
-    .with_default_confirm_checkout(PgConfirmCheckoutRepository::new(db.clone()));
+    .with_confirm_checkout(
+        PgConfirmCheckoutRepository::new(db.clone()),
+        SharedCheckoutPaymentStarter::new(payment_service.clone()),
+    );
     let shipping_state = ShippingHttpState::new(
         identity_repo.clone(),
         shipping_repo,
@@ -267,9 +349,14 @@ pub fn build_router_with_shipping(
         config.allowed_origins.clone(),
     );
     let orders_state = OrdersHttpState::new(
-        identity_repo,
+        identity_repo.clone(),
         PgOrderRepository::new(db.clone()),
         PgCartRepository::new(db.clone()),
+        config.allowed_origins.clone(),
+    );
+    let payments_state = PaymentsHttpState::new(
+        identity_repo,
+        payment_service,
         config.allowed_origins.clone(),
     );
 
@@ -289,6 +376,7 @@ pub fn build_router_with_shipping(
         .merge(cart_routes(checkout_state))
         .merge(shipping_routes(shipping_state))
         .merge(orders_routes(orders_state))
+        .merge(payment_routes(payments_state))
         .layer(session_layer)
         .fallback(api_not_found);
 

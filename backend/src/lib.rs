@@ -4,6 +4,7 @@ pub mod checkout;
 pub mod identity;
 pub mod inventory;
 pub mod orders;
+pub mod payments;
 pub mod shared;
 pub mod shipping;
 

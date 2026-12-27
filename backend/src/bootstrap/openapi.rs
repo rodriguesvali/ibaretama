@@ -62,6 +62,9 @@ use crate::orders::{
     },
     domain::{OrderAddressSnapshot, OrderShippingSnapshot, OrderStatus, RecoveredCartItemSkip},
 };
+use crate::payments::adapters::inbound::webhook_http::{
+    self as payments_http, WebhookAckResponseDto,
+};
 use crate::shared::problem::ProblemDetails;
 use crate::shipping::{
     adapters::inbound::http::{
@@ -156,6 +159,8 @@ use crate::shipping::{
         orders_http::list_my_orders,
         orders_http::get_my_order,
         orders_http::recover_order_cart,
+        payments_http::receive_mercadopago_webhook,
+        payments_http::retry_order_payment,
     ),
     components(
         schemas(
@@ -260,6 +265,7 @@ use crate::shipping::{
             OrderDetailDto,
             RecoveredCartItemSkip,
             RecoverOrderCartResponseDto,
+            WebhookAckResponseDto,
         )
     ),
     tags(
@@ -275,7 +281,8 @@ use crate::shipping::{
         (name = "inventory", description = "Operações de estoque auditadas"),
         (name = "cart", description = "Carrinho persistente anônimo e autenticado (COM-01/02)"),
         (name = "shipping", description = "Empacotamento raiz nua, elegibilidade e cotações de frete/checkout (LOG-01..03 / COM-03)"),
-        (name = "orders", description = "Pedidos imutáveis do cliente autenticado e recuperação de carrinho (COM-04/05)")
+        (name = "orders", description = "Pedidos imutáveis do cliente autenticado e recuperação de carrinho (COM-04/05)"),
+        (name = "payments", description = "Webhooks assinados Mercado Pago e retomada de pagamento (COM-06..08)")
     )
 )]
 pub struct ApiDoc;

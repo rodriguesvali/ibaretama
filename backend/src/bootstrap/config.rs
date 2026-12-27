@@ -157,6 +157,98 @@ impl ShippingConfig {
     }
 }
 
+/// Mercado Pago Checkout Pro configuration (ADR-003 / COM-06..08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MercadoPagoConfig {
+    pub base_url: String,
+    pub access_token: Option<String>,
+    pub webhook_secret: Option<String>,
+    pub mode: crate::payments::domain::MercadoPagoMode,
+    pub notification_url: Option<String>,
+    pub use_sandbox_init_point: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaymentConfig {
+    pub mercado_pago: MercadoPagoConfig,
+}
+
+impl Default for PaymentConfig {
+    fn default() -> Self {
+        Self {
+            mercado_pago: MercadoPagoConfig {
+                base_url:
+                    crate::payments::adapters::outbound::mercadopago::DEFAULT_MERCADO_PAGO_BASE_URL
+                        .to_string(),
+                access_token: None,
+                webhook_secret: None,
+                mode: crate::payments::domain::MercadoPagoMode::Orders,
+                notification_url: None,
+                use_sandbox_init_point: true,
+            },
+        }
+    }
+}
+
+impl PaymentConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let base_url = lookup("MERCADOPAGO_BASE_URL")
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| {
+                crate::payments::adapters::outbound::mercadopago::DEFAULT_MERCADO_PAGO_BASE_URL
+                    .to_string()
+            });
+
+        let mode = match lookup("MERCADOPAGO_MODE") {
+            Some(raw) if !raw.trim().is_empty() => {
+                crate::payments::domain::MercadoPagoMode::parse(&raw).map_err(|err| {
+                    ConfigError::InvalidVar {
+                        var: "MERCADOPAGO_MODE",
+                        reason: err.to_string(),
+                    }
+                })?
+            }
+            _ => crate::payments::domain::MercadoPagoMode::Orders,
+        };
+
+        let access_token = lookup("MERCADOPAGO_ACCESS_TOKEN")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let webhook_secret = lookup("MERCADOPAGO_WEBHOOK_SECRET")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let notification_url = lookup("MERCADOPAGO_NOTIFICATION_URL")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let use_sandbox_init_point = match lookup("MERCADOPAGO_USE_SANDBOX_INIT_POINT") {
+            Some(raw) if !raw.trim().is_empty() => {
+                parse_bool(&raw, "MERCADOPAGO_USE_SANDBOX_INIT_POINT")?
+            }
+            _ => true,
+        };
+
+        Ok(Self {
+            mercado_pago: MercadoPagoConfig {
+                base_url,
+                access_token,
+                webhook_secret,
+                mode,
+                notification_url,
+                use_sandbox_init_point,
+            },
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     pub app_env: AppEnv,
