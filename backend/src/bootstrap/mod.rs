@@ -38,7 +38,9 @@ use crate::catalog::adapters::{
 };
 use crate::checkout::adapters::{
     inbound::http::{CheckoutHttpState, cart_routes},
-    outbound::pg_cart_repository::PgCartRepository,
+    outbound::{
+        pg_cart_repository::PgCartRepository, pg_confirm_checkout::PgConfirmCheckoutRepository,
+    },
 };
 use crate::identity::adapters::{
     inbound::{
@@ -233,7 +235,8 @@ pub fn build_router_with_shipping(
         cart_repo,
         config.allowed_origins.clone(),
         config.cookie_secure,
-    );
+    )
+    .with_default_confirm_checkout(PgConfirmCheckoutRepository::new(db.clone()));
     let shipping_state = ShippingHttpState::new(
         identity_repo.clone(),
         shipping_repo,

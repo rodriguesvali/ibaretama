@@ -16,9 +16,16 @@ use uuid::Uuid;
 
 use crate::catalog::domain::product::ProductModality;
 use crate::checkout::{
-    adapters::outbound::pg_cart_repository::PgCartRepository,
+    adapters::outbound::{
+        pg_cart_repository::PgCartRepository, pg_confirm_checkout::PgConfirmCheckoutRepository,
+    },
     application::{
         CartService,
+        confirm_checkout::{
+            CheckoutPaymentSessionInfo, ConfirmCheckoutCommand, ConfirmCheckoutResult,
+            ConfirmCheckoutService, ConfirmedOrderSummary, DeferredPaymentStarter,
+            SharedCheckoutPaymentStarter,
+        },
         ports::{AddCartItemCommand, CartOwner, CartView, UpdateCartItemCommand},
     },
     domain::{
@@ -48,10 +55,12 @@ pub const CART_COOKIE_NAME: &str = "ibaretama_cart";
 pub struct CheckoutHttpState {
     pub identity_repo: PgIdentityRepository,
     pub cart_service: CartService<PgCartRepository>,
+    pub confirm_service: Option<ConfirmCheckoutService<PgConfirmCheckoutRepository>>,
     pub allowed_origins: Vec<String>,
     pub cookie_secure: bool,
     pub session_policy: SessionPolicy,
     pub mutation_limiter: FixedWindowRateLimiter,
+    pub confirm_limiter: FixedWindowRateLimiter,
 }
 
 impl CheckoutHttpState {
@@ -64,11 +73,30 @@ impl CheckoutHttpState {
         Self {
             identity_repo,
             cart_service: CartService::new(cart_repo),
+            confirm_service: None,
             allowed_origins,
             cookie_secure,
             session_policy: SessionPolicy::default(),
             mutation_limiter: FixedWindowRateLimiter::new(30, Duration::from_secs(60)),
+            // DAT-05: Strict 5 confirmations/minute per authenticated customer
+            confirm_limiter: FixedWindowRateLimiter::new(5, Duration::from_secs(60)),
         }
+    }
+
+    pub fn with_confirm_checkout(
+        mut self,
+        confirm_repo: PgConfirmCheckoutRepository,
+        payment_starter: SharedCheckoutPaymentStarter,
+    ) -> Self {
+        self.confirm_service = Some(ConfirmCheckoutService::new(confirm_repo, payment_starter));
+        self
+    }
+
+    pub fn with_default_confirm_checkout(self, confirm_repo: PgConfirmCheckoutRepository) -> Self {
+        self.with_confirm_checkout(
+            confirm_repo,
+            SharedCheckoutPaymentStarter::new(DeferredPaymentStarter),
+        )
     }
 }
 
@@ -81,6 +109,7 @@ pub fn cart_routes(state: CheckoutHttpState) -> Router {
             patch(update_cart_item).delete(remove_cart_item),
         )
         .route("/cart/accept-divergences", post(accept_cart_divergences))
+        .route("/checkout/confirm", post(confirm_checkout))
         .with_state(state)
 }
 
@@ -568,6 +597,128 @@ fn rate_limit_response(retry_after: u64, request_id: Option<String>) -> Response
         response.headers_mut().insert(header::RETRY_AFTER, value);
     }
     response
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ConfirmCheckoutRequest {
+    pub checkout_quote_id: Uuid,
+    pub quote_hash: String,
+    pub terms_version: String,
+    pub terms_accepted: bool,
+    pub bare_root_acknowledged: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ConfirmCheckoutResponseDto {
+    pub order: ConfirmedOrderSummary,
+    pub payment: CheckoutPaymentSessionInfo,
+    pub replayed: bool,
+    pub existing_open_reservation: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/checkout/confirm",
+    tag = "cart",
+    request_body = ConfirmCheckoutRequest,
+    responses(
+        (status = 200, description = "Pedido criado e estoque reservado atomicamente com sessão de pagamento (COM-03/DOM-08)", body = ConfirmCheckoutResponseDto),
+        (status = 400, description = "Payload ou header Idempotency-Key inválido", body = ProblemDetails),
+        (status = 401, description = "Autenticação obrigatória", body = ProblemDetails),
+        (status = 403, description = "CSRF inválido", body = ProblemDetails),
+        (status = 404, description = "Cotação de checkout não encontrada", body = ProblemDetails),
+        (status = 409, description = "Oferta vencida, divergência concorrente, estoque insuficiente ou chave de idempotência divergente", body = ProblemDetails),
+        (status = 429, description = "Limite de confirmações excedido (5/min/cliente)", body = ProblemDetails)
+    )
+)]
+pub async fn confirm_checkout(
+    State(state): State<CheckoutHttpState>,
+    headers: HeaderMap,
+    session: Session,
+    Json(req): Json<ConfirmCheckoutRequest>,
+) -> Result<Response, Response> {
+    let request_id = extract_request_id(&headers);
+    let now = Utc::now();
+
+    let auth =
+        validate_and_touch_session(&session, &state.identity_repo, state.session_policy, now)
+            .await
+            .map_err(|_| {
+                ProblemDetails::unauthorized("Authentication required to confirm checkout.")
+                    .with_request_id(request_id.clone())
+                    .into_response()
+            })?;
+
+    verify_csrf(&headers, &auth.csrf_token, &state.allowed_origins)
+        .map_err(IntoResponse::into_response)?;
+
+    let customer_id = auth.user.id.into_inner();
+    let rate_key = format!("checkout_confirm:user:{customer_id}");
+    if let Err(retry_after) = state.confirm_limiter.check(&rate_key) {
+        return Err(rate_limit_response(retry_after, request_id));
+    }
+
+    let idempotency_key = headers
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| {
+            ProblemDetails::bad_request(
+                "MISSING_IDEMPOTENCY_KEY",
+                "Header Idempotency-Key is required to confirm checkout.",
+            )
+            .with_request_id(request_id.clone())
+            .into_response()
+        })?
+        .to_string();
+
+    let Some(confirm_service) = &state.confirm_service else {
+        return Err(ProblemDetails::internal_server_error()
+            .with_request_id(request_id)
+            .into_response());
+    };
+
+    let result = confirm_service
+        .confirm(ConfirmCheckoutCommand {
+            customer_id,
+            checkout_quote_id: req.checkout_quote_id,
+            quote_hash: req.quote_hash,
+            terms_version: req.terms_version,
+            terms_accepted: req.terms_accepted,
+            bare_root_acknowledged: req.bare_root_acknowledged,
+            idempotency_key,
+            request_id: request_id.clone(),
+            now,
+        })
+        .await
+        .map_err(|err| map_checkout_error(err, request_id).into_response())?;
+
+    let dto = match result {
+        ConfirmCheckoutResult::Confirmed {
+            order,
+            payment,
+            replayed,
+        } => ConfirmCheckoutResponseDto {
+            order,
+            payment,
+            replayed,
+            existing_open_reservation: false,
+        },
+        ConfirmCheckoutResult::ExistingOpenReservation { order, payment } => {
+            ConfirmCheckoutResponseDto {
+                order,
+                payment,
+                replayed: false,
+                existing_open_reservation: true,
+            }
+        }
+    };
+
+    let mut resp = (StatusCode::OK, Json(dto)).into_response();
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(resp)
 }
 
 fn map_checkout_error(err: CheckoutError, request_id: Option<String>) -> ApiError {

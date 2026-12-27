@@ -25,8 +25,10 @@ use crate::catalog::{
 use crate::checkout::{
     adapters::inbound::http::{
         self as checkout_http, AcceptDivergencesRequest, AddCartItemRequest, CartDivergenceDto,
-        CartItemDto, CartResponseDto, UpdateCartItemRequest,
+        CartItemDto, CartResponseDto, ConfirmCheckoutRequest, ConfirmCheckoutResponseDto,
+        UpdateCartItemRequest,
     },
+    application::confirm_checkout::{CheckoutPaymentSessionInfo, ConfirmedOrderSummary},
     domain::cart::{CartDivergenceKind, CartKitComponentView, CartStatus},
 };
 use crate::identity::{
@@ -145,6 +147,7 @@ use crate::shipping::{
         checkout_http::remove_cart_item,
         checkout_http::clear_cart,
         checkout_http::accept_cart_divergences,
+        checkout_http::confirm_checkout,
         shipping_http::estimate_shipping_quote,
         shipping_http::create_checkout_quote,
         shipping_http::get_melhor_envio_oauth_status,
@@ -230,6 +233,10 @@ use crate::shipping::{
             CartDivergenceDto,
             CartItemDto,
             CartResponseDto,
+            ConfirmCheckoutRequest,
+            ConfirmedOrderSummary,
+            CheckoutPaymentSessionInfo,
+            ConfirmCheckoutResponseDto,
             PackagePlan,
             EligibleShippingOption,
             EstimateShippingQuoteRequest,
