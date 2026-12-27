@@ -7,14 +7,14 @@ import { RouterLink } from '@angular/router';
   template: `
     <article class="max-w-3xl mx-auto space-y-6 bg-white rounded-lg border border-black/10 p-5 sm:p-6">
       <header class="space-y-1 border-b border-black/10 pb-3">
-        <h1 class="text-2xl font-semibold m-0">Política de Envio em Raiz Nua, Cancelamento e Devoluções</h1>
+        <h1 class="text-2xl font-semibold m-0">Política de envio em raiz nua, cancelamento e devoluções</h1>
         <p class="text-xs text-neutral-600 m-0">
           Diretrizes transparentes conforme LOG-01, LOG-10 e COM-09 (sujeitas à revisão jurídica/contábil antes da produção).
         </p>
       </header>
 
       <section class="space-y-2 text-sm text-neutral-800">
-        <h2 class="text-base font-semibold m-0">1. Envio exclusivamente em raiz nua</h2>
+        <h2 class="text-base font-semibold m-0">1. Como preparamos e enviamos as plantas</h2>
         <p class="m-0">
           Todas as suculentas comercializadas pela Ibaretama são enviadas <strong>sem terra, vaso ou substrato</strong>,
           com raízes limpas e proteção individual para transporte. Atendemos somente rotas e modalidades

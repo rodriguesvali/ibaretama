@@ -1,6 +1,4 @@
-import { Component, inject } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
-import { MatToolbarModule } from '@angular/material/toolbar';
+import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -9,139 +7,124 @@ import { BrandMark } from '../../shared/brand-mark';
 
 @Component({
   selector: 'app-admin-layout',
-  imports: [
-    RouterOutlet,
-    RouterLink,
-    RouterLinkActive,
-    MatToolbarModule,
-    MatButtonModule,
-    BrandMark,
-  ],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMark],
+  styleUrl: './admin-layout.scss',
   template: `
     <a
       href="#admin-main-content"
+      (click)="
+        $event.preventDefault(); menuOpen.set(false); content.focus(); content.scrollIntoView()
+      "
       class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#FAF7F2] focus:text-[#1E2A22] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
     >
       Pular para o painel administrativo
     </a>
 
-    <div class="min-h-screen flex flex-col bg-[#FAF7F2] text-[#1E2A22]">
-      <header class="sticky top-0 z-30 bg-[#1F392A] shadow-sm border-b border-[#31523E]">
-        <div class="max-w-6xl mx-auto">
-          <mat-toolbar
-            class="iba-admin-toolbar !h-auto min-h-16 flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+    <div class="workspace">
+      <header class="iba-admin-toolbar" (keydown.escape)="menuOpen.set(false); menu.focus()">
+        <div class="admin-top">
+          <a
+            routerLink="/admin"
+            aria-label="Ibaretama Admin — Painel"
+            (click)="menuOpen.set(false)"
           >
-            <a
-              routerLink="/admin"
-              class="no-underline text-inherit rounded-lg"
-              aria-label="Ibaretama Admin — Painel"
-            >
-              <app-brand-mark
-                title="Ibaretama"
-                subtitle="Painel Admin"
-                variant="inverted"
-                size="sm"
-              />
-            </a>
-
-            <nav aria-label="Navegação administrativa" class="flex flex-wrap items-center gap-1">
-              <a
-                mat-button
-                routerLink="/admin"
-                routerLinkActive="!bg-white/15 font-semibold"
-                [routerLinkActiveOptions]="{ exact: true }"
-                class="!rounded-full"
-              >
-                Painel
-              </a>
-              <a
-                mat-button
-                routerLink="/admin/pedidos"
-                routerLinkActive="!bg-white/15 font-semibold"
-                class="!rounded-full"
-              >
-                Pedidos
-              </a>
-              <a
-                mat-button
-                routerLink="/admin/atendimento"
-                routerLinkActive="!bg-white/15 font-semibold"
-                class="!rounded-full"
-              >
-                Atendimento
-              </a>
-              <a
-                mat-button
-                routerLink="/admin/produtos"
-                routerLinkActive="!bg-white/15 font-semibold"
-                class="!rounded-full"
-              >
-                Produtos
-              </a>
-              <a
-                mat-button
-                routerLink="/admin/estoque"
-                routerLinkActive="!bg-white/15 font-semibold"
-                class="!rounded-full"
-              >
-                Estoque
-              </a>
-              <a
-                mat-button
-                routerLink="/admin/stands"
-                routerLinkActive="!bg-white/15 font-semibold"
-                class="!rounded-full"
-              >
-                Stands
-              </a>
-              @if (auth.isAdmin()) {
-                <a
-                  mat-button
-                  routerLink="/admin/financeiro"
-                  routerLinkActive="!bg-white/15 font-semibold"
-                  data-testid="nav-admin-financial"
-                  class="!rounded-full"
-                >
-                  Financeiro
-                </a>
-                <a
-                  mat-button
-                  routerLink="/admin/usuarios"
-                  routerLinkActive="!bg-white/15 font-semibold"
-                  data-testid="nav-admin-users"
-                  class="!rounded-full"
-                >
-                  Usuários
-                </a>
-              }
-              <a mat-stroked-button routerLink="/" class="!rounded-full !ml-1">Loja</a>
-              <button mat-button type="button" (click)="logout()" class="!rounded-full">
-                Sair
-              </button>
-            </nav>
-          </mat-toolbar>
+            <app-brand-mark subtitle="Painel Admin" variant="inverted" size="sm" />
+          </a>
+          <button
+            #menu
+            type="button"
+            class="toggle"
+            aria-controls="admin-nav"
+            [attr.aria-expanded]="menuOpen()"
+            (click)="menuOpen.set(!menuOpen())"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">{{
+              menuOpen() ? 'close' : 'menu'
+            }}</span>
+            Menu
+          </button>
         </div>
-      </header>
-
-      @if (!network.isOnline()) {
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="admin-offline-banner"
-          class="bg-[#7A4F12] text-[#FAF7F2] text-xs text-center px-4 py-2 font-medium"
+        <nav
+          id="admin-nav"
+          aria-label="Navegação administrativa"
+          [class.open]="menuOpen()"
+          (click)="menuOpen.set(false)"
         >
-          Sem conexão com a internet. Operações de estoque, expedição e estorno requerem conexão
-          ativa com o servidor.
-        </div>
-      }
+          @for (entry of sections; track entry.path) {
+            <a
+              [routerLink]="entry.path"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              [routerLinkActiveOptions]="{ exact: entry.path === '/admin' }"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">{{ entry.icon }}</span>
+              {{ entry.label }}
+            </a>
+          }
+          @if (auth.isAdmin()) {
+            <a
+              routerLink="/admin/financeiro"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              data-testid="nav-admin-financial"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">account_balance</span>
+              Financeiro
+            </a>
+            <a
+              routerLink="/admin/usuarios"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              data-testid="nav-admin-users"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">manage_accounts</span>
+              Usuários
+            </a>
+          }
+          <div class="divider"></div>
+          <a routerLink="/"
+            ><span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>Loja</a
+          >
+          <button type="button" (click)="logout()">
+            <span class="material-symbols-outlined" aria-hidden="true">logout</span>Sair
+          </button>
+        </nav>
+      </header>
+      <div class="min-w-0">
+        @if (!network.isOnline()) {
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="admin-offline-banner"
+            class="bg-[#7A4F12] text-[#FAF7F2] text-xs text-center px-4 py-2 font-medium"
+          >
+            Sem conexão com a internet. Operações de estoque, expedição e estorno requerem conexão
+            ativa com o servidor.
+          </div>
+        }
 
-      <main id="admin-main-content" class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
-        <router-outlet />
-      </main>
+        <main
+          #content
+          id="admin-main-content"
+          tabindex="-1"
+          class="max-w-7xl mx-auto p-5 md:p-8 xl:p-10"
+        >
+          <router-outlet />
+        </main>
+      </div>
     </div>
   `,
 })
 export class AdminLayout {
+  protected readonly menuOpen = signal(false);
+  protected readonly sections = [
+    { path: '/admin', label: 'Painel', icon: 'storefront' },
+    { path: '/admin/pedidos', label: 'Pedidos', icon: 'local_shipping' },
+    { path: '/admin/atendimento', label: 'Atendimento', icon: 'support_agent' },
+    { path: '/admin/produtos', label: 'Produtos', icon: 'potted_plant' },
+    { path: '/admin/estoque', label: 'Estoque', icon: 'inventory_2' },
+    { path: '/admin/stands', label: 'Stands', icon: 'local_florist' },
+  ];
   protected readonly auth = inject(AuthService);
   protected readonly network = inject(NetworkStatusService);
   private readonly router = inject(Router);

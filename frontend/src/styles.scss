@@ -2,28 +2,50 @@
 // Angular Material M3 public theming + botanical design tokens (ADR-027 / UX-01..06).
 @use '@angular/material' as mat;
 
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@each $style in normal, italic {
+  @font-face {
+    font-family: 'Newsreader';
+    src: url('/fonts/newsreader-latin-standard-#{$style}.woff2') format('woff2');
+    font-weight: 200 800;
+    font-style: $style;
+    font-display: swap;
+  }
+}
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  src: url('/fonts/symbols.ttf') format('truetype');
+  font-weight: 300;
+  font-display: block;
+}
+
 :root {
   /* Botanical Brand Palette */
-  --iba-forest: #264332;
+  --iba-forest: #1e4735;
   --iba-forest-deep: #1b3225;
   --iba-forest-soft: #385c47;
   --iba-sage: #869e87;
   --iba-sage-deep: #6b856d;
   --iba-sage-mist: #eaf1ea;
-  --iba-cream: #faf7f2;
+  --iba-cream: #fdfcf8;
   --iba-linen: #f2ece1;
   --iba-card: #ffffff;
   --iba-ink: #1e2a22;
   --iba-muted: #526256;
-  --iba-border: #e2d9cb;
-  --iba-border-strong: #cdc1ae;
+  --iba-border: #e1e4d9;
+  --iba-border-strong: #b4bfae;
   --iba-terracotta: #a5514a;
   --iba-terracotta-soft: #faf0ee;
   --iba-ochre: #b78332;
   --iba-ochre-soft: #fcf5e8;
 
   /* Typography */
-  --iba-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --iba-font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --iba-font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -37,7 +59,7 @@ html {
       ),
       typography: (
         plain-family: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
-        brand-family: "'Cormorant Garamond', Georgia, serif",
+        brand-family: "'Newsreader', Georgia, serif",
       ),
       density: 0,
     )
@@ -45,7 +67,7 @@ html {
 
   /* Override M3 public system variables to align Angular Material components with Cida do Vale's botanical palette */
   --mat-sys-primary: var(--iba-forest);
-  --mat-sys-on-primary: #faf7f2;
+  --mat-sys-on-primary: #fdfcf8;
   --mat-sys-primary-container: #dde8dd;
   --mat-sys-on-primary-container: #15291d;
   --mat-sys-secondary: #546e59;
@@ -96,14 +118,11 @@ body {
   text-transform: uppercase;
 }
 
-/* Signature sage botanical hero inspired directly by @Cidadovale YouTube banner */
 .iba-hero-sage {
   background:
-    radial-gradient(circle at 88% 18%, rgba(250, 247, 242, 0.24) 0%, rgba(250, 247, 242, 0) 46%),
-    radial-gradient(circle at 12% 90%, rgba(38, 67, 50, 0.28) 0%, rgba(38, 67, 50, 0) 52%),
-    linear-gradient(135deg, #748e76 0%, #869e87 48%, #5e7962 100%);
-  color: #faf7f2;
-  box-shadow: 0 18px 40px -24px rgba(27, 50, 37, 0.45);
+    linear-gradient(#112f25a8, #112f25d9),
+    url('/garden/standard.webp') center / cover;
+  color: white;
 }
 
 /* Elevated warm botanical cards */
@@ -143,11 +162,12 @@ body {
 
 /* Material Symbols alignment */
 .material-symbols-outlined {
-  font-variation-settings:
-    'FILL' 0,
-    'wght' 400,
-    'GRAD' 0,
-    'opsz' 24;
+  font-family: 'Material Symbols Outlined';
+  font-weight: 300;
+  display: inline-block;
+  white-space: nowrap;
+  letter-spacing: normal;
+  text-transform: none;
   vertical-align: middle;
   line-height: 1;
 }
@@ -162,44 +182,153 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
-/* Public Angular Material component tokens overrides (ADR-027 safe) */
-.iba-admin-toolbar {
-  @include mat.toolbar-overrides(
-    (
-      container-background-color: #1f392a,
-      container-text-color: #faf7f2,
-    )
-  );
-  @include mat.button-overrides(
-    (
-      text-label-text-color: #ecf2ec,
-      outlined-label-text-color: #faf7f2,
-      outlined-outline-color: rgba(250, 247, 242, 0.45),
-    )
-  );
+.iba-width {
+  width: min(88%, 80rem);
+  margin-inline: auto;
+}
+main {
+  overflow-wrap: anywhere;
+}
+main h1 {
+  font: 500 clamp(2rem, 4vw, 3.15rem)/1.1 var(--iba-font-display);
+  letter-spacing: -0.035em;
+  color: var(--iba-forest-deep);
+  text-wrap: balance;
+}
+main h2 {
+  color: var(--iba-forest);
+}
+main :is(input:not([type='checkbox'], [type='radio']), select, textarea).border {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+  border-radius: 0.6rem;
+}
+main :is(form, article, section, div).bg-white.rounded-lg.border {
+  border-color: var(--iba-border);
+  border-radius: 1rem;
+}
+#admin-main-content {
+  h1 {
+    font-size: clamp(2rem, 3.2vw, 2.7rem);
+  }
+  :is(th, td) {
+    padding-block: 0.8rem;
+  }
+  tbody tr:hover {
+    background-color: var(--iba-sage-mist);
+  }
+}
+main .iba-eyebrow + h1 {
+  margin-top: 0.65rem;
+}
+.iba-input {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  font-weight: 450;
+}
+button:enabled,
+select {
+  cursor: pointer;
+}
+:target,
+main {
+  scroll-margin-top: 6rem;
+}
+footer a:focus-visible,
+.iba-admin-toolbar :focus-visible {
+  outline-color: white;
+}
+@media (max-width: 760px) {
+  .iba-width {
+    width: calc(100% - 2.5rem);
+  }
+  input.iba-input,
+  select.iba-input,
+  textarea.iba-input {
+    font-size: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-.iba-storefront-toolbar {
-  @include mat.toolbar-overrides(
-    (
-      container-background-color: transparent,
-      container-text-color: #1e2a22,
-    )
-  );
-  @include mat.button-overrides(
-    (
-      text-label-text-color: #264332,
-    )
-  );
-}
-
-.iba-hero-sage {
-  @include mat.button-overrides(
-    (
-      filled-container-color: #faf7f2,
-      filled-label-text-color: #1f392a,
-      outlined-label-text-color: #faf7f2,
-      outlined-outline-color: rgba(250, 247, 242, 0.65),
-    )
-  );
+app-storefront-home {
+  .collection {
+    padding-top: clamp(2.5rem, 4.2vw, 4.5rem);
+    display: grid;
+    gap: 1.55rem;
+    color: var(--iba-forest);
+    h2 {
+      font: 500 clamp(1.8rem, 3.4vw, 3rem)/1.1 var(--iba-font-display);
+      letter-spacing: -0.04em;
+    }
+    .all {
+      display: block;
+      white-space: nowrap;
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding-block: 0.6rem;
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.3rem;
+      }
+    }
+  }
+  .category {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: white;
+    border-radius: 1rem;
+    overflow: hidden;
+    background: #244333;
+    padding: clamp(1.2rem, 1.9vw, 2rem);
+    aspect-ratio: 1.35;
+    font: 500 clamp(1.5rem, 2.3vw, 2.2rem)/1.1 var(--iba-font-display);
+    letter-spacing: -0.025em;
+    img,
+    &::after {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: -1;
+    }
+    img {
+      transition: transform 0.6s;
+    }
+    &::after {
+      content: '';
+      background: linear-gradient(transparent 24%, #0c231ac9);
+    }
+    &:hover img {
+      transform: scale(1.055);
+    }
+    .material-symbols-outlined {
+      border-radius: 50%;
+      border: 1px solid;
+      padding: 0.4rem;
+      font-size: 1.35rem;
+    }
+  }
+  @media (max-width: 639px) {
+    .category {
+      aspect-ratio: 2;
+    }
+    .collection .all {
+      font-size: 0.78rem;
+    }
+  }
 }

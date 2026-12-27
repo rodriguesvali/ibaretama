@@ -57,6 +57,8 @@ test.describe('Ibaretama Critical Storefront & Accessibility Flows', () => {
     context,
   }) => {
     await page.goto('/');
+    // Wait for the lazy storefront to mount before disconnecting the browser.
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByTestId('offline-banner')).toHaveCount(0);
 
     await context.setOffline(true);

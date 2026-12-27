@@ -10,7 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
   template: `
     <section class="space-y-6">
       <!-- Warm botanical welcome header -->
-      <div class="rounded-2xl bg-[#F4EFE6] border border-[#E2D9CB] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+      <div class="rounded-2xl bg-[#E9EFE4] border border-[#D4DECE] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div class="space-y-1">
           <p class="iba-eyebrow text-[#5B7260] m-0">Gestão da loja · Jardim das Suculentas</p>
           <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1E2A22] m-0">
@@ -18,7 +18,7 @@ import { AuthService } from '../../core/auth/auth.service';
           </h1>
           <p class="text-sm text-[#526256] mt-1 mb-0">
             Olá, <strong class="text-[#1E2A22]">{{ auth.profile()?.full_name ?? 'equipe' }}</strong>.
-            Gerencie produtos, fotos, estoque inicial, pedidos e stands virtuais pelo celular ou computador.
+            Escolha uma área para gerenciar sua loja.
           </p>
         </div>
 
@@ -39,7 +39,7 @@ import { AuthService } from '../../core/auth/auth.service';
         }
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         <article class="iba-card iba-card-interactive p-5 flex flex-col justify-between gap-4">
           <div class="space-y-2.5">
             <div class="w-10 h-10 rounded-xl bg-[#EAF1EA] text-[#264332] flex items-center justify-center" aria-hidden="true">
@@ -49,7 +49,7 @@ import { AuthService } from '../../core/auth/auth.service';
               Pedidos, Expedição e Estornos
             </h2>
             <p class="text-sm text-[#526256] m-0 leading-relaxed">
-              Separe pedidos em raiz nua, vincule documentação obrigatória (LOG-10), contrate
+              Separe pedidos em raiz nua, vincule a documentação obrigatória, contrate
               etiquetas Melhor Envio, confirme saída física e acompanhe rastreamento.
             </p>
           </div>
@@ -65,7 +65,7 @@ import { AuthService } from '../../core/auth/auth.service';
               <span class="material-symbols-outlined text-[22px]">support_agent</span>
             </div>
             <h2 class="font-display text-2xl font-semibold text-[#1E2A22] m-0">
-              Atendimento e Outbox
+              Atendimento e e-mails
             </h2>
             <p class="text-sm text-[#526256] m-0 leading-relaxed">
               Responda tickets vinculados a pedidos, acompanhe pendências acionáveis e monitore a fila

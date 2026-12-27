@@ -45,7 +45,7 @@ import { CartService } from '../checkout/cart.service';
         }
       </a>
 
-      <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+      <div class="p-5 flex-1 flex flex-col justify-between gap-4">
         <div class="space-y-1.5">
           <div class="flex flex-wrap items-center gap-1.5">
             <span
@@ -54,7 +54,7 @@ import { CartService } from '../checkout/cart.service';
             >
               {{ badge().label }}
             </span>
-            @if (product().modality !== 'STANDARD') {
+            @if (product().modality !== 'STANDARD' && product().availability !== 'UNIQUE_AVAILABLE') {
               <span
                 class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#F2ECE1] text-[#3B4B40]"
               >
@@ -63,7 +63,7 @@ import { CartService } from '../checkout/cart.service';
             }
           </div>
 
-          <h3 class="font-display text-xl font-semibold m-0 leading-snug text-[#1E2A22]">
+          <h3 class="font-display text-2xl font-semibold m-0 pt-2 leading-snug text-[#1E2A22]">
             <a
               [routerLink]="['/produtos', product().slug]"
               class="text-inherit no-underline hover:text-[#264332] hover:underline"
@@ -80,7 +80,7 @@ import { CartService } from '../checkout/cart.service';
         <div class="pt-3 border-t border-[#EFE8DC] flex items-baseline justify-between gap-2">
           <div>
             @if (product().price_promo) {
-              <span class="text-xs text-[#857C71] line-through mr-1.5">
+              <span class="text-xs text-[#6A6055] line-through mr-1.5">
                 {{ formatPrice(product().price_regular) }}
               </span>
             }

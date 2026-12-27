@@ -14,7 +14,7 @@ import { StandsService } from '../stands/stands.service';
   template: `
     <section class="space-y-6">
       <a
-        routerLink="/"
+        routerLink="/" fragment="stands"
         class="inline-flex items-center gap-1 text-xs font-semibold text-[#264332] no-underline hover:underline"
       >
         ← Ver todos os stands
@@ -39,7 +39,7 @@ import { StandsService } from '../stands/stands.service';
             Este link não corresponde a um stand público disponível.
           </p>
           <div class="flex flex-wrap justify-center gap-2 pt-1">
-            <a mat-flat-button routerLink="/" class="!rounded-full">Ver stands ativos</a>
+            <a mat-flat-button routerLink="/" fragment="stands" class="!rounded-full">Ver stands ativos</a>
             <a mat-stroked-button routerLink="/catalogo" class="!rounded-full">Ir para o catálogo</a>
           </div>
         </div>
@@ -115,7 +115,7 @@ import { StandsService } from '../stands/stands.service';
               }}
             </p>
             <div class="flex flex-wrap gap-2">
-              <a mat-flat-button routerLink="/" class="!rounded-full">Ver outros stands ativos</a>
+              <a mat-flat-button routerLink="/" fragment="stands" class="!rounded-full">Ver outros stands ativos</a>
               <a mat-stroked-button routerLink="/catalogo" class="!rounded-full">
                 Explorar catálogo geral
               </a>

@@ -81,10 +81,10 @@ import { isRestrictedInAppWebView } from './webview-detect';
             Seu carrinho está vazio
           </p>
           <p class="text-sm text-[#526256] m-0 max-w-md mx-auto">
-            Explore os stands ativos ou o catálogo botânico para escolher suas suculentas.
+            Escolha uma suculenta no catálogo ou conheça os stands do jardim.
           </p>
           <div class="flex flex-wrap justify-center gap-2.5 pt-2">
-            <a mat-flat-button routerLink="/" class="!rounded-full !px-6">Ver stands</a>
+            <a mat-flat-button routerLink="/" fragment="stands" class="!rounded-full !px-6">Ver stands</a>
             <a mat-stroked-button routerLink="/catalogo" class="!rounded-full !px-6">
               Explorar catálogo
             </a>

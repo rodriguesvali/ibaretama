@@ -1,0 +1,78 @@
+.workspace {
+  background: #f7f8f4;
+  min-height: 100vh;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #193c2e;
+  color: white;
+  max-height: 100dvh;
+  overflow: auto;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+.admin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem 1.25rem;
+}
+nav {
+  display: none;
+}
+nav.open {
+  display: grid;
+}
+nav {
+  gap: 0.3rem;
+  padding: 0 1rem 1rem;
+}
+nav a,
+button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 44px;
+  border-radius: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  transition: background-color 0.2s;
+  &:hover {
+    background: #ffffff15;
+  }
+}
+.active {
+  background: #e5eddf;
+  font-weight: 650;
+  color: #183829;
+}
+.active:hover {
+  background: white;
+}
+.material-symbols-outlined {
+  font-size: 1.45rem;
+}
+.divider {
+  height: 1px;
+  background: #ffffff38;
+  margin: 0.75rem 0.5rem;
+}
+@media (min-width: 1024px) {
+  .workspace {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+  header {
+    height: 100dvh;
+  }
+  .admin-top {
+    padding: 2rem 1.5rem 2.5rem;
+  }
+  nav {
+    display: grid;
+  }
+  .toggle {
+    display: none;
+  }
+}
