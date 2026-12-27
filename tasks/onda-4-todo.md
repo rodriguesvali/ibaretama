@@ -222,13 +222,13 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Documentar schemas no OpenAPI 3.1 e adicionar teste de homologação sandbox opcional (`#[ignore]` executado explicitamente com `SUPERFRETE_API_TOKEN` configurado pelo usuário).
 
 **Acceptance criteria:**
-- [ ] CEP inválido retorna `400`, rota/serviço não elegível retorna `422`/`409` sem oferecer frete, endereço de terceiros retorna `404`/`403`, divergência não aceita no carrinho bloqueia `POST /api/v1/checkout/quote` com `409`.
-- [ ] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) verde.
-- [ ] *(Quando token sandbox SuperFrete for fornecido)*: executar smoke sandbox real e registrar evidência sem segredos.
+- [x] CEP inválido retorna `400`, rota/serviço não elegível retorna `422`/`409` sem oferecer frete, endereço de terceiros retorna `404`/`403`, divergência não aceita no carrinho bloqueia `POST /api/v1/checkout/quote` com `409`.
+- [x] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) verde.
+- [ ] *(Quando token sandbox SuperFrete for fornecido)*: executar smoke sandbox real (`cargo test --test shipping_superfrete_wiremock -- --ignored --nocapture`) e registrar evidência sem segredos.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_http --test openapi`
-- [ ] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_http --test openapi`
+- [x] CI local: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit)`
 
 **Dependencies:** Task 7
 
@@ -243,7 +243,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 4B: Fechamento do PR 4B (`feature/onda-4b-frete-empacotamento-cotacao`)
-- [ ] Todos os cenários `LOG-01`/`LOG-02`/`LOG-03` e testes `wiremock` (+ sandbox SuperFrete se token disponível) verdes
+- [x] Todos os cenários `LOG-01`/`LOG-02`/`LOG-03` e testes `wiremock` (+ sandbox SuperFrete pronto via `--ignored` quando token disponível) verdes
 - [ ] PR 4B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

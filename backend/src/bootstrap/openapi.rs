@@ -53,6 +53,13 @@ use crate::inventory::{
     },
 };
 use crate::shared::problem::ProblemDetails;
+use crate::shipping::{
+    adapters::inbound::http::{
+        self as shipping_http, CheckoutAddressSnapshotDto, CheckoutQuoteResponseDto,
+        CreateCheckoutQuoteRequest, EstimateShippingQuoteRequest, ShippingQuoteResponseDto,
+    },
+    domain::{eligibility::EligibleShippingOption, packaging::PackagePlan},
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -129,6 +136,8 @@ use crate::shared::problem::ProblemDetails;
         checkout_http::remove_cart_item,
         checkout_http::clear_cart,
         checkout_http::accept_cart_divergences,
+        shipping_http::estimate_shipping_quote,
+        shipping_http::create_checkout_quote,
     ),
     components(
         schemas(
@@ -206,6 +215,13 @@ use crate::shared::problem::ProblemDetails;
             CartDivergenceDto,
             CartItemDto,
             CartResponseDto,
+            PackagePlan,
+            EligibleShippingOption,
+            EstimateShippingQuoteRequest,
+            ShippingQuoteResponseDto,
+            CreateCheckoutQuoteRequest,
+            CheckoutAddressSnapshotDto,
+            CheckoutQuoteResponseDto,
         )
     ),
     tags(
@@ -219,7 +235,8 @@ use crate::shared::problem::ProblemDetails;
         (name = "stands-public", description = "Vitrines públicas de stands virtuais"),
         (name = "media", description = "Entrega pública imutável de variantes WebP"),
         (name = "inventory", description = "Operações de estoque auditadas"),
-        (name = "cart", description = "Carrinho persistente anônimo e autenticado (COM-01/02)")
+        (name = "cart", description = "Carrinho persistente anônimo e autenticado (COM-01/02)"),
+        (name = "shipping", description = "Empacotamento raiz nua, elegibilidade e cotações de frete/checkout (LOG-01..03 / COM-03)")
     )
 )]
 pub struct ApiDoc;

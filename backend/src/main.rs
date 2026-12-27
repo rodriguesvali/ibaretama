@@ -7,7 +7,7 @@ use ibaretama::{
     checkout::{
         adapters::outbound::pg_cart_repository::PgCartRepository, application::CartService,
     },
-    config::AppConfig,
+    config::{AppConfig, ShippingConfig},
     inventory::{
         adapters::outbound::pg_reservation_repository::PgReservationRepository,
         application::{
@@ -38,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let config = AppConfig::from_env()?;
+    let shipping_config = ShippingConfig::from_env()?;
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -110,6 +111,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         bind_addr = %config.bind_addr,
         swagger_enabled = config.swagger_enabled(),
         google_auth_configured = config.google_client_id.is_some(),
+        superfrete_configured = shipping_config.superfrete.is_some(),
         "ibaretama backend listening"
     );
 

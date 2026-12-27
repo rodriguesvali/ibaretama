@@ -329,3 +329,51 @@ async fn superfrete_provider_5xx_returns_provider_unavailable(pool: PgPool) {
         .unwrap_err();
     assert!(matches!(err, ShippingError::ProviderUnavailable(_)));
 }
+
+#[tokio::test]
+#[ignore = "requires live SUPERFRETE_API_TOKEN in environment for sandbox homologation"]
+async fn live_superfrete_sandbox_calculator_smoke_test() {
+    let _ = dotenvy::dotenv();
+    let cfg = ibaretama::config::ShippingConfig::from_env().expect("valid shipping config");
+    let sf = cfg
+        .superfrete
+        .expect("SUPERFRETE_API_TOKEN must be set to run live sandbox smoke test");
+
+    let adapter = SuperFreteShippingAdapter::new(sf.base_url, sf.api_token, sf.user_agent).unwrap();
+    let provider = SharedShippingProvider::new(adapter);
+
+    let pkg = ibaretama::shipping::domain::packaging::PackagePlan {
+        box_profile_id: Uuid::new_v4(),
+        box_code: "BOX-P-V1".into(),
+        box_name: "Caixa Pequena Raiz Nua (P)".into(),
+        rule_version: 1,
+        plant_count: 2,
+        net_plants_weight_grams: 260,
+        protection_weight_grams: 50,
+        tare_grams: 140,
+        gross_weight_grams: 450,
+        outer_length_cm: "20.00".into(),
+        outer_width_cm: "16.00".into(),
+        outer_height_cm: "12.00".into(),
+        used_volume_cm3: "896.00".into(),
+        usable_volume_cm3: "1890.00".into(),
+    };
+
+    let options = provider
+        .quote(
+            &ibaretama::shipping::application::ports::ShippingQuoteProviderRequest {
+                origin_postal_code: cfg.origin_postal_code,
+                destination_postal_code: "01153000".into(),
+                service_codes: vec!["1".into(), "2".into()],
+                package: pkg,
+                declared_value: Decimal::new(9990, 2),
+            },
+        )
+        .await
+        .expect("live SuperFrete sandbox quote should succeed");
+
+    assert!(
+        !options.is_empty(),
+        "expected at least one shipping option from SuperFrete sandbox"
+    );
+}

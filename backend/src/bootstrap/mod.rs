@@ -21,7 +21,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::bootstrap::config::AppConfig;
+use crate::bootstrap::config::{AppConfig, ShippingConfig};
 use crate::bootstrap::open_graph::{OpenGraphState, open_graph_routes};
 use crate::bootstrap::openapi::ApiDoc;
 use crate::catalog::adapters::{
@@ -55,6 +55,16 @@ use crate::inventory::adapters::{
     outbound::pg_repository::PgInventoryRepository,
 };
 use crate::shared::problem::{ProblemDetails, extract_request_id};
+use crate::shipping::{
+    adapters::{
+        inbound::http::{ShippingHttpState, shipping_routes},
+        outbound::{
+            pg_shipping_repository::PgShippingRepository,
+            superfrete::{SuperFreteShippingAdapter, UnconfiguredShippingProvider},
+        },
+    },
+    application::ports::SharedShippingProvider,
+};
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
@@ -80,13 +90,48 @@ pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
         None => SharedTokenVerifier::new(UnconfiguredTokenVerifier),
     };
 
-    build_router_with_verifier(db, config, verifier)
+    let shipping_config = ShippingConfig::from_env().unwrap_or_else(|err| {
+        tracing::error!(error = %err, "invalid shipping configuration; falling back to defaults");
+        ShippingConfig::default()
+    });
+    let shipping_provider = build_shipping_provider(&shipping_config);
+
+    build_router_with_providers(db, config, verifier, &shipping_config, shipping_provider)
+}
+
+pub fn build_shipping_provider(shipping_config: &ShippingConfig) -> SharedShippingProvider {
+    match &shipping_config.superfrete {
+        Some(sf) => match SuperFreteShippingAdapter::new(
+            sf.base_url.clone(),
+            sf.api_token.clone(),
+            sf.user_agent.clone(),
+        ) {
+            Ok(adapter) => SharedShippingProvider::new(adapter),
+            Err(err) => {
+                tracing::error!(error = %err, "invalid SuperFrete configuration");
+                SharedShippingProvider::new(UnconfiguredShippingProvider)
+            }
+        },
+        None => SharedShippingProvider::new(UnconfiguredShippingProvider),
+    }
 }
 
 pub fn build_router_with_verifier(
     db: PgPool,
     config: &AppConfig,
     verifier: SharedTokenVerifier,
+) -> Router {
+    let shipping_config = ShippingConfig::default();
+    let shipping_provider = SharedShippingProvider::new(UnconfiguredShippingProvider);
+    build_router_with_providers(db, config, verifier, &shipping_config, shipping_provider)
+}
+
+pub fn build_router_with_providers(
+    db: PgPool,
+    config: &AppConfig,
+    verifier: SharedTokenVerifier,
+    shipping_config: &ShippingConfig,
+    shipping_provider: SharedShippingProvider,
 ) -> Router {
     let request_id_header = HeaderName::from_static("x-request-id");
     let session_store = PostgresStore::new(db.clone());
@@ -97,6 +142,7 @@ pub fn build_router_with_verifier(
     let stand_repo = PgStandRepository::new(db.clone());
     let inventory_repo = PgInventoryRepository::new(db.clone());
     let cart_repo = PgCartRepository::new(db.clone());
+    let shipping_repo = PgShippingRepository::new(db.clone());
     let image_storage = LocalImageStorage::new(config.image_storage_path.clone());
 
     let checkout_state = CheckoutHttpState::new(
@@ -104,6 +150,14 @@ pub fn build_router_with_verifier(
         cart_repo,
         config.allowed_origins.clone(),
         config.cookie_secure,
+    );
+    let shipping_state = ShippingHttpState::new(
+        identity_repo.clone(),
+        shipping_repo,
+        shipping_provider,
+        shipping_config.origin_postal_code.clone(),
+        shipping_config.origin_state.clone(),
+        config.allowed_origins.clone(),
     );
     let identity_state = IdentityHttpState::new(
         identity_repo.clone(),
@@ -140,6 +194,7 @@ pub fn build_router_with_verifier(
         .merge(stands_admin_routes(catalog_state))
         .merge(inventory_admin_routes(inventory_state))
         .merge(cart_routes(checkout_state))
+        .merge(shipping_routes(shipping_state))
         .layer(session_layer)
         .fallback(api_not_found);
 

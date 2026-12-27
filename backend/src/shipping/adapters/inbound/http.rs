@@ -1,0 +1,377 @@
+use std::time::Duration;
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use tower_sessions::Session;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::checkout::{
+    adapters::inbound::http::extract_cart_cookie, application::ports::CartOwner,
+    domain::cart::hash_anonymous_token,
+};
+use crate::identity::adapters::{
+    inbound::{
+        csrf::verify_csrf,
+        session::{SessionPolicy, validate_and_touch_session},
+    },
+    outbound::pg_repository::PgIdentityRepository,
+};
+use crate::shared::{
+    problem::{ApiError, ProblemDetails, extract_request_id},
+    rate_limit::FixedWindowRateLimiter,
+};
+use crate::shipping::{
+    adapters::outbound::pg_shipping_repository::PgShippingRepository,
+    application::{
+        ShippingQuoteService,
+        ports::{
+            CheckoutQuoteRecord, CustomerAddressSnapshot, SharedShippingProvider,
+            ShippingQuoteRecord,
+        },
+    },
+    domain::{
+        BARE_ROOT_NOTICE, ShippingError, eligibility::EligibleShippingOption,
+        packaging::PackagePlan,
+    },
+};
+
+#[derive(Clone)]
+pub struct ShippingHttpState {
+    pub identity_repo: PgIdentityRepository,
+    pub service: ShippingQuoteService<PgShippingRepository>,
+    pub allowed_origins: Vec<String>,
+    pub session_policy: SessionPolicy,
+    pub quote_limiter: FixedWindowRateLimiter,
+}
+
+impl ShippingHttpState {
+    pub fn new(
+        identity_repo: PgIdentityRepository,
+        shipping_repo: PgShippingRepository,
+        provider: SharedShippingProvider,
+        origin_postal_code: String,
+        origin_state: String,
+        allowed_origins: Vec<String>,
+    ) -> Self {
+        Self {
+            identity_repo,
+            service: ShippingQuoteService::new(
+                shipping_repo,
+                provider,
+                origin_postal_code,
+                origin_state,
+            ),
+            allowed_origins,
+            session_policy: SessionPolicy::default(),
+            quote_limiter: FixedWindowRateLimiter::new(30, Duration::from_secs(60)),
+        }
+    }
+}
+
+pub fn shipping_routes(state: ShippingHttpState) -> Router {
+    Router::new()
+        .route("/shipping/quotes", post(estimate_shipping_quote))
+        .route("/checkout/quote", post(create_checkout_quote))
+        .with_state(state)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EstimateShippingQuoteRequest {
+    pub postal_code: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct ShippingQuoteResponseDto {
+    pub quote_id: Uuid,
+    pub origin_postal_code: String,
+    pub destination_postal_code: String,
+    pub destination_state: Option<String>,
+    pub provider_code: String,
+    pub bare_root_notice: String,
+    pub package: PackagePlan,
+    pub options: Vec<EligibleShippingOption>,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<ShippingQuoteRecord> for ShippingQuoteResponseDto {
+    fn from(r: ShippingQuoteRecord) -> Self {
+        Self {
+            quote_id: r.id,
+            origin_postal_code: r.origin_postal_code,
+            destination_postal_code: r.destination_postal_code,
+            destination_state: r.destination_state,
+            provider_code: r.provider_code,
+            bare_root_notice: BARE_ROOT_NOTICE.to_string(),
+            package: r.package,
+            options: r.options,
+            expires_at: r.expires_at,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CreateCheckoutQuoteRequest {
+    pub address_id: Uuid,
+    pub selected_service_code: String,
+    pub shipping_quote_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CheckoutAddressSnapshotDto {
+    pub id: Uuid,
+    pub recipient_name: String,
+    pub postal_code: String,
+    pub street: String,
+    pub number: String,
+    pub complement: Option<String>,
+    pub neighborhood: String,
+    pub city: String,
+    pub state: String,
+}
+
+impl From<CustomerAddressSnapshot> for CheckoutAddressSnapshotDto {
+    fn from(a: CustomerAddressSnapshot) -> Self {
+        Self {
+            id: a.id,
+            recipient_name: a.recipient_name,
+            postal_code: a.postal_code,
+            street: a.street,
+            number: a.number,
+            complement: a.complement,
+            neighborhood: a.neighborhood,
+            city: a.city,
+            state: a.state,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CheckoutQuoteResponseDto {
+    pub checkout_quote_id: Uuid,
+    pub cart_id: Uuid,
+    pub cart_version: i64,
+    pub shipping_quote_id: Uuid,
+    pub quote_hash: String,
+    pub currency: String,
+    pub items_subtotal: String,
+    pub shipping_amount: String,
+    pub total_amount: String,
+    pub bare_root_notice: String,
+    pub address: CheckoutAddressSnapshotDto,
+    pub package: PackagePlan,
+    pub selected_option: EligibleShippingOption,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<CheckoutQuoteRecord> for CheckoutQuoteResponseDto {
+    fn from(q: CheckoutQuoteRecord) -> Self {
+        Self {
+            checkout_quote_id: q.id,
+            cart_id: q.cart_id,
+            cart_version: q.cart_version,
+            shipping_quote_id: q.shipping_quote_id,
+            quote_hash: q.quote_hash,
+            currency: "BRL".to_string(),
+            items_subtotal: format!("{:.2}", q.items_subtotal),
+            shipping_amount: format!("{:.2}", q.shipping_amount),
+            total_amount: format!("{:.2}", q.total_amount),
+            bare_root_notice: BARE_ROOT_NOTICE.to_string(),
+            address: CheckoutAddressSnapshotDto::from(q.address),
+            package: q.package,
+            selected_option: q.selected_option,
+            expires_at: q.expires_at,
+            created_at: q.created_at,
+        }
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/shipping/quotes",
+    tag = "shipping",
+    request_body = EstimateShippingQuoteRequest,
+    responses(
+        (status = 200, description = "Opções elegíveis de frete estimado para o carrinho ativo (raiz nua)", body = ShippingQuoteResponseDto),
+        (status = 400, description = "CEP inválido", body = ProblemDetails),
+        (status = 403, description = "Origem ou CSRF inválido", body = ProblemDetails),
+        (status = 409, description = "Carrinho vazio ou inexistente", body = ProblemDetails),
+        (status = 422, description = "Destino/serviço não elegível ou pacote acima de 1 volume", body = ProblemDetails),
+        (status = 429, description = "Limite de cotações excedido", body = ProblemDetails),
+        (status = 503, description = "Provedor de frete indisponível", body = ProblemDetails)
+    )
+)]
+pub async fn estimate_shipping_quote(
+    State(state): State<ShippingHttpState>,
+    headers: HeaderMap,
+    session: Session,
+    Json(req): Json<EstimateShippingQuoteRequest>,
+) -> Result<Response, Response> {
+    let request_id = extract_request_id(&headers);
+    let now = Utc::now();
+
+    let owner = if let Ok(auth) =
+        validate_and_touch_session(&session, &state.identity_repo, state.session_policy, now).await
+    {
+        verify_csrf(&headers, &auth.csrf_token, &state.allowed_origins)
+            .map_err(IntoResponse::into_response)?;
+        let rate_key = format!("ship_quote:user:{}", auth.user.id.into_inner());
+        if let Err(retry_after) = state.quote_limiter.check(&rate_key) {
+            return Err(rate_limit_response(retry_after, request_id));
+        }
+        CartOwner::Customer(auth.user.id.into_inner())
+    } else {
+        if let Some(origin_header) = headers.get(header::ORIGIN) {
+            let origin = origin_header.to_str().unwrap_or_default().trim();
+            let origin_allowed = state
+                .allowed_origins
+                .iter()
+                .any(|allowed| allowed.eq_ignore_ascii_case(origin));
+            if !origin_allowed {
+                return Err(ProblemDetails::forbidden("Request origin is not allowed.")
+                    .with_request_id(request_id)
+                    .into_response());
+            }
+        }
+        let rate_key = format!("ship_quote:ip:{}", client_ip_key(&headers));
+        if let Err(retry_after) = state.quote_limiter.check(&rate_key) {
+            return Err(rate_limit_response(retry_after, request_id));
+        }
+        match extract_cart_cookie(&headers) {
+            Some(raw) => CartOwner::AnonymousTokenHash(hash_anonymous_token(&raw)),
+            None => CartOwner::AnonymousNew,
+        }
+    };
+
+    let quote = state
+        .service
+        .quote_cart_by_postal_code(&owner, &req.postal_code, None, now)
+        .await
+        .map_err(|err| map_shipping_error(err, request_id).into_response())?;
+
+    Ok(no_store_json(ShippingQuoteResponseDto::from(quote)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/checkout/quote",
+    tag = "shipping",
+    request_body = CreateCheckoutQuoteRequest,
+    responses(
+        (status = 200, description = "Oferta consolidada versionada de checkout (COM-03)", body = CheckoutQuoteResponseDto),
+        (status = 400, description = "Dados inválidos", body = ProblemDetails),
+        (status = 401, description = "Autenticação obrigatória", body = ProblemDetails),
+        (status = 403, description = "CSRF inválido", body = ProblemDetails),
+        (status = 404, description = "Endereço não encontrado para o cliente", body = ProblemDetails),
+        (status = 409, description = "Carrinho vazio ou com divergências não aceitas", body = ProblemDetails),
+        (status = 422, description = "Modalidade não elegível ou pacote acima de 1 volume", body = ProblemDetails),
+        (status = 503, description = "Provedor de frete indisponível", body = ProblemDetails)
+    )
+)]
+pub async fn create_checkout_quote(
+    State(state): State<ShippingHttpState>,
+    headers: HeaderMap,
+    session: Session,
+    Json(req): Json<CreateCheckoutQuoteRequest>,
+) -> Result<Response, Response> {
+    let request_id = extract_request_id(&headers);
+    let now = Utc::now();
+
+    let auth =
+        validate_and_touch_session(&session, &state.identity_repo, state.session_policy, now)
+            .await
+            .map_err(|_| {
+                ProblemDetails::unauthorized("Autenticacao obrigatoria para cotacao de checkout.")
+                    .with_request_id(request_id.clone())
+                    .into_response()
+            })?;
+
+    verify_csrf(&headers, &auth.csrf_token, &state.allowed_origins)
+        .map_err(IntoResponse::into_response)?;
+
+    let rate_key = format!("checkout_quote:user:{}", auth.user.id.into_inner());
+    if let Err(retry_after) = state.quote_limiter.check(&rate_key) {
+        return Err(rate_limit_response(retry_after, request_id));
+    }
+
+    let quote = state
+        .service
+        .create_checkout_quote(
+            auth.user.id.into_inner(),
+            req.address_id,
+            &req.selected_service_code,
+            req.shipping_quote_id,
+            now,
+        )
+        .await
+        .map_err(|err| map_shipping_error(err, request_id).into_response())?;
+
+    Ok(no_store_json(CheckoutQuoteResponseDto::from(quote)))
+}
+
+fn no_store_json<T: Serialize>(body: T) -> Response {
+    let mut response = (StatusCode::OK, Json(body)).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+fn client_ip_key(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("direct")
+        .to_string()
+}
+
+fn rate_limit_response(retry_after: u64, request_id: Option<String>) -> Response {
+    let mut response =
+        ProblemDetails::too_many_requests("Too many shipping quote requests; try again soon.")
+            .with_request_id(request_id)
+            .into_response();
+    if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
+        response.headers_mut().insert(header::RETRY_AFTER, value);
+    }
+    response
+}
+
+fn map_shipping_error(err: ShippingError, request_id: Option<String>) -> ApiError {
+    match err {
+        ShippingError::InvalidInput(msg) => {
+            ProblemDetails::bad_request("INVALID_SHIPPING_INPUT", msg).with_request_id(request_id)
+        }
+        ShippingError::NotFound(msg) => ProblemDetails::not_found(msg).with_request_id(request_id),
+        ShippingError::Conflict(msg) => {
+            ProblemDetails::conflict("SHIPPING_CONFLICT", msg).with_request_id(request_id)
+        }
+        ShippingError::Unprocessable(msg) => ProblemDetails::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "SHIPPING_UNPROCESSABLE",
+            "Frete indisponivel",
+            msg,
+        )
+        .with_request_id(request_id),
+        ShippingError::ProviderUnavailable(msg) => {
+            ProblemDetails::service_unavailable(msg).with_request_id(request_id)
+        }
+        ShippingError::Internal(msg) => {
+            tracing::error!(error = %msg, "internal shipping error");
+            ProblemDetails::internal_server_error().with_request_id(request_id)
+        }
+    }
+    .into()
+}

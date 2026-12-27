@@ -90,7 +90,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 5:** Criar migração `0005_shipping_quotes_and_packaging.sql` (caixas versionadas, lista positiva de rotas/serviços, cotações)
 - [x] **Task 6:** Implementar domínio puro de empacotamento volume único (`LOG-02`) e elegibilidade positiva fail-closed (`LOG-01`)
 - [x] **Task 7:** Implementar `ShippingProvider`, `SuperFreteShippingAdapter` (`POST /api/v0/calculator`, `wiremock`) e `CheckoutQuoteService` (hash + TTL ≤ 10 min)
-- [ ] **Task 8:** Expor `/api/v1/shipping/quotes` e `/api/v1/checkout/quote` + OpenAPI 3.1 + testes HTTP/wiremock (+ smoke sandbox SuperFrete)
+- [x] **Task 8:** Expor `/api/v1/shipping/quotes` e `/api/v1/checkout/quote` + OpenAPI 3.1 + testes HTTP/wiremock (+ smoke sandbox SuperFrete pronto para token)
 
 ### PR 4C — Pedidos, `ConfirmCheckout` Atômico e Pagamento Mercado Pago (`feature/onda-4c-pedidos-confirmacao-pagamentos-mp`)
 - [ ] **Task 9:** Criar migração `0006_orders_and_payments.sql` (tabelas `orders*`, `payment_*`, sequência `IBA-`, e FK em `stock_reservations.order_id`)
