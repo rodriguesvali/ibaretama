@@ -113,6 +113,52 @@ export interface OrderPaymentDto {
   can_retry_payment: boolean;
 }
 
+export interface OrderTrackingEventDto {
+  id: string;
+  status_code: string;
+  description: string;
+  location: string | null;
+  occurred_at: string;
+}
+
+export interface OrderShipmentSummaryDto {
+  id: string;
+  status: string;
+  carrier: string;
+  service_name: string;
+  tracking_code: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
+  last_tracking_sync_at: string | null;
+  tracking_events: OrderTrackingEventDto[];
+}
+
+export interface CustomerCancelRequestOutcomeDto {
+  order_id: string;
+  order_status: OrderStatus;
+  immediate_cancellation: boolean;
+  incident_id: string | null;
+  message: string;
+}
+
+export interface CustomerTicketMessageDto {
+  id: string;
+  actor_type: string;
+  body: string;
+  created_at: string;
+}
+
+export interface CustomerSupportTicketDto {
+  id: string;
+  public_protocol: string;
+  category: string;
+  subject: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+  resolution_summary: string | null;
+  created_at: string;
+  messages: CustomerTicketMessageDto[];
+}
+
 export interface OrderDetailDto {
   id: string;
   public_number: string;
@@ -136,6 +182,7 @@ export interface OrderDetailDto {
   incidents: OrderIncidentDto[];
   reservation: OrderReservationDto | null;
   payment: OrderPaymentDto | null;
+  shipment?: OrderShipmentSummaryDto | null;
 }
 
 export interface RecoveredCartItemSkipDto {

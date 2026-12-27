@@ -52,8 +52,8 @@ Plano de referência: [tasks/onda-5-plan.md](file:///workspaces/ibaretama/tasks/
 # PR 5D — Frontend Angular Mobile-First Admin Operação & Área do Cliente (`feature/onda-5d-frontend-admin-operacao-cliente`)
 
 ## Task 9: Telas Admin `/admin/pedidos`, `/admin/expedicao`, `/admin/atendimento`, `/admin/financeiro` + dashboard operacional (`UX-04`)
-- [ ] Respeitar RBAC na UI e servidor (`MANAGER` não vê custos, financeiro, CSV nem botão de autorizar estorno; `ADMIN` vê tudo).
+- [x] Respeitar RBAC na UI e servidor (`MANAGER` não vê custos, financeiro, CSV nem botão de autorizar estorno; `ADMIN` vê tudo).
 
 ## Task 10: Rastreamento e atendimento na área do cliente (`/meus-pedidos/:id`), Vitest e atualização honesta de `docs/BACKLOG.md`
-- [ ] Exibir código/eventos de rastreamento, solicitação de cancelamento/ajuda e tickets no detalhe do pedido.
-- [ ] CI completo backend + frontend + audits verde.
+- [x] Exibir código/eventos de rastreamento, solicitação de cancelamento/ajuda e tickets no detalhe do pedido.
+- [x] CI completo backend + frontend + audits verde.

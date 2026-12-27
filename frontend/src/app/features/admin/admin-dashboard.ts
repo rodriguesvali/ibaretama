@@ -19,6 +19,45 @@ import { AuthService } from '../../core/auth/auth.service';
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
+          <h2 class="text-lg font-medium m-0">Pedidos, Expedição e Estornos</h2>
+          <p class="text-sm text-neutral-600 m-0">
+            Separe pedidos em raiz nua, vincule documentação obrigatória (LOG-10), contrate
+            etiquetas Melhor Envio, confirme saída física e acompanhe rastreamento.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a mat-flat-button routerLink="/admin/pedidos">Abrir pedidos</a>
+            <a mat-stroked-button routerLink="/admin/expedicao">Expedição</a>
+          </div>
+        </article>
+
+        <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
+          <h2 class="text-lg font-medium m-0">Atendimento e Outbox</h2>
+          <p class="text-sm text-neutral-600 m-0">
+            Responda tickets vinculados a pedidos, acompanhe pendências acionáveis e monitore a fila
+            seletiva de e-mails (5 min, 30 min e 2 h).
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a mat-flat-button routerLink="/admin/atendimento">Abrir atendimento</a>
+          </div>
+        </article>
+
+        @if (auth.isAdmin()) {
+          <article
+            data-testid="dashboard-admin-financial-card"
+            class="rounded-lg border border-emerald-900/20 bg-emerald-50/40 p-4 space-y-3"
+          >
+            <h2 class="text-lg font-medium m-0">Financeiro Operacional (ADMIN)</h2>
+            <p class="text-sm text-neutral-600 m-0">
+              Acompanhe bruto, taxas, estornos, diferença de frete, margem com custo conhecido,
+              conciliação diária e exportação CSV restrita.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <a mat-flat-button routerLink="/admin/financeiro">Abrir financeiro</a>
+            </div>
+          </article>
+        }
+
+        <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
           <h2 class="text-lg font-medium m-0">Catálogo e Estoque Inicial</h2>
           <p class="text-sm text-neutral-600 m-0">
             Cadastre plantas avulsas, exemplares únicos e kits, envie fotos reais e registre a

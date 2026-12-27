@@ -23,9 +23,16 @@ import { AuthService } from '../../core/auth/auth.service';
 
           <nav aria-label="Navegação administrativa" class="flex flex-wrap items-center gap-1">
             <a mat-button routerLink="/admin">Painel</a>
+            <a mat-button routerLink="/admin/pedidos">Pedidos</a>
+            <a mat-button routerLink="/admin/atendimento">Atendimento</a>
             <a mat-button routerLink="/admin/produtos">Produtos</a>
             <a mat-button routerLink="/admin/estoque">Estoque</a>
             <a mat-button routerLink="/admin/stands">Stands</a>
+            @if (auth.isAdmin()) {
+              <a mat-button routerLink="/admin/financeiro" data-testid="nav-admin-financial">
+                Financeiro
+              </a>
+            }
             <a mat-stroked-button routerLink="/">Loja</a>
             <button mat-button type="button" (click)="logout()">Sair</button>
           </nav>

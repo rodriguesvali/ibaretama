@@ -228,4 +228,92 @@ describe('OrderDetailPage (COM-04 / COM-05 / retry-payment / recover-cart)', () 
     });
     await fixture.whenStable();
   });
+
+  it('renders customer tracking timeline and supports cancellation request and support tickets', async () => {
+    const fixture = TestBed.createComponent(OrderDetailPage);
+    fixture.detectChanges();
+
+    httpMock
+      .expectOne('/api/v1/me/orders/99999999-9999-9999-9999-999999999999')
+      .flush(
+        sampleOrder({
+          status: 'SHIPPED',
+          paid_at: '2026-12-27T15:05:00Z',
+          payment: null,
+          shipment: {
+            id: '33333333-3333-3333-3333-333333333333',
+            status: 'SHIPPED',
+            carrier: 'Correios',
+            service_name: 'SEDEX',
+            tracking_code: 'BR123456789BR',
+            shipped_at: '2026-12-27T16:00:00Z',
+            delivered_at: null,
+            last_tracking_sync_at: '2026-12-27T18:00:00Z',
+            tracking_events: [
+              {
+                id: '22222222-2222-2222-2222-222222222222',
+                status_code: 'IN_TRANSIT',
+                description: 'Objeto em transferencia para Fortaleza/CE',
+                location: 'Belo Horizonte/MG',
+                occurred_at: '2026-12-27T17:30:00Z',
+              },
+            ],
+          },
+        }),
+      );
+    await flushAsync(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tracking = el.querySelector('[data-testid="customer-tracking-section"]');
+    expect(tracking?.textContent).toContain('BR123456789BR');
+    expect(tracking?.textContent).toContain('Objeto em transferencia para Fortaleza/CE');
+
+    // Open support panel and create a ticket
+    const openSupportBtn = el.querySelector(
+      '[data-testid="open-support-panel-btn"]',
+    ) as HTMLButtonElement;
+    openSupportBtn.click();
+    httpMock
+      .expectOne('/api/v1/me/orders/99999999-9999-9999-9999-999999999999/tickets')
+      .flush({ items: [] });
+    await flushAsync(fixture);
+
+    const subjectInput = el.querySelector('[data-testid="ticket-subject-input"]') as HTMLInputElement;
+    const msgInput = el.querySelector('[data-testid="ticket-message-input"]') as HTMLTextAreaElement;
+    subjectInput.value = 'Duvida entrega';
+    subjectInput.dispatchEvent(new Event('input'));
+    msgInput.value = 'Encomenda parada na agencia';
+    msgInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const submitTicketBtn = el.querySelector(
+      '[data-testid="submit-ticket-btn"]',
+    ) as HTMLButtonElement;
+    submitTicketBtn.click();
+
+    const postTicket = httpMock.expectOne(
+      '/api/v1/me/orders/99999999-9999-9999-9999-999999999999/tickets',
+    );
+    expect(postTicket.request.method).toBe('POST');
+    postTicket.flush({
+      id: '12121212-1212-1212-1212-121212121212',
+      public_protocol: 'SUP-00000001',
+      category: 'DELIVERY_ISSUE',
+      subject: 'Duvida entrega',
+      status: 'OPEN',
+      resolution_summary: null,
+      created_at: '2026-12-27T18:10:00Z',
+      messages: [
+        {
+          id: '13131313-1313-1313-1313-131313131313',
+          actor_type: 'CUSTOMER',
+          body: 'Encomenda parada na agencia',
+          created_at: '2026-12-27T18:10:00Z',
+        },
+      ],
+    });
+    await flushAsync(fixture);
+
+    expect(el.textContent).toContain('SUP-00000001');
+  });
 });

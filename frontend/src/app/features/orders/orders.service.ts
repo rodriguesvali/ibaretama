@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import {
+  CustomerCancelRequestOutcomeDto,
+  CustomerSupportTicketDto,
   OrderDetailDto,
   OrderListResponseDto,
   RecoverOrderCartResponseDto,
@@ -50,6 +52,41 @@ export class OrdersService {
       this.http.post<RecoverOrderCartResponseDto>(
         `${API_BASE}/me/orders/${orderId}/recover-cart`,
         {},
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  async requestCancellation(
+    orderId: string,
+    reason: string,
+  ): Promise<CustomerCancelRequestOutcomeDto> {
+    return firstValueFrom(
+      this.http.post<CustomerCancelRequestOutcomeDto>(
+        `${API_BASE}/me/orders/${orderId}/cancel-request`,
+        { reason },
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  async listOrderTickets(orderId: string): Promise<{ items: CustomerSupportTicketDto[] }> {
+    return firstValueFrom(
+      this.http.get<{ items: CustomerSupportTicketDto[] }>(
+        `${API_BASE}/me/orders/${orderId}/tickets`,
+        { withCredentials: true },
+      ),
+    );
+  }
+
+  async createOrderTicket(
+    orderId: string,
+    payload: { category: string; subject: string; message: string },
+  ): Promise<CustomerSupportTicketDto> {
+    return firstValueFrom(
+      this.http.post<CustomerSupportTicketDto>(
+        `${API_BASE}/me/orders/${orderId}/tickets`,
+        payload,
         { withCredentials: true },
       ),
     );

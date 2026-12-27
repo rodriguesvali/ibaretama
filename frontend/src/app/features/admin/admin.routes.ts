@@ -1,7 +1,11 @@
 import { Routes } from '@angular/router';
 
+import { adminOnlyGuard } from '../../core/auth/auth.guards';
 import { AdminDashboard } from './admin-dashboard';
 import { AdminInventoryPage } from './inventory/admin-inventory-page';
+import { AdminFinancialPage } from './operations/admin-financial-page';
+import { AdminOrdersPage } from './operations/admin-orders-page';
+import { AdminSupportPage } from './operations/admin-support-page';
 import { AdminProductForm } from './products/admin-product-form';
 import { AdminProductsList } from './products/admin-products-list';
 import { AdminStandForm } from './stands/admin-stand-form';
@@ -18,6 +22,27 @@ export const ADMIN_ROUTES: Routes = [
         pathMatch: 'full',
         title: 'Painel — Ibaretama Admin',
         component: AdminDashboard,
+      },
+      {
+        path: 'pedidos',
+        title: 'Pedidos e Expedição — Ibaretama Admin',
+        component: AdminOrdersPage,
+      },
+      {
+        path: 'expedicao',
+        title: 'Expedição — Ibaretama Admin',
+        component: AdminOrdersPage,
+      },
+      {
+        path: 'atendimento',
+        title: 'Atendimento — Ibaretama Admin',
+        component: AdminSupportPage,
+      },
+      {
+        path: 'financeiro',
+        title: 'Financeiro — Ibaretama Admin',
+        canActivate: [adminOnlyGuard],
+        component: AdminFinancialPage,
       },
       {
         path: 'estoque',
