@@ -91,6 +91,7 @@ pub struct ClaimedRefundForExecution {
     pub requested_amount_dec: Decimal,
     pub captured_amount_dec: Decimal,
     pub was_reconciliation_retry: bool,
+    pub prior_outcome_uncertain: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1173,7 +1174,7 @@ impl PgRefundRepository {
         let mut tx = self.pool.begin().await.map_err(db_err)?;
 
         let row = sqlx::query(
-            "SELECT id, order_id, status::text AS status, requested_amount, captured_amount, authorized_by
+            "SELECT updated_at, id, order_id, status::text AS status, requested_amount, captured_amount, authorized_by
              FROM refund_requests
              WHERE id = $1
              FOR UPDATE",
@@ -1197,17 +1198,22 @@ impl PgRefundRepository {
                 "Estorno ja confirmado no provedor.".into(),
             ));
         }
-        if !status.can_transition_to(RefundRequestStatus::Processing) {
+        let last_update: DateTime<Utc> = row.get("updated_at");
+        // Allow an interrupted execution to be reconciled after its request could have ended.
+        let interrupted = status == RefundRequestStatus::Processing
+            && now - last_update >= chrono::Duration::minutes(5);
+        if !interrupted && !status.can_transition_to(RefundRequestStatus::Processing) {
             return Err(PaymentError::Conflict(format!(
                 "Estorno em estado {} nao pode iniciar execucao agora.",
                 status.as_db_str()
             )));
         }
 
-        let was_reconciliation_retry = matches!(
-            status,
-            RefundRequestStatus::Unknown | RefundRequestStatus::Failed
-        );
+        let was_reconciliation_retry = interrupted
+            || matches!(
+                status,
+                RefundRequestStatus::Unknown | RefundRequestStatus::Failed
+            );
 
         let order_id: Uuid = row.get("order_id");
         let requested_amount: Decimal = row.get("requested_amount");
@@ -1273,6 +1279,7 @@ impl PgRefundRepository {
             requested_amount_dec: requested_amount,
             captured_amount_dec: captured_amount,
             was_reconciliation_retry,
+            prior_outcome_uncertain: interrupted || status == RefundRequestStatus::Unknown,
         })
     }
 

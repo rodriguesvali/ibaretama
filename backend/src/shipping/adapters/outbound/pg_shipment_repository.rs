@@ -809,6 +809,48 @@ impl PgShipmentRepository {
         })
     }
 
+    pub async fn claim_label_purchase(
+        &self,
+        shipment_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<(), ShippingError> {
+        let claimed = sqlx::query(
+            "UPDATE shipments SET label_purchase_started_at = $2
+             WHERE id = $1 AND status = 'LABEL_PENDING'
+               AND provider_cart_id IS NULL
+               AND (label_purchase_started_at IS NULL OR label_purchase_started_at <= $2 - INTERVAL '5 minutes')",
+        )
+        .bind(shipment_id)
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .map_err(|err| ShippingError::Internal(err.to_string()))?;
+        if claimed.rows_affected() != 1 {
+            return Err(ShippingError::Conflict(
+                "A compra da etiqueta já foi iniciada.".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub async fn release_unstarted_label_purchase(
+        &self,
+        shipment_id: Uuid,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), ShippingError> {
+        sqlx::query(
+            "UPDATE shipments SET label_purchase_started_at = NULL
+             WHERE id = $1 AND status = 'LABEL_PENDING' AND provider_cart_id IS NULL
+               AND label_purchase_started_at = $2",
+        )
+        .bind(shipment_id)
+        .bind(started_at)
+        .execute(&self.pool)
+        .await
+        .map_err(|err| ShippingError::Internal(err.to_string()))?;
+        Ok(())
+    }
+
     pub async fn persist_provider_cart_id(
         &self,
         shipment_id: Uuid,
@@ -817,13 +859,14 @@ impl PgShipmentRepository {
         actual_price: Option<Decimal>,
         now: DateTime<Utc>,
     ) -> Result<(), ShippingError> {
-        sqlx::query(
+        let updated = sqlx::query(
             "UPDATE shipments
              SET provider_cart_id = $2,
                  provider_protocol = COALESCE($3, provider_protocol),
                  actual_label_cost = COALESCE($4, actual_label_cost),
                  updated_at = $5
-             WHERE id = $1",
+             WHERE id = $1 AND status = 'LABEL_PENDING' AND provider_cart_id IS NULL
+               AND label_purchase_started_at = $5",
         )
         .bind(shipment_id)
         .bind(provider_cart_id)
@@ -833,6 +876,11 @@ impl PgShipmentRepository {
         .execute(&self.pool)
         .await
         .map_err(|e| ShippingError::Internal(e.to_string()))?;
+        if updated.rows_affected() != 1 {
+            return Err(ShippingError::Conflict(
+                "A tentativa de compra da etiqueta perdeu a autorização para continuar.".into(),
+            ));
+        }
         Ok(())
     }
 

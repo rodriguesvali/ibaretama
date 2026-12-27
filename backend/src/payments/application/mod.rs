@@ -72,18 +72,13 @@ impl PaymentService {
             .ok_or_else(|| PaymentError::NotFound(format!("order {order_id} not found")))?;
 
         if ctx.order_status == OrderStatus::Paid {
-            return Ok(CheckoutPaymentSessionInfo {
-                intent_status: "APPROVED".to_string(),
-                provider_code: MERCADO_PAGO_PROVIDER_CODE.to_string(),
-                provider_mode: self.provider.mode().as_str().to_string(),
-                checkout_url: None,
-                expires_at: None,
-                retry_available: false,
-                message: Some("Pagamento ja confirmado para este pedido.".to_string()),
-            });
+            return Ok(self.approved_session());
         }
 
-        if ctx.order_status != OrderStatus::PendingPayment || ctx.reservation_status != "ACTIVE" {
+        if ctx.order_status != OrderStatus::PendingPayment
+            || ctx.reservation_status != "ACTIVE"
+            || ctx.reservation_expires_at <= now
+        {
             return Err(PaymentError::Conflict(
                 "Pedido nao esta elegivel para iniciar ou retomar pagamento.".into(),
             ));
@@ -104,56 +99,31 @@ impl PaymentService {
             });
         }
 
-        // Before creating a retry attempt (attempt_number > 1 or FAILED_INIT), reconcile with provider by external_reference! (COM-08)
-        if (ctx.next_attempt_number > 1 || ctx.intent_status == "FAILED_INIT")
-            && let Ok(verdict) = self
+        if ctx.next_attempt_number > 1 || ctx.intent_status == "FAILED_INIT" {
+            let verdict = self
                 .provider
                 .query_by_external_reference(ctx.order_id, ctx.order_created_at, now)
-                .await
-        {
-            match verdict {
-                OfficialPaymentVerdict::Approved { .. } => {
-                    self.repository
-                        .apply_official_verdict(
-                            &verdict,
-                            None,
-                            false,
-                            "Pagamento ja aprovado recuperado na conciliacao antes de nova tentativa",
-                            now,
-                        )
-                        .await?;
-                    return Ok(CheckoutPaymentSessionInfo {
-                        intent_status: "APPROVED".to_string(),
-                        provider_code: MERCADO_PAGO_PROVIDER_CODE.to_string(),
-                        provider_mode: self.provider.mode().as_str().to_string(),
-                        checkout_url: None,
-                        expires_at: None,
-                        retry_available: false,
-                        message: Some(
-                            "Pagamento ja estava aprovado no provedor e foi confirmado no pedido."
-                                .to_string(),
-                        ),
-                    });
-                }
-                OfficialPaymentVerdict::Pending { .. } => {
-                    return Ok(CheckoutPaymentSessionInfo {
-                        intent_status: "READY".to_string(),
-                        provider_code: MERCADO_PAGO_PROVIDER_CODE.to_string(),
-                        provider_mode: self.provider.mode().as_str().to_string(),
-                        checkout_url: ctx.active_attempt_checkout_url,
-                        expires_at: ctx.active_attempt_expires_at,
-                        retry_available: false,
-                        message: Some(
-                            "Existe um pagamento em processamento no provedor. Aguarde a confirmacao oficial."
-                                .to_string(),
-                        ),
-                    });
-                }
-                OfficialPaymentVerdict::DefinitivelyFailed { .. }
-                | OfficialPaymentVerdict::Uncertain { .. } => {
-                    // Safe to attempt creating a fresh checkout session for an ACTIVE reservation
+                .await?;
+            if matches!(&verdict, OfficialPaymentVerdict::Approved { external_reference, .. }
+                if external_reference == &order_id.to_string())
+            {
+                self.repository
+                    .apply_official_verdict(
+                        &verdict,
+                        None,
+                        false,
+                        "Conciliação da tentativa anterior de pagamento",
+                        now,
+                    )
+                    .await?;
+                if self.repository.is_order_paid(order_id).await? {
+                    return Ok(self.approved_session());
                 }
             }
+            // A search result alone does not establish that the previous session cannot be used.
+            return Err(PaymentError::Conflict(
+                "Pagamento em conciliação. Aguarde a confirmação antes de tentar novamente.".into(),
+            ));
         }
 
         let attempt_key = format!("ibaretama:{}:att:{}", ctx.order_id, ctx.next_attempt_number);
@@ -170,18 +140,24 @@ impl PaymentService {
             notification_url: self.notification_url.clone(),
         };
 
+        if !self
+            .repository
+            .claim_initial_attempt(&ctx, &attempt_key, now)
+            .await?
+        {
+            return Err(PaymentError::Conflict(
+                "O pagamento já está em preparação ou o prazo da reserva terminou.".into(),
+            ));
+        }
+
         match self.provider.create_checkout_session(&req).await {
             Ok(session) => {
                 self.repository
-                    .record_created_attempt(
-                        ctx.payment_intent_id,
-                        ctx.order_id,
-                        ctx.next_attempt_number,
-                        &attempt_key,
-                        &session,
-                        now,
-                    )
+                    .record_created_attempt(ctx.payment_intent_id, &attempt_key, &session, now)
                     .await?;
+                if self.repository.is_order_paid(order_id).await? {
+                    return Ok(self.approved_session());
+                }
                 Ok(CheckoutPaymentSessionInfo {
                     intent_status: "READY".to_string(),
                     provider_code: session.provider_code,
@@ -193,20 +169,23 @@ impl PaymentService {
                 })
             }
             Err(err) => {
-                let _ = self
-                    .repository
-                    .record_failed_init(
-                        ctx.payment_intent_id,
-                        ctx.order_id,
-                        ctx.next_attempt_number,
-                        &attempt_key,
-                        self.provider.mode(),
-                        &err.to_string(),
-                        now,
-                    )
-                    .await;
+                self.repository
+                    .record_failed_init(ctx.payment_intent_id, &attempt_key, &err.to_string(), now)
+                    .await?;
                 Err(err)
             }
+        }
+    }
+
+    fn approved_session(&self) -> CheckoutPaymentSessionInfo {
+        CheckoutPaymentSessionInfo {
+            intent_status: "APPROVED".to_string(),
+            provider_code: MERCADO_PAGO_PROVIDER_CODE.to_string(),
+            provider_mode: self.provider.mode().as_str().to_string(),
+            checkout_url: None,
+            expires_at: None,
+            retry_available: false,
+            message: Some("Pagamento ja confirmado para este pedido.".to_string()),
         }
     }
 
@@ -400,9 +379,6 @@ impl ReservationPaymentReconciler for PaymentReservationReconciler {
     ) -> ReconciliationOutcome {
         let now = Utc::now();
 
-        // Drain any pending verified webhooks first so webhook events converge promptly after restarts!
-        let _ = self.payment_service.drain_pending_inbox(now, 25).await;
-
         let Ok(Some(ctx)) = self
             .payment_service
             .repository
@@ -421,19 +397,56 @@ impl ReservationPaymentReconciler for PaymentReservationReconciler {
             };
         }
 
-        // Query Mercado Pago strictly outside DB locks by external_reference = order_id
-        match self
-            .payment_service
-            .provider
-            .query_by_external_reference(ctx.order_id, ctx.order_created_at, now)
-            .await
-        {
-            Ok(verdict @ OfficialPaymentVerdict::Approved { .. }) => {
+        if ctx.next_attempt_number == 1 && ctx.intent_status == "PENDING_INIT" {
+            return match self
+                .payment_service
+                .repository
+                .expire_before_payment_attempt(order_id, now)
+                .await
+            {
+                Ok(VerdictApplyOutcome::AppliedOrderCancelledAndReleased) => {
+                    ReconciliationOutcome::ConfirmedNoPaymentPossible {
+                        reason: "Reserva vencida antes de qualquer tentativa de pagamento".into(),
+                    }
+                }
+                _ => ReconciliationOutcome::UncertainOrPending {
+                    reason: "Não foi possível expirar o pedido sem tentativa de pagamento".into(),
+                    retry_after_seconds: None,
+                },
+            };
+        }
+
+        // A terminal status must identify the original session, not an unrelated payment.
+        let known_order = (ctx.next_attempt_number == 2
+            && ctx.provider_mode == crate::payments::domain::MercadoPagoMode::Orders)
+            .then_some(ctx.active_attempt_provider_reference.as_deref())
+            .flatten();
+        let verdict = match known_order {
+            Some(reference) => {
+                self.payment_service
+                    .provider
+                    .query_by_resource("order", reference)
+                    .await
+            }
+            None => {
+                self.payment_service
+                    .provider
+                    .query_by_external_reference(ctx.order_id, ctx.order_created_at, now)
+                    .await
+            }
+        };
+        match verdict {
+            Ok(
+                ref verdict @ OfficialPaymentVerdict::Approved {
+                    ref external_reference,
+                    ..
+                },
+            ) if external_reference == &order_id.to_string() => {
                 match self
                     .payment_service
                     .repository
                     .apply_official_verdict(
-                        &verdict,
+                        verdict,
                         None,
                         false,
                         "Pagamento aprovado recuperado na conciliacao periodica (COM-08)",
@@ -463,12 +476,25 @@ impl ReservationPaymentReconciler for PaymentReservationReconciler {
                     },
                 }
             }
-            Ok(verdict @ OfficialPaymentVerdict::DefinitivelyFailed { .. }) => {
+            Ok(
+                ref verdict @ OfficialPaymentVerdict::DefinitivelyFailed {
+                    provider_payment_id: Some(ref provider_id),
+                    ref external_reference,
+                    ref provider_status,
+                    ..
+                },
+            ) if known_order == Some(provider_id.as_str())
+                && external_reference == &order_id.to_string()
+                && matches!(
+                    provider_status.as_str(),
+                    "canceled" | "cancelled" | "expired"
+                ) =>
+            {
                 match self
                     .payment_service
                     .repository
                     .apply_official_verdict(
-                        &verdict,
+                        verdict,
                         None,
                         true,
                         "Conciliacao oficial confirmou ausencia de pagamento possivel (COM-08)",
@@ -490,6 +516,20 @@ impl ReservationPaymentReconciler for PaymentReservationReconciler {
                         reason: format!("falha ao cancelar pedido na conciliacao: {err}"),
                         retry_after_seconds: None,
                     },
+                }
+            }
+            Ok(OfficialPaymentVerdict::Approved { .. }) => {
+                ReconciliationOutcome::UncertainOrPending {
+                    reason: "A confirmação veio com referência de outro pedido".into(),
+                    retry_after_seconds: None,
+                }
+            }
+            Ok(OfficialPaymentVerdict::DefinitivelyFailed { .. }) => {
+                ReconciliationOutcome::UncertainOrPending {
+                    reason:
+                        "A resposta não comprova o encerramento de todas as tentativas de pagamento"
+                            .into(),
+                    retry_after_seconds: None,
                 }
             }
             Ok(OfficialPaymentVerdict::Pending {

@@ -643,6 +643,58 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
     .unwrap();
     assert_eq!(mismatch_inc, 1);
 
+    let retry_request = || {
+        Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/v1/me/orders/{order_a}/retry-payment"))
+            .header(header::COOKIE, &cookie_a)
+            .header(header::ORIGIN, "http://localhost:4200")
+            .header("x-csrf-token", &csrf_a)
+            .body(Body::empty())
+            .unwrap()
+    };
+    Mock::given(method("GET"))
+        .and(path("/v1/payments/search"))
+        .and(query_param("external_reference", order_a.to_string()))
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(1)
+        .mount(&mock_server)
+        .await;
+    assert_eq!(
+        app.clone().oneshot(retry_request()).await.unwrap().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        mock_server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|req| req.url.path() == "/checkout/preferences")
+            .count(),
+        1
+    );
+
+    Mock::given(method("GET"))
+        .and(path("/v1/payments/search"))
+        .and(query_param("external_reference", order_a.to_string()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "results": [{
+                "id": 888001,
+                "status": "approved",
+                "currency_id": "BRL",
+                "transaction_amount": 79.99,
+                "external_reference": order_a.to_string()
+            }]
+        })))
+        .up_to_n_times(1)
+        .mount(&mock_server)
+        .await;
+    assert_eq!(
+        app.clone().oneshot(retry_request()).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+
     // Now customer clicks retry-payment, and search by external_reference reveals an approved 80.00 payment -> confirms PAID without charging again!
     Mock::given(method("GET"))
         .and(path("/v1/payments/search"))
@@ -660,20 +712,7 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
         .mount(&mock_server)
         .await;
 
-    let retry_resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(format!("/api/v1/me/orders/{order_a}/retry-payment"))
-                .header(header::COOKIE, &cookie_a)
-                .header(header::ORIGIN, "http://localhost:4200")
-                .header("x-csrf-token", &csrf_a)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let retry_resp = app.clone().oneshot(retry_request()).await.unwrap();
     assert_eq!(retry_resp.status(), StatusCode::OK);
     let retry_json: Value =
         serde_json::from_slice(&retry_resp.into_body().collect().await.unwrap().to_bytes())
@@ -688,7 +727,7 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
             .unwrap();
     assert_eq!(status_a_final, "PAID");
 
-    // --- Scenario B: Real PaymentReservationReconciler expires unpaid order + late webhook recovered across worker restart! ---
+    // --- Scenario B: An empty search preserves the reservation and the inbox recovers an approved payment. ---
     let (cookie_b, csrf_b, _) = login_customer(&app, "mp-edge-b").await;
     let addr_b = create_customer_address(&app, &cookie_b, &csrf_b).await;
     let confirm_b =
@@ -697,7 +736,7 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
     let order_b = Uuid::parse_str(confirm_b["order"]["order_id"].as_str().unwrap()).unwrap();
     assert_eq!(confirm_b["payment"]["intent_status"], "READY");
 
-    // Provider confirms NO payment found for order_b
+    // Search returns no matching payments. This does not establish that the session ended.
     Mock::given(method("GET"))
         .and(path("/v1/payments/search"))
         .and(query_param("external_reference", order_b.to_string()))
@@ -717,13 +756,12 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
         .unwrap();
     assert_eq!(tick.promoted_to_reconciling, 1);
 
-    let status_b_cancelled: String =
-        sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
-            .bind(order_b)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(status_b_cancelled, "CANCELLED");
+    let status_b: String = sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
+        .bind(order_b)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status_b, "PENDING_PAYMENT");
 
     let res_b_status: String =
         sqlx::query_scalar("SELECT status::text FROM stock_reservations WHERE order_id = $1")
@@ -731,9 +769,9 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(res_b_status, "EXPIRED");
+    assert_eq!(res_b_status, "RECONCILING");
 
-    // Now a LATE webhook arrives while MP GET temporarily returns 503 -> inbox stays durable (FAILED), then worker restart drains it!
+    // Now an approval webhook arrives while MP GET temporarily returns 503 -> inbox stays durable (FAILED), then worker restart drains it!
     Mock::given(method("GET"))
         .and(path("/v1/payments/999001"))
         .respond_with(ResponseTemplate::new(503))
@@ -773,24 +811,19 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
     // Webhook MUST still return 200 OK because it was durably persisted in payment_inbox!
     assert_eq!(late_resp.status(), StatusCode::OK);
 
-    // Simulate restart: drain_pending_inbox after backoff recovers and records LATE_PAYMENT_AFTER_EXPIRATION without deducting stock!
     let drained = payment_service
         .drain_pending_inbox(Utc::now() + Duration::minutes(15), 20)
         .await
         .unwrap();
     assert_eq!(drained, 1);
+    let status_b_final: String =
+        sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
+            .bind(order_b)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(status_b_final, "PAID");
 
-    let late_inc: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM order_incidents
-         WHERE order_id = $1 AND incident_type = 'LATE_PAYMENT_AFTER_EXPIRATION' AND status = 'OPEN'",
-    )
-    .bind(order_b)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(late_inc, 1);
-
-    // Stock sold MUST remain 1 (only order_a), NEVER 2!
     let inv_svc = InventoryService::new(PgInventoryRepository::new(pool.clone()));
     let final_bal = inv_svc.get_single_balance(prod_id).await.unwrap().unwrap();
     assert_eq!(
@@ -800,7 +833,7 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
             final_bal.sold,
             final_bal.available()
         ),
-        (5, 0, 1, 4)
+        (5, 0, 2, 3)
     );
 }
 

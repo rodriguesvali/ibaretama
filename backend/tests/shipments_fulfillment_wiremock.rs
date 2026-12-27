@@ -386,6 +386,13 @@ async fn fulfillment_enforces_compliance_docs_log06_blocks_timeout_reconcile_rep
 
     Mock::given(method("GET"))
         .and(path("/api/v2/me/orders/me-cart-001"))
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/api/v2/me/orders/me-cart-001"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "id": "me-cart-001",
             "status": "released",
@@ -406,23 +413,21 @@ async fn fulfillment_enforces_compliance_docs_log06_blocks_timeout_reconcile_rep
         .await;
 
     // First call hits 504 on checkout -> returns 503 while preserving LABEL_PENDING + provider_cart_id = me-cart-001!
-    let first_label = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method(Method::POST)
-                .uri(format!("/api/v1/admin/shipments/{shipment_id}/label"))
-                .header(header::COOKIE, &mgr_cookie)
-                .header(header::ORIGIN, "http://localhost:4200")
-                .header("x-csrf-token", &mgr_csrf)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(first_label.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let label_request = || {
+        Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/v1/admin/shipments/{shipment_id}/label"))
+            .header(header::COOKIE, &mgr_cookie)
+            .header(header::ORIGIN, "http://localhost:4200")
+            .header("x-csrf-token", &mgr_csrf)
+            .body(Body::empty())
+            .unwrap()
+    };
+    for _ in 0..2 {
+        let response = app.clone().oneshot(label_request()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
 
-    // Second call reconciles via GET /api/v2/me/orders/me-cart-001 -> moves to LABEL_READY without double checkout!
     let recovered_label = app
         .clone()
         .oneshot(

@@ -418,11 +418,16 @@ impl RefundService {
                             &claimed.refund.provider_payment_id,
                         )
                         .await?;
-                    if let Some(matched) = provider_refunds.into_iter().find(|pr| {
-                        pr.status == "approved"
-                            && pr.amount.normalize() == claimed.requested_amount_dec.normalize()
-                            && !known_ids.contains(&pr.provider_refund_id)
-                    }) {
+                    let mut matches = provider_refunds.into_iter().filter(|refund| {
+                        refund.status == "approved"
+                            && refund.amount == claimed.requested_amount_dec
+                            && !known_ids.contains(&refund.provider_refund_id)
+                    });
+                    let first = matches.next();
+                    let ambiguous = matches.next().is_some();
+                    if let Some(matched) = first
+                        && !ambiguous
+                    {
                         return self
                             .refund_repo
                             .mark_refund_confirmed(
@@ -431,6 +436,16 @@ impl RefundService {
                                 &matched.status,
                                 admin_actor_id,
                                 request_id,
+                                now,
+                            )
+                            .await;
+                    }
+                    if ambiguous || claimed.prior_outcome_uncertain {
+                        return self
+                            .refund_repo
+                            .mark_refund_unknown(
+                                refund_id,
+                                "A consulta não confirmou o resultado da tentativa anterior de estorno.",
                                 now,
                             )
                             .await;

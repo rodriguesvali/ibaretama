@@ -40,6 +40,7 @@ pub struct OrderPaymentContext {
     pub intent_status: String,
     pub provider_mode: MercadoPagoMode,
     pub active_attempt_checkout_url: Option<String>,
+    pub active_attempt_provider_reference: Option<String>,
     pub active_attempt_expires_at: Option<DateTime<Utc>>,
     pub next_attempt_number: i32,
 }
@@ -89,6 +90,7 @@ impl PgPaymentRepository {
                     pi.id AS payment_intent_id, pi.status::text AS intent_status,
                     pi.provider_mode,
                     pa.checkout_url AS active_checkout_url, pa.expires_at AS active_expires_at,
+                    pa.provider_reference AS active_provider_reference,
                     COALESCE((SELECT MAX(attempt_number) FROM payment_attempts WHERE payment_intent_id = pi.id), 0)::int + 1 AS next_attempt_number
              FROM orders o
              INNER JOIN stock_reservations sr ON sr.order_id = o.id
@@ -191,6 +193,9 @@ impl PgPaymentRepository {
             active_attempt_checkout_url: row
                 .try_get("active_checkout_url")
                 .map_err(|e| PaymentError::Internal(e.to_string()))?,
+            active_attempt_provider_reference: row
+                .try_get("active_provider_reference")
+                .map_err(|err| PaymentError::Internal(err.to_string()))?,
             active_attempt_expires_at: row
                 .try_get("active_expires_at")
                 .map_err(|e| PaymentError::Internal(e.to_string()))?,
@@ -200,78 +205,101 @@ impl PgPaymentRepository {
         }))
     }
 
+    pub async fn is_order_paid(&self, order_id: Uuid) -> Result<bool, PaymentError> {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM orders WHERE id = $1 AND status = 'PAID')")
+            .bind(order_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|err| PaymentError::Internal(err.to_string()))
+    }
+
+    pub async fn claim_initial_attempt(
+        &self,
+        ctx: &OrderPaymentContext,
+        attempt_key: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, PaymentError> {
+        // The unique attempt number gives exactly one caller ownership before any provider call.
+        let claimed = sqlx::query(
+            "WITH claimed AS (
+             INSERT INTO payment_attempts (
+                id, payment_intent_id, order_id, attempt_number, idempotency_key,
+                provider_code, provider_mode, status, created_at, updated_at
+             )
+             SELECT $1, pi.id, o.id, 1, $3, pi.provider_code, pi.provider_mode, 'CREATED', $4, $4
+             FROM payment_intents pi
+             JOIN orders o ON o.id = pi.order_id
+             JOIN stock_reservations sr ON sr.order_id = o.id
+             WHERE pi.id = $2 AND pi.status = 'PENDING_INIT'
+               AND o.status = 'PENDING_PAYMENT' AND sr.status = 'ACTIVE' AND sr.expires_at > $4
+             FOR UPDATE OF sr
+             ON CONFLICT DO NOTHING
+             RETURNING id, payment_intent_id
+             )
+             UPDATE payment_intents pi
+             SET active_attempt_id = claimed.id, updated_at = $4
+             FROM claimed WHERE pi.id = claimed.payment_intent_id",
+        )
+        .bind(Uuid::new_v4())
+        .bind(ctx.payment_intent_id)
+        .bind(attempt_key)
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .map_err(|err| PaymentError::Internal(err.to_string()))?;
+
+        Ok(claimed.rows_affected() == 1)
+    }
+
     pub async fn record_created_attempt(
         &self,
         payment_intent_id: Uuid,
-        order_id: Uuid,
-        attempt_number: i32,
         idempotency_key: &str,
         session: &CreatedCheckoutSession,
         now: DateTime<Utc>,
-    ) -> Result<Uuid, PaymentError> {
+    ) -> Result<(), PaymentError> {
         let mut tx = self
             .pool
             .begin()
             .await
-            .map_err(|e| PaymentError::Internal(e.to_string()))?;
-
-        let attempt_id = Uuid::new_v4();
+            .map_err(|err| PaymentError::Internal(err.to_string()))?;
         sqlx::query(
-            "INSERT INTO payment_attempts (
-                id, payment_intent_id, order_id, attempt_number, idempotency_key,
-                provider_code, provider_mode, provider_reference, checkout_url,
-                status, expires_at, created_at, updated_at
-             ) VALUES (
-                $1, $2, $3, $4, $5,
-                $6, $7, $8, $9,
-                'PENDING'::payment_attempt_status, $10, $11, $11
-             )",
+            "UPDATE payment_intents SET status = 'READY', provider_mode = $2, updated_at = $3
+             WHERE id = $1 AND status IN ('PENDING_INIT', 'FAILED_INIT', 'READY')",
         )
-        .bind(attempt_id)
         .bind(payment_intent_id)
-        .bind(order_id)
-        .bind(attempt_number)
-        .bind(idempotency_key)
-        .bind(&session.provider_code)
         .bind(session.provider_mode.as_str())
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| PaymentError::Internal(format!("failed to update payment intent: {e}")))?;
+
+        sqlx::query(
+            "UPDATE payment_attempts
+             SET provider_reference = $2, checkout_url = $3, expires_at = $4,
+                 status = CASE WHEN status = 'CREATED' THEN 'PENDING' ELSE status END,
+                 updated_at = $5
+             WHERE idempotency_key = $1",
+        )
+        .bind(idempotency_key)
         .bind(&session.provider_reference)
         .bind(&session.checkout_url)
         .bind(session.expires_at)
         .bind(now)
         .execute(&mut *tx)
         .await
-        .map_err(|e| PaymentError::Internal(format!("failed to insert payment attempt: {e}")))?;
-
-        sqlx::query(
-            "UPDATE payment_intents
-             SET status = 'READY'::payment_intent_status,
-                 provider_mode = $2,
-                 active_attempt_id = $3,
-                 updated_at = $4
-             WHERE id = $1 AND status IN ('PENDING_INIT', 'FAILED_INIT', 'READY')",
-        )
-        .bind(payment_intent_id)
-        .bind(session.provider_mode.as_str())
-        .bind(attempt_id)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| PaymentError::Internal(format!("failed to update payment intent: {e}")))?;
+        .map_err(|e| PaymentError::Internal(format!("failed to save payment session: {e}")))?;
 
         tx.commit()
             .await
             .map_err(|e| PaymentError::Internal(e.to_string()))?;
-        Ok(attempt_id)
+        Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub async fn record_failed_init(
         &self,
         payment_intent_id: Uuid,
-        order_id: Uuid,
-        attempt_number: i32,
         idempotency_key: &str,
-        provider_mode: MercadoPagoMode,
         error_message: &str,
         now: DateTime<Utc>,
     ) -> Result<(), PaymentError> {
@@ -279,30 +307,7 @@ impl PgPaymentRepository {
             .pool
             .begin()
             .await
-            .map_err(|e| PaymentError::Internal(e.to_string()))?;
-
-        sqlx::query(
-            "INSERT INTO payment_attempts (
-                id, payment_intent_id, order_id, attempt_number, idempotency_key,
-                provider_code, provider_mode, status, last_error, created_at, updated_at
-             ) VALUES (
-                $1, $2, $3, $4, $5,
-                $6, $7, 'UNKNOWN'::payment_attempt_status, $8, $9, $9
-             ) ON CONFLICT (idempotency_key) DO UPDATE
-               SET last_error = EXCLUDED.last_error, updated_at = EXCLUDED.updated_at",
-        )
-        .bind(Uuid::new_v4())
-        .bind(payment_intent_id)
-        .bind(order_id)
-        .bind(attempt_number)
-        .bind(idempotency_key)
-        .bind(MERCADO_PAGO_PROVIDER_CODE)
-        .bind(provider_mode.as_str())
-        .bind(error_message)
-        .bind(now)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| PaymentError::Internal(e.to_string()))?;
+            .map_err(|err| PaymentError::Internal(err.to_string()))?;
 
         sqlx::query(
             "UPDATE payment_intents
@@ -310,6 +315,18 @@ impl PgPaymentRepository {
              WHERE id = $1 AND status IN ('PENDING_INIT', 'FAILED_INIT')",
         )
         .bind(payment_intent_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| PaymentError::Internal(e.to_string()))?;
+
+        sqlx::query(
+            "UPDATE payment_attempts
+             SET status = 'UNKNOWN', last_error = $2, updated_at = $3
+             WHERE idempotency_key = $1 AND status = 'CREATED'",
+        )
+        .bind(idempotency_key)
+        .bind(error_message)
         .bind(now)
         .execute(&mut *tx)
         .await
@@ -901,6 +918,21 @@ impl PgPaymentRepository {
             .await
             .map_err(|e| PaymentError::Internal(e.to_string()))?;
         Ok(VerdictApplyOutcome::AppliedOrderPaid)
+    }
+
+    pub async fn expire_before_payment_attempt(
+        &self,
+        order_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<VerdictApplyOutcome, PaymentError> {
+        self.apply_definitively_failed_in_tx(
+            order_id,
+            "no_local_attempt",
+            None,
+            "Prazo da reserva terminou antes de iniciar o pagamento",
+            now,
+        )
+        .await
     }
 
     async fn apply_definitively_failed_in_tx(

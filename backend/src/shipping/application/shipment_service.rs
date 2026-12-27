@@ -163,9 +163,8 @@ impl ShipmentService {
         let provider_cart_id = match prep.shipment.provider_cart_id.clone() {
             Some(existing_id) => {
                 // Reconcile prior timeout/uncertain attempt before touching wallet checkout!
-                if let Ok(status) = self.provider.get_order_status(&existing_id).await
-                    && status.is_purchased_or_released
-                {
+                let status = self.provider.get_order_status(&existing_id).await?;
+                if status.is_purchased_or_released {
                     let print_url = self.provider.print_existing_label(&existing_id).await?;
                     return self
                         .repository
@@ -182,9 +181,14 @@ impl ShipmentService {
                         )
                         .await;
                 }
-                existing_id
+                return Err(ShippingError::Conflict(
+                    "A compra da etiqueta está em conciliação com a transportadora.".into(),
+                ));
             }
             None => {
+                self.repository
+                    .claim_label_purchase(shipment_id, now)
+                    .await?;
                 let cart_entry = self
                     .provider
                     .add_to_cart(&CreateProviderLabelRequest {
@@ -201,7 +205,17 @@ impl ShipmentService {
                         invoice_key: prep.invoice_key,
                         items: prep.items,
                     })
-                    .await?;
+                    .await;
+                let cart_entry = match cart_entry {
+                    Ok(entry) => entry,
+                    Err(error) => {
+                        // The cart operation does not purchase a label.
+                        self.repository
+                            .release_unstarted_label_purchase(shipment_id, now)
+                            .await?;
+                        return Err(error);
+                    }
+                };
                 self.repository
                     .persist_provider_cart_id(
                         shipment_id,

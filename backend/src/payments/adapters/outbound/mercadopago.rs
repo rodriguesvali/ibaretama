@@ -488,15 +488,6 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
             });
         };
 
-        if results.is_empty() {
-            return Ok(OfficialPaymentVerdict::DefinitivelyFailed {
-                provider_payment_id: None,
-                external_reference: ext_ref,
-                provider_status: "no_payment_found".into(),
-                provider_status_detail: Some("no_attempts_for_external_reference".into()),
-            });
-        }
-
         Ok(combine_verdicts(
             results.iter().map(parse_payment_verdict),
             &ext_ref,

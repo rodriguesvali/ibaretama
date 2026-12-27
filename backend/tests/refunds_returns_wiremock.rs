@@ -490,6 +490,17 @@ async fn com09_cancellations_admin_only_refunds_reconciliation_returns_and_concu
     );
     assert_eq!(unknown_body["status"], "UNKNOWN");
 
+    // Simulate a process interruption that left the attempt in PROCESSING.
+    sqlx::query(
+        "UPDATE refund_requests
+         SET status = 'PROCESSING', updated_at = NOW() - INTERVAL '6 minutes'
+         WHERE id = $1",
+    )
+    .bind(Uuid::parse_str(&refund1_id).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Now simulate that Mercado Pago actually processed the refund despite the 502!
     // Reconciliation MUST query GET /v1/payments/mp-pay-1001/refunds FIRST and confirm WITHOUT calling POST again!
     Mock::given(method("GET"))
