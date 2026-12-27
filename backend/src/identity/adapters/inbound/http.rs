@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
@@ -13,7 +13,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tower_sessions::Session;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::checkout::{
@@ -33,7 +33,10 @@ use crate::identity::{
         },
         outbound::pg_repository::PgIdentityRepository,
     },
-    application::{IdentityService, ports::IdentityTokenVerifier},
+    application::{
+        IdentityService,
+        ports::{IdentityTokenVerifier, ListUsersFilter, UserRoleFilter},
+    },
     domain::{
         Address, AddressId, AddressInput, CustomerProfile, IdentityError, Role, User, UserId,
         UserSummary, VerifiedGoogleClaims,
@@ -552,12 +555,24 @@ pub async fn delete_address(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ListUsersQuery {
+    /// Filtro de perfil: STAFF (ADMIN+MANAGER), ADMIN, MANAGER ou CUSTOMER
+    pub role: Option<String>,
+    /// Busca por nome ou e-mail (case-insensitive)
+    pub q: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/admin/users",
     tag = "admin",
+    params(ListUsersQuery),
     responses(
-        (status = 200, description = "Lista de usuários (somente ADMIN)", body = [AdminUserDto]),
+        (status = 200, description = "Lista filtrada e paginada de usuários (somente ADMIN)", body = [AdminUserDto]),
+        (status = 400, description = "Filtro de perfil inválido", body = ProblemDetails),
         (status = 401, description = "Não autenticado", body = ProblemDetails),
         (status = 403, description = "Sem permissão ADMIN", body = ProblemDetails)
     )
@@ -566,15 +581,38 @@ pub async fn list_users(
     State(state): State<IdentityHttpState>,
     headers: HeaderMap,
     session: Session,
+    Query(query): Query<ListUsersQuery>,
 ) -> Result<Json<Vec<AdminUserDto>>, ApiError> {
     let request_id = extract_request_id(&headers);
     let auth = validate_and_touch_session(&session, &state.repo, state.session_policy, Utc::now())
         .await
         .map_err(|err| map_identity_error(err, request_id.clone()))?;
 
+    let role = match query
+        .role
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) if raw.eq_ignore_ascii_case("ALL") => None,
+        Some(raw) => Some(
+            UserRoleFilter::parse(raw)
+                .map_err(|err| map_identity_error(err, request_id.clone()))?,
+        ),
+        None => None,
+    };
+
     let users = state
         .service
-        .list_users(auth.user.role)
+        .list_users(
+            auth.user.role,
+            ListUsersFilter {
+                role,
+                query: query.q,
+                limit: query.limit.unwrap_or(50),
+                offset: query.offset.unwrap_or(0),
+            },
+        )
         .await
         .map_err(|err| map_identity_error(err, request_id))?;
 

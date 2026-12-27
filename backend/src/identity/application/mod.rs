@@ -1,6 +1,8 @@
 pub mod ports;
 
-use crate::identity::application::ports::{IdentityRepository, IdentityTokenVerifier};
+use crate::identity::application::ports::{
+    IdentityRepository, IdentityTokenVerifier, ListUsersFilter,
+};
 use crate::identity::domain::{
     Address, AddressId, AddressInput, CustomerProfile, IdentityError, Role, User, UserId,
     UserSummary,
@@ -71,11 +73,27 @@ where
             .ok_or_else(|| IdentityError::NotFound("user profile not found".into()))
     }
 
-    pub async fn list_users(&self, actor_role: Role) -> Result<Vec<UserSummary>, IdentityError> {
+    pub async fn list_users(
+        &self,
+        actor_role: Role,
+        mut filter: ListUsersFilter,
+    ) -> Result<Vec<UserSummary>, IdentityError> {
         if !actor_role.can_manage_users() {
             return Err(IdentityError::Forbidden("only ADMIN can list users".into()));
         }
-        self.repository.list_users().await
+        filter.limit = if filter.limit <= 0 {
+            50
+        } else {
+            filter.limit.min(100)
+        };
+        filter.offset = filter.offset.max(0);
+        filter.query = filter
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(ToString::to_string);
+        self.repository.list_users(&filter).await
     }
 
     pub async fn update_user_role(

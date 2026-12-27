@@ -26,7 +26,7 @@ function makeAuthStub(role: 'MANAGER' | 'ADMIN', userId = 'admin-1') {
   };
 }
 
-describe('AdminUsersPage — RBAC & Role Management (ADR-006 / LOG-07)', () => {
+describe('AdminUsersPage — RBAC, Role Filters, Search & Role Management (ADR-006 / LOG-07)', () => {
   let httpMock: HttpTestingController;
 
   afterEach(() => {
@@ -49,7 +49,7 @@ describe('AdminUsersPage — RBAC & Role Management (ADR-006 / LOG-07)', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="nav-admin-users"]')).toBeNull();
   });
 
-  it('lists users for ADMIN and promotes a CUSTOMER to MANAGER via PATCH /api/v1/admin/users/:id/role', async () => {
+  it('defaults to STAFF filter, supports filtering CUSTOMER + search, and promotes user via PATCH', async () => {
     await TestBed.configureTestingModule({
       imports: [AdminLayout, AdminUsersPage],
       providers: [
@@ -68,7 +68,8 @@ describe('AdminUsersPage — RBAC & Role Management (ADR-006 / LOG-07)', () => {
     const fixture = TestBed.createComponent(AdminUsersPage);
     fixture.detectChanges();
 
-    httpMock.expectOne('/api/v1/admin/users').flush([
+    // Initial load defaults to role=STAFF so admins/managers are separated from thousands of customers
+    httpMock.expectOne('/api/v1/admin/users?limit=50&offset=0&role=STAFF').flush([
       {
         id: 'admin-1',
         role: 'ADMIN',
@@ -77,6 +78,18 @@ describe('AdminUsersPage — RBAC & Role Management (ADR-006 / LOG-07)', () => {
         contact_email: 'cidadovale8@gmail.com',
         created_at: '2026-12-20T14:00:00Z',
       },
+    ]);
+    await flushAsync(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('[data-testid="admin-user-card"]').length).toBe(1);
+    const selfSelect = el.querySelector('[data-testid="user-role-select"]') as HTMLSelectElement;
+    expect(selfSelect.disabled).toBe(true);
+
+    // Switch to CUSTOMER filter tab
+    const custTab = el.querySelector('[data-testid="filter-role-CUSTOMER"]') as HTMLButtonElement;
+    custTab.click();
+    httpMock.expectOne('/api/v1/admin/users?limit=50&offset=0&role=CUSTOMER').flush([
       {
         id: 'cust-2',
         role: 'CUSTOMER',
@@ -88,21 +101,34 @@ describe('AdminUsersPage — RBAC & Role Management (ADR-006 / LOG-07)', () => {
     ]);
     await flushAsync(fixture);
 
-    const el = fixture.nativeElement as HTMLElement;
-    const cards = el.querySelectorAll('[data-testid="admin-user-card"]');
-    expect(cards.length).toBe(2);
+    // Search by email
+    const searchInput = el.querySelector('[data-testid="users-search-input"]') as HTMLInputElement;
+    searchInput.value = 'rodriguesvali@gmail.com';
+    searchInput.dispatchEvent(new Event('input'));
+    const form = el.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
 
-    // Self account controls are disabled
-    const selfSelect = cards[0].querySelector('[data-testid="user-role-select"]') as HTMLSelectElement;
-    expect(selfSelect.disabled).toBe(true);
+    httpMock
+      .expectOne('/api/v1/admin/users?limit=50&offset=0&role=CUSTOMER&q=rodriguesvali@gmail.com')
+      .flush([
+        {
+          id: 'cust-2',
+          role: 'CUSTOMER',
+          is_active: true,
+          full_name: 'Vali Rodrigues',
+          contact_email: 'rodriguesvali@gmail.com',
+          created_at: '2026-12-27T14:30:00Z',
+        },
+      ]);
+    await flushAsync(fixture);
 
-    // Promote second user to MANAGER
-    const targetSelect = cards[1].querySelector('[data-testid="user-role-select"]') as HTMLSelectElement;
+    // Promote customer to MANAGER
+    const targetSelect = el.querySelector('[data-testid="user-role-select"]') as HTMLSelectElement;
     targetSelect.value = 'MANAGER';
     targetSelect.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
-    const saveBtn = cards[1].querySelector('[data-testid="save-user-role-btn"]') as HTMLButtonElement;
+    const saveBtn = el.querySelector('[data-testid="save-user-role-btn"]') as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(false);
     saveBtn.click();
 
@@ -111,10 +137,13 @@ describe('AdminUsersPage — RBAC & Role Management (ADR-006 / LOG-07)', () => {
     expect(patchReq.request.body).toEqual({ role: 'MANAGER' });
     patchReq.flush({ id: 'cust-2', role: 'MANAGER', is_active: true });
 
+    // After PATCH, list refreshes cleanly
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    httpMock
+      .expectOne('/api/v1/admin/users?limit=50&offset=0&role=CUSTOMER&q=rodriguesvali@gmail.com')
+      .flush([]);
     await flushAsync(fixture);
+
     expect(el.querySelector('[data-testid="users-feedback"]')?.textContent).toContain('MANAGER');
-    expect(cards[1].querySelector('[data-testid="user-current-role"]')?.textContent?.trim()).toBe(
-      'MANAGER',
-    );
   });
 });

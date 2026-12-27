@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { firstValueFrom } from 'rxjs';
@@ -7,6 +7,8 @@ import { firstValueFrom } from 'rxjs';
 import { Role } from '../../../core/auth/auth.models';
 import { AuthService } from '../../../core/auth/auth.service';
 import { extractProblemDetail } from '../../../shared/format-brl';
+
+export type UserRoleFilter = 'STAFF' | 'ADMIN' | 'MANAGER' | 'CUSTOMER' | 'ALL';
 
 export interface AdminUserDto {
   id: string;
@@ -18,6 +20,7 @@ export interface AdminUserDto {
 }
 
 const API_BASE = '/api/v1';
+const PAGE_SIZE = 50;
 
 @Component({
   selector: 'app-admin-users-page',
@@ -37,6 +40,66 @@ const API_BASE = '/api/v1';
           Atualizar lista
         </button>
       </header>
+
+      <!-- Filtros por perfil e busca no servidor (escala para milhares de clientes) -->
+      <section
+        aria-label="Filtros de usuários"
+        class="rounded-lg border border-black/10 bg-white p-4 space-y-3"
+      >
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Filtrar por perfil">
+          @for (tab of filterTabs; track tab.value) {
+            <button
+              type="button"
+              [attr.data-testid]="'filter-role-' + tab.value"
+              [attr.aria-pressed]="roleFilter() === tab.value"
+              class="rounded-full px-3 py-1.5 text-xs font-medium border transition cursor-pointer"
+              [class.bg-emerald-900]="roleFilter() === tab.value"
+              [class.text-white]="roleFilter() === tab.value"
+              [class.border-emerald-900]="roleFilter() === tab.value"
+              [class.bg-white]="roleFilter() !== tab.value"
+              [class.text-neutral-800]="roleFilter() !== tab.value"
+              [class.border-black/20]="roleFilter() !== tab.value"
+              (click)="selectRoleFilter(tab.value)"
+            >
+              {{ tab.label }}
+            </button>
+          }
+        </div>
+
+        <form class="flex flex-col sm:flex-row gap-2" (submit)="onSearchSubmit($event)">
+          <label for="users-search-input" class="sr-only">Buscar por nome ou e-mail</label>
+          <input
+            id="users-search-input"
+            type="search"
+            data-testid="users-search-input"
+            placeholder="Buscar por nome ou e-mail (ex.: rodriguesvali@gmail.com)"
+            class="flex-1 rounded border border-black/20 px-3 py-2 text-sm"
+            [value]="searchInput()"
+            (input)="searchInput.set($any($event.target).value)"
+          />
+          <div class="flex gap-2">
+            <button
+              mat-flat-button
+              type="submit"
+              data-testid="users-search-submit"
+              [disabled]="loading()"
+            >
+              Buscar
+            </button>
+            @if (searchInput().trim() || appliedSearch()) {
+              <button
+                mat-stroked-button
+                type="button"
+                data-testid="users-search-clear"
+                [disabled]="loading()"
+                (click)="clearSearch()"
+              >
+                Limpar
+              </button>
+            }
+          </div>
+        </form>
+      </section>
 
       <div class="rounded-lg border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-950 space-y-1">
         <p class="font-semibold m-0">Matriz de perfis (ADR-006):</p>
@@ -74,7 +137,10 @@ const API_BASE = '/api/v1';
         </div>
       } @else if (users().length === 0) {
         <p class="rounded-lg border border-black/10 bg-white p-4 text-sm text-neutral-600 m-0">
-          Nenhum usuário encontrado.
+          Nenhum usuário encontrado para o filtro atual.
+          @if (roleFilter() === 'STAFF') {
+            Para localizar um cliente e promovê-lo, use a aba <strong>Clientes</strong> ou busque pelo e-mail acima.
+          }
         </p>
       } @else {
         <div class="space-y-3">
@@ -147,6 +213,31 @@ const API_BASE = '/api/v1';
             </article>
           }
         </div>
+
+        <nav
+          aria-label="Paginação de usuários"
+          class="flex items-center justify-between pt-2 text-xs text-neutral-600"
+        >
+          <span>Exibindo {{ users().length }} registro(s) nesta página</span>
+          <div class="flex gap-2">
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="loading() || offset() === 0"
+              (click)="previousPage()"
+            >
+              Anterior
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="loading() || users().length < pageSize"
+              (click)="nextPage()"
+            >
+              Próxima
+            </button>
+          </div>
+        </nav>
       }
     </section>
   `,
@@ -154,6 +245,21 @@ const API_BASE = '/api/v1';
 export class AdminUsersPage implements OnInit {
   private readonly http = inject(HttpClient);
   protected readonly auth = inject(AuthService);
+
+  protected readonly pageSize = PAGE_SIZE;
+  protected readonly filterTabs: ReadonlyArray<{ value: UserRoleFilter; label: string }> = [
+    { value: 'STAFF', label: 'Equipe (ADMIN e MANAGER)' },
+    { value: 'ADMIN', label: 'Somente ADMIN' },
+    { value: 'MANAGER', label: 'Somente MANAGER' },
+    { value: 'CUSTOMER', label: 'Clientes' },
+    { value: 'ALL', label: 'Todos' },
+  ];
+
+  // Defaults to STAFF so administrative accounts stay separated from thousands of customers
+  protected readonly roleFilter = signal<UserRoleFilter>('STAFF');
+  protected readonly searchInput = signal('');
+  protected readonly appliedSearch = signal('');
+  protected readonly offset = signal(0);
 
   protected readonly users = signal<AdminUserDto[]>([]);
   protected readonly roleDrafts = signal<Record<string, Role>>({});
@@ -166,12 +272,60 @@ export class AdminUsersPage implements OnInit {
     await this.loadUsers();
   }
 
+  protected async selectRoleFilter(role: UserRoleFilter): Promise<void> {
+    this.roleFilter.set(role);
+    this.offset.set(0);
+    await this.loadUsers();
+  }
+
+  protected async onSearchSubmit(event: Event): Promise<void> {
+    event.preventDefault();
+    const term = this.searchInput().trim();
+    this.appliedSearch.set(term);
+    // Searching by email/name switches from STAFF-only to ALL when user is looking up someone specific
+    if (term && this.roleFilter() === 'STAFF') {
+      this.roleFilter.set('ALL');
+    }
+    this.offset.set(0);
+    await this.loadUsers();
+  }
+
+  protected async clearSearch(): Promise<void> {
+    this.searchInput.set('');
+    this.appliedSearch.set('');
+    this.offset.set(0);
+    await this.loadUsers();
+  }
+
+  protected async previousPage(): Promise<void> {
+    this.offset.update((v) => Math.max(0, v - PAGE_SIZE));
+    await this.loadUsers();
+  }
+
+  protected async nextPage(): Promise<void> {
+    this.offset.update((v) => v + PAGE_SIZE);
+    await this.loadUsers();
+  }
+
   protected async loadUsers(): Promise<void> {
     this.loading.set(true);
     this.errorMessage.set(null);
     try {
+      let params = new HttpParams()
+        .set('limit', String(PAGE_SIZE))
+        .set('offset', String(this.offset()));
+      if (this.roleFilter() !== 'ALL') {
+        params = params.set('role', this.roleFilter());
+      }
+      if (this.appliedSearch()) {
+        params = params.set('q', this.appliedSearch());
+      }
+
       const list = await firstValueFrom(
-        this.http.get<AdminUserDto[]>(`${API_BASE}/admin/users`, { withCredentials: true }),
+        this.http.get<AdminUserDto[]>(`${API_BASE}/admin/users`, {
+          withCredentials: true,
+          params,
+        }),
       );
       this.users.set(list);
       const drafts: Record<string, Role> = {};
@@ -217,12 +371,10 @@ export class AdminUsersPage implements OnInit {
           { withCredentials: true },
         ),
       );
-      this.users.update((list) =>
-        list.map((item) => (item.id === user.id ? { ...item, role: targetRole } : item)),
-      );
       this.feedbackMessage.set(
         `Perfil de ${user.full_name} atualizado para ${targetRole}. As sessões ativas desse usuário foram revogadas — basta entrar novamente com o Google.`,
       );
+      await this.loadUsers();
     } catch (err) {
       this.errorMessage.set(extractProblemDetail(err));
     } finally {

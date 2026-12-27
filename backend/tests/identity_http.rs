@@ -284,6 +284,63 @@ async fn rbac_restricts_admin_users_to_admin_only_and_revokes_target_session(poo
         serde_json::from_slice(&list_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(users.len(), 3);
 
+    // Filter STAFF (ADMIN + MANAGER) excludes CUSTOMER
+    let staff_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/admin/users?role=STAFF")
+                .header(header::COOKIE, &cookie_admin)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(staff_res.status(), StatusCode::OK);
+    let staff_users: Vec<Value> =
+        serde_json::from_slice(&staff_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(staff_users.len(), 2);
+    assert!(staff_users.iter().all(|u| u["role"] != "CUSTOMER"));
+
+    // Filter CUSTOMER + search by email/name
+    let cust_search_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/admin/users?role=CUSTOMER&q=compradora")
+                .header(header::COOKIE, &cookie_admin)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cust_search_res.status(), StatusCode::OK);
+    let cust_search_users: Vec<Value> = serde_json::from_slice(
+        &cust_search_res
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes(),
+    )
+    .unwrap();
+    assert_eq!(cust_search_users.len(), 1);
+    assert_eq!(cust_search_users[0]["role"], "CUSTOMER");
+
+    // Invalid role filter -> 400 Bad Request
+    let bad_filter = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/admin/users?role=SUPERUSER")
+                .header(header::COOKIE, &cookie_admin)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_filter.status(), StatusCode::BAD_REQUEST);
+
     // ADMIN promotes CUSTOMER -> MANAGER; customer's existing session is immediately revoked
     let promote_res = app
         .clone()

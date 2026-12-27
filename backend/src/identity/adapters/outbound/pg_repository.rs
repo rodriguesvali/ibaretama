@@ -3,7 +3,7 @@ use serde_json::json;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use crate::identity::application::ports::IdentityRepository;
+use crate::identity::application::ports::{IdentityRepository, ListUsersFilter, UserRoleFilter};
 use crate::identity::domain::{
     Address, AddressId, AddressInput, CustomerProfile, IdentityError, PostalCode, ProfileId, Role,
     StateCode, User, UserId, UserSummary, VerifiedGoogleClaims,
@@ -289,14 +289,47 @@ impl IdentityRepository for PgIdentityRepository {
         result
     }
 
-    async fn list_users(&self) -> Result<Vec<UserSummary>, IdentityError> {
+    async fn list_users(
+        &self,
+        filter: &ListUsersFilter,
+    ) -> Result<Vec<UserSummary>, IdentityError> {
+        let role_filter = filter.role.map(|r| match r {
+            UserRoleFilter::Staff => "STAFF",
+            UserRoleFilter::Admin => "ADMIN",
+            UserRoleFilter::Manager => "MANAGER",
+            UserRoleFilter::Customer => "CUSTOMER",
+        });
+        let search_pattern = filter.query.as_deref().map(|q| format!("%{q}%"));
+
         let rows = sqlx::query(
             "SELECT u.id, u.role::text AS role, u.is_active, u.created_at,
                     p.full_name, p.contact_email
              FROM users u
              INNER JOIN customer_profiles p ON p.user_id = u.id
-             ORDER BY u.created_at ASC, u.id ASC",
+             WHERE (
+                 $1::text IS NULL
+                 OR ($1 = 'STAFF' AND u.role IN ('ADMIN'::user_role, 'MANAGER'::user_role))
+                 OR ($1 <> 'STAFF' AND u.role::text = $1)
+             )
+               AND (
+                 $2::text IS NULL
+                 OR p.full_name ILIKE $2
+                 OR COALESCE(p.contact_email, '') ILIKE $2
+             )
+             ORDER BY
+                 CASE u.role
+                     WHEN 'ADMIN'::user_role THEN 0
+                     WHEN 'MANAGER'::user_role THEN 1
+                     ELSE 2
+                 END ASC,
+                 u.created_at DESC,
+                 u.id ASC
+             LIMIT $3 OFFSET $4",
         )
+        .bind(role_filter)
+        .bind(search_pattern)
+        .bind(filter.limit)
+        .bind(filter.offset)
         .fetch_all(&self.pool)
         .await
         .map_err(db_err)?;
