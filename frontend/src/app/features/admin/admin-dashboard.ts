@@ -55,6 +55,20 @@ import { AuthService } from '../../core/auth/auth.service';
               <a mat-flat-button routerLink="/admin/financeiro">Abrir financeiro</a>
             </div>
           </article>
+
+          <article
+            data-testid="dashboard-admin-users-card"
+            class="rounded-lg border border-emerald-900/20 bg-emerald-50/40 p-4 space-y-3"
+          >
+            <h2 class="text-lg font-medium m-0">Usuários e Perfis (ADMIN)</h2>
+            <p class="text-sm text-neutral-600 m-0">
+              Promova contas Google para MANAGER ou ADMIN com auditoria e revogação automática de
+              sessões.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <a mat-flat-button routerLink="/admin/usuarios">Gerenciar usuários</a>
+            </div>
+          </article>
         }
 
         <article class="rounded-lg border border-black/10 bg-white p-4 space-y-3">

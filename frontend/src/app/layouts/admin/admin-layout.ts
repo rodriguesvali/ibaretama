@@ -33,6 +33,9 @@ import { NetworkStatusService } from '../../core/network/network-status.service'
               <a mat-button routerLink="/admin/financeiro" data-testid="nav-admin-financial">
                 Financeiro
               </a>
+              <a mat-button routerLink="/admin/usuarios" data-testid="nav-admin-users">
+                Usuários
+              </a>
             }
             <a mat-stroked-button routerLink="/">Loja</a>
             <button mat-button type="button" (click)="logout()">Sair</button>

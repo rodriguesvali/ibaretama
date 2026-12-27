@@ -10,6 +10,7 @@ import { AdminProductForm } from './products/admin-product-form';
 import { AdminProductsList } from './products/admin-products-list';
 import { AdminStandForm } from './stands/admin-stand-form';
 import { AdminStandsList } from './stands/admin-stands-list';
+import { AdminUsersPage } from './users/admin-users-page';
 import { AdminLayout } from '../../layouts/admin/admin-layout';
 
 export const ADMIN_ROUTES: Routes = [
@@ -43,6 +44,12 @@ export const ADMIN_ROUTES: Routes = [
         title: 'Financeiro — Ibaretama Admin',
         canActivate: [adminOnlyGuard],
         component: AdminFinancialPage,
+      },
+      {
+        path: 'usuarios',
+        title: 'Usuários — Ibaretama Admin',
+        canActivate: [adminOnlyGuard],
+        component: AdminUsersPage,
       },
       {
         path: 'estoque',
