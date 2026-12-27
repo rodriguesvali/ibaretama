@@ -9,7 +9,8 @@ use crate::orders::{
     domain::{
         OrderAddressSnapshot, OrderDetail, OrderError, OrderEventRecord, OrderIncidentRecord,
         OrderItemSnapshot, OrderKitComponentSnapshot, OrderPaymentSummary, OrderReservationSummary,
-        OrderShippingSnapshot, OrderStatus, OrderSummary,
+        OrderShipmentSummary, OrderShippingSnapshot, OrderStatus, OrderSummary,
+        OrderTrackingEventSummary,
     },
 };
 
@@ -407,6 +408,83 @@ impl OrderRepository for PgOrderRepository {
         })
         .transpose()?;
 
+        // Load customer-safe active shipment + tracking events (LOG-05: NEVER exposes actual label cost or compliance docs!)
+        let shipment = if let Some(srow) = sqlx::query(
+            "SELECT id, status::text AS status, carrier, service_name, tracking_code,
+                    shipped_at, delivered_at, last_tracking_sync_at
+             FROM shipments
+             WHERE order_id = $1 AND status <> 'CANCELLED'::shipment_status
+             LIMIT 1",
+        )
+        .bind(order_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| OrderError::Internal(format!("failed to load shipment summary: {e}")))?
+        {
+            let ship_id: Uuid = srow
+                .try_get("id")
+                .map_err(|e| OrderError::Internal(e.to_string()))?;
+            let ev_rows = sqlx::query(
+                "SELECT id, status_code, description, location, occurred_at
+                 FROM shipment_tracking_events
+                 WHERE shipment_id = $1
+                 ORDER BY occurred_at DESC, id DESC",
+            )
+            .bind(ship_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| OrderError::Internal(format!("failed to load tracking events: {e}")))?;
+
+            let mut tracking_events = Vec::with_capacity(ev_rows.len());
+            for er in ev_rows {
+                tracking_events.push(OrderTrackingEventSummary {
+                    id: er
+                        .try_get("id")
+                        .map_err(|e| OrderError::Internal(e.to_string()))?,
+                    status_code: er
+                        .try_get("status_code")
+                        .map_err(|e| OrderError::Internal(e.to_string()))?,
+                    description: er
+                        .try_get("description")
+                        .map_err(|e| OrderError::Internal(e.to_string()))?,
+                    location: er
+                        .try_get("location")
+                        .map_err(|e| OrderError::Internal(e.to_string()))?,
+                    occurred_at: er
+                        .try_get("occurred_at")
+                        .map_err(|e| OrderError::Internal(e.to_string()))?,
+                });
+            }
+
+            Some(OrderShipmentSummary {
+                id: ship_id,
+                status: srow
+                    .try_get("status")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                carrier: srow
+                    .try_get("carrier")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                service_name: srow
+                    .try_get("service_name")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                tracking_code: srow
+                    .try_get("tracking_code")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                shipped_at: srow
+                    .try_get("shipped_at")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                delivered_at: srow
+                    .try_get("delivered_at")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                last_tracking_sync_at: srow
+                    .try_get("last_tracking_sync_at")
+                    .map_err(|e| OrderError::Internal(e.to_string()))?,
+                tracking_events,
+            })
+        } else {
+            None
+        };
+
         Ok(Some(OrderDetail {
             id: row
                 .try_get("id")
@@ -465,6 +543,7 @@ impl OrderRepository for PgOrderRepository {
             incidents,
             reservation,
             payment,
+            shipment,
         }))
     }
 }

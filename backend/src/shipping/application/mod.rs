@@ -1,4 +1,6 @@
+pub mod fulfillment_ports;
 pub mod ports;
+pub mod shipment_service;
 
 use std::collections::HashMap;
 

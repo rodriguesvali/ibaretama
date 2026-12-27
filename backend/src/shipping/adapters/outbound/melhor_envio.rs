@@ -12,9 +12,15 @@ use uuid::Uuid;
 
 use crate::shipping::{
     adapters::outbound::pg_shipping_repository::PgShippingRepository,
-    application::ports::{
-        ProviderOAuthStatus, ProviderOAuthTokenRecord, ShippingOAuthTokenStore, ShippingProvider,
-        ShippingQuoteProviderRequest,
+    application::{
+        fulfillment_ports::{
+            CreateProviderLabelRequest, ProviderCartEntry, ProviderLabelResult,
+            ProviderOrderStatus, ProviderTrackingEvent, ShippingFulfillmentProvider,
+        },
+        ports::{
+            ProviderOAuthStatus, ProviderOAuthTokenRecord, ShippingOAuthTokenStore,
+            ShippingProvider, ShippingQuoteProviderRequest,
+        },
     },
     domain::{ShippingError, eligibility::RawShippingOption},
 };
@@ -611,6 +617,341 @@ impl ShippingProvider for MelhorEnvioShippingAdapter {
     }
 }
 
+impl MelhorEnvioShippingAdapter {
+    async fn send_authed_json(
+        &self,
+        method: reqwest::Method,
+        endpoint: &str,
+        payload: Option<&Value>,
+    ) -> Result<Value, ShippingError> {
+        let now = Utc::now();
+        let bearer_token = self.resolve_bearer_token(now).await?;
+        let mut resp = self
+            .execute_authed_http(method.clone(), endpoint, &bearer_token, payload)
+            .await?;
+
+        if resp.status() == reqwest::StatusCode::UNAUTHORIZED
+            && matches!(self.auth, AuthStrategy::OAuth2 { .. })
+        {
+            let refreshed = self.refresh_access_token(&bearer_token, now).await?;
+            resp = self
+                .execute_authed_http(method, endpoint, &refreshed, payload)
+                .await?;
+        }
+
+        let status = resp.status();
+        if !status.is_success() {
+            tracing::warn!(
+                provider = MELHOR_ENVIO_PROVIDER_CODE,
+                endpoint = endpoint,
+                status = %status.as_u16(),
+                "Melhor Envio fulfillment API rejected request"
+            );
+            return Err(ShippingError::ProviderUnavailable(format!(
+                "Melhor Envio retornou HTTP {} na operacao logistica.",
+                status.as_u16()
+            )));
+        }
+
+        resp.json::<Value>().await.map_err(|err| {
+            tracing::warn!(
+                provider = MELHOR_ENVIO_PROVIDER_CODE,
+                endpoint = endpoint,
+                error = %err,
+                "failed to parse Melhor Envio fulfillment JSON"
+            );
+            ShippingError::ProviderUnavailable(
+                "Resposta JSON inesperada da API de etiquetas do Melhor Envio.".into(),
+            )
+        })
+    }
+
+    async fn execute_authed_http(
+        &self,
+        method: reqwest::Method,
+        endpoint: &str,
+        bearer_token: &str,
+        payload: Option<&Value>,
+    ) -> Result<reqwest::Response, ShippingError> {
+        let mut req = self
+            .client
+            .request(method, endpoint)
+            .bearer_auth(bearer_token)
+            .header(reqwest::header::USER_AGENT, &self.user_agent)
+            .header(reqwest::header::ACCEPT, "application/json");
+        if let Some(body) = payload {
+            req = req.json(body);
+        }
+        req.send().await.map_err(|err| {
+            tracing::warn!(
+                provider = MELHOR_ENVIO_PROVIDER_CODE,
+                endpoint = endpoint,
+                is_timeout = err.is_timeout(),
+                "Melhor Envio fulfillment HTTP request failed"
+            );
+            ShippingError::ProviderUnavailable(
+                "Falha de comunicacao com o Melhor Envio; concilie antes de tentar novamente."
+                    .into(),
+            )
+        })
+    }
+}
+
+impl ShippingFulfillmentProvider for MelhorEnvioShippingAdapter {
+    fn provider_code(&self) -> &'static str {
+        MELHOR_ENVIO_PROVIDER_CODE
+    }
+
+    async fn add_to_cart(
+        &self,
+        req: &CreateProviderLabelRequest,
+    ) -> Result<ProviderCartEntry, ShippingError> {
+        let endpoint = format!("{}/api/v2/me/cart", self.base_url);
+        let service_id: Value = req
+            .service_code
+            .parse::<i64>()
+            .map(Value::from)
+            .unwrap_or_else(|_| Value::String(req.service_code.clone()));
+        let weight_kg = Decimal::new(i64::from(req.weight_grams), 3);
+        let weight_num: Value =
+            serde_json::from_str(&format!("{weight_kg:.3}")).unwrap_or_else(|_| json!(0.3));
+        let len_num: Value =
+            serde_json::from_str(&format!("{:.2}", req.length_cm)).unwrap_or_else(|_| json!(20));
+        let wid_num: Value =
+            serde_json::from_str(&format!("{:.2}", req.width_cm)).unwrap_or_else(|_| json!(16));
+        let hgt_num: Value =
+            serde_json::from_str(&format!("{:.2}", req.height_cm)).unwrap_or_else(|_| json!(12));
+        let declared_num: Value = serde_json::from_str(&format!("{:.2}", req.declared_value))
+            .unwrap_or_else(|_| json!(10));
+
+        let products: Vec<Value> = req
+            .items
+            .iter()
+            .map(|i| {
+                let val_num: Value = serde_json::from_str(&format!("{:.2}", i.unitary_value))
+                    .unwrap_or_else(|_| json!(10));
+                json!({
+                    "name": i.name,
+                    "quantity": i.quantity,
+                    "unitary_value": val_num,
+                })
+            })
+            .collect();
+
+        let mut options = json!({
+            "insurance_value": declared_num,
+            "receipt": false,
+            "own_hand": false,
+            "non_commercial": req.invoice_key.is_none(),
+            "platform": "Ibaretama",
+            "tags": [{ "tag": req.order_public_number, "url": null }]
+        });
+        if let Some(inv_key) = req.invoice_key.as_deref().filter(|s| !s.trim().is_empty()) {
+            options["invoice"] = json!({ "key": inv_key.trim() });
+        }
+
+        let payload = json!({
+            "service": service_id,
+            "from": {
+                "postal_code": req.origin_postal_code,
+            },
+            "to": {
+                "name": req.destination.recipient_name,
+                "postal_code": req.destination.postal_code,
+                "address": req.destination.street,
+                "number": req.destination.number,
+                "complement": req.destination.complement,
+                "district": req.destination.neighborhood,
+                "city": req.destination.city,
+                "state_abbr": req.destination.state,
+                "country_id": "BR",
+            },
+            "products": products,
+            "volumes": [{
+                "height": hgt_num,
+                "width": wid_num,
+                "length": len_num,
+                "weight": weight_num,
+            }],
+            "options": options,
+        });
+
+        let body = self
+            .send_authed_json(reqwest::Method::POST, &endpoint, Some(&payload))
+            .await?;
+
+        let cart_id = body["id"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ShippingError::ProviderUnavailable(
+                    "Resposta do carrinho Melhor Envio sem identificador de etiqueta.".into(),
+                )
+            })?
+            .to_string();
+
+        Ok(ProviderCartEntry {
+            provider_cart_id: cart_id,
+            provider_protocol: body["protocol"].as_str().map(ToString::to_string),
+            actual_price: body.get("price").and_then(parse_decimal_value),
+        })
+    }
+
+    async fn checkout_and_generate_label(
+        &self,
+        provider_cart_id: &str,
+    ) -> Result<ProviderLabelResult, ShippingError> {
+        let checkout_url = format!("{}/api/v2/me/shipment/checkout", self.base_url);
+        let checkout_body = self
+            .send_authed_json(
+                reqwest::Method::POST,
+                &checkout_url,
+                Some(&json!({ "orders": [provider_cart_id] })),
+            )
+            .await?;
+
+        let generate_url = format!("{}/api/v2/me/shipment/generate", self.base_url);
+        let _ = self
+            .send_authed_json(
+                reqwest::Method::POST,
+                &generate_url,
+                Some(&json!({ "orders": [provider_cart_id] })),
+            )
+            .await?;
+
+        let label_url = self.print_existing_label(provider_cart_id).await?;
+        let status = self.get_order_status(provider_cart_id).await.ok();
+
+        let purchase_price = checkout_body["purchase"]["orders"]
+            .as_array()
+            .and_then(|arr| arr.first())
+            .and_then(|o| o.get("price"))
+            .and_then(parse_decimal_value)
+            .or_else(|| status.as_ref().and_then(|s| s.actual_price));
+
+        Ok(ProviderLabelResult {
+            provider_cart_id: provider_cart_id.to_string(),
+            provider_protocol: checkout_body["purchase"]["protocol"]
+                .as_str()
+                .map(ToString::to_string),
+            tracking_code: status.and_then(|s| s.tracking_code),
+            label_url,
+            actual_price: purchase_price,
+        })
+    }
+
+    async fn print_existing_label(&self, provider_cart_id: &str) -> Result<String, ShippingError> {
+        let print_url = format!("{}/api/v2/me/shipment/print", self.base_url);
+        let body = self
+            .send_authed_json(
+                reqwest::Method::POST,
+                &print_url,
+                Some(&json!({ "mode": "private", "orders": [provider_cart_id] })),
+            )
+            .await?;
+
+        body["url"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .ok_or_else(|| {
+                ShippingError::ProviderUnavailable(
+                    "Resposta de impressao do Melhor Envio nao retornou URL da etiqueta.".into(),
+                )
+            })
+    }
+
+    async fn get_order_status(
+        &self,
+        provider_cart_id: &str,
+    ) -> Result<ProviderOrderStatus, ShippingError> {
+        let url = format!("{}/api/v2/me/orders/{provider_cart_id}", self.base_url);
+        let body = self
+            .send_authed_json(reqwest::Method::GET, &url, None)
+            .await?;
+
+        let raw_status = body["status"]
+            .as_str()
+            .unwrap_or("unknown")
+            .trim()
+            .to_ascii_lowercase();
+        let tracking_code = body["tracking"]
+            .as_str()
+            .or_else(|| body["self_tracking"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let actual_price = body.get("price").and_then(parse_decimal_value);
+        let delivered_at = body["delivered_at"]
+            .as_str()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&Utc));
+
+        let mut events = Vec::new();
+        if let Some(arr) = body["tracking_events"].as_array() {
+            for ev in arr {
+                let occurred = ev["occurred_at"]
+                    .as_str()
+                    .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                    .map(|dt| dt.with_timezone(&Utc))
+                    .unwrap_or_else(Utc::now);
+                events.push(ProviderTrackingEvent {
+                    status_code: ev["status_code"]
+                        .as_str()
+                        .unwrap_or(&raw_status)
+                        .to_string(),
+                    description: ev["description"]
+                        .as_str()
+                        .unwrap_or("Atualizacao da transportadora")
+                        .to_string(),
+                    location: ev["location"].as_str().map(ToString::to_string),
+                    occurred_at: occurred,
+                });
+            }
+        }
+
+        let is_delivered = raw_status == "delivered" || delivered_at.is_some();
+        let is_posted = is_delivered || raw_status == "posted";
+        let is_purchased_or_released =
+            is_posted || raw_status == "released" || raw_status == "generated";
+        let is_cancelled = raw_status == "canceled" || raw_status == "cancelled";
+
+        Ok(ProviderOrderStatus {
+            provider_cart_id: provider_cart_id.to_string(),
+            provider_status: raw_status,
+            tracking_code,
+            is_purchased_or_released,
+            is_posted,
+            is_delivered,
+            is_cancelled,
+            delivered_at,
+            actual_price,
+            events,
+        })
+    }
+
+    async fn cancel_label(
+        &self,
+        provider_cart_id: &str,
+        reason: &str,
+    ) -> Result<(), ShippingError> {
+        let cancel_url = format!("{}/api/v2/me/shipment/cancel", self.base_url);
+        let payload = json!({
+            "order": {
+                "id": provider_cart_id,
+                "reason_id": "2",
+                "description": reason,
+            }
+        });
+        let _ = self
+            .send_authed_json(reqwest::Method::POST, &cancel_url, Some(&payload))
+            .await?;
+        Ok(())
+    }
+}
+
 /// Safe fail-closed provider used when Melhor Envio credentials are not configured in `.env`.
 #[derive(Debug, Clone, Default)]
 pub struct UnconfiguredShippingProvider;
@@ -627,6 +968,55 @@ impl ShippingProvider for UnconfiguredShippingProvider {
         Err(ShippingError::ProviderUnavailable(
             "Cotacao de frete indisponivel: credenciais do Melhor Envio nao configuradas neste ambiente."
                 .into(),
+        ))
+    }
+}
+
+impl ShippingFulfillmentProvider for UnconfiguredShippingProvider {
+    fn provider_code(&self) -> &'static str {
+        MELHOR_ENVIO_PROVIDER_CODE
+    }
+
+    async fn add_to_cart(
+        &self,
+        _req: &CreateProviderLabelRequest,
+    ) -> Result<ProviderCartEntry, ShippingError> {
+        Err(ShippingError::ProviderUnavailable(
+            "Emissao de etiqueta indisponivel: Melhor Envio nao configurado.".into(),
+        ))
+    }
+
+    async fn checkout_and_generate_label(
+        &self,
+        _provider_cart_id: &str,
+    ) -> Result<ProviderLabelResult, ShippingError> {
+        Err(ShippingError::ProviderUnavailable(
+            "Emissao de etiqueta indisponivel: Melhor Envio nao configurado.".into(),
+        ))
+    }
+
+    async fn print_existing_label(&self, _provider_cart_id: &str) -> Result<String, ShippingError> {
+        Err(ShippingError::ProviderUnavailable(
+            "Impressao de etiqueta indisponivel: Melhor Envio nao configurado.".into(),
+        ))
+    }
+
+    async fn get_order_status(
+        &self,
+        _provider_cart_id: &str,
+    ) -> Result<ProviderOrderStatus, ShippingError> {
+        Err(ShippingError::ProviderUnavailable(
+            "Rastreamento indisponivel: Melhor Envio nao configurado.".into(),
+        ))
+    }
+
+    async fn cancel_label(
+        &self,
+        _provider_cart_id: &str,
+        _reason: &str,
+    ) -> Result<(), ShippingError> {
+        Err(ShippingError::ProviderUnavailable(
+            "Cancelamento de etiqueta indisponivel: Melhor Envio nao configurado.".into(),
         ))
     }
 }

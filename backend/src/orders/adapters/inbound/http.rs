@@ -30,7 +30,7 @@ use crate::orders::{
     domain::{
         OrderAddressSnapshot, OrderDetail, OrderError, OrderEventRecord, OrderIncidentRecord,
         OrderItemSnapshot, OrderKitComponentSnapshot, OrderPaymentSummary, OrderReservationSummary,
-        OrderShippingSnapshot, OrderStatus, OrderSummary, RecoverCartOutcome,
+        OrderShipmentSummary, OrderShippingSnapshot, OrderStatus, OrderSummary, RecoverCartOutcome,
         RecoveredCartItemSkip,
     },
 };
@@ -295,6 +295,7 @@ pub struct OrderDetailDto {
     pub incidents: Vec<OrderIncidentDto>,
     pub reservation: Option<OrderReservationDto>,
     pub payment: Option<OrderPaymentDto>,
+    pub shipment: Option<OrderShipmentSummary>,
 }
 
 impl From<OrderDetail> for OrderDetailDto {
@@ -326,6 +327,7 @@ impl From<OrderDetail> for OrderDetailDto {
                 .collect(),
             reservation: d.reservation.map(OrderReservationDto::from),
             payment: d.payment.map(OrderPaymentDto::from),
+            shipment: d.shipment,
         }
     }
 }

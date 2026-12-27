@@ -187,6 +187,29 @@ pub struct OrderSummary {
     pub cancelled_at: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct OrderTrackingEventSummary {
+    pub id: Uuid,
+    pub status_code: String,
+    pub description: String,
+    pub location: Option<String>,
+    pub occurred_at: DateTime<Utc>,
+}
+
+/// Customer-safe active shipment summary (LOG-05). Never exposes actual label cost or internal compliance docs.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct OrderShipmentSummary {
+    pub id: Uuid,
+    pub status: String,
+    pub carrier: String,
+    pub service_name: String,
+    pub tracking_code: Option<String>,
+    pub shipped_at: Option<DateTime<Utc>>,
+    pub delivered_at: Option<DateTime<Utc>>,
+    pub last_tracking_sync_at: Option<DateTime<Utc>>,
+    pub tracking_events: Vec<OrderTrackingEventSummary>,
+}
+
 #[derive(Debug, Clone)]
 pub struct OrderDetail {
     pub id: Uuid,
@@ -214,6 +237,7 @@ pub struct OrderDetail {
     pub incidents: Vec<OrderIncidentRecord>,
     pub reservation: Option<OrderReservationSummary>,
     pub payment: Option<OrderPaymentSummary>,
+    pub shipment: Option<OrderShipmentSummary>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

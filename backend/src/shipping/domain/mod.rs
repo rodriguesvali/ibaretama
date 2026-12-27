@@ -1,5 +1,6 @@
 pub mod eligibility;
 pub mod packaging;
+pub mod shipment;
 
 use chrono::{DateTime, Duration, Utc};
 use thiserror::Error;

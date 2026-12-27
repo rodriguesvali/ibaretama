@@ -360,6 +360,27 @@ impl InventoryBalances {
             self.sold_deficit,
         )
     }
+
+    /// DOM-07 / LOG-04: Physical shipment handoff reduces physical and sold equally, once, without changing available.
+    pub fn apply_shipment(self, quantity: i32) -> Result<Self, InventoryError> {
+        if quantity <= 0 {
+            return Err(InventoryError::InvalidInput(
+                "shipment quantity must be positive".into(),
+            ));
+        }
+        if self.sold < quantity || self.physical < quantity {
+            return Err(InventoryError::Conflict(
+                "sold or physical balance insufficient for physical shipment".into(),
+            ));
+        }
+        Self::new(
+            self.physical - quantity,
+            self.reserved,
+            self.sold - quantity,
+            self.reserved_deficit,
+            self.sold_deficit,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

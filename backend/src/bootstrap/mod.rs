@@ -76,16 +76,23 @@ use crate::payments::{
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 use crate::shipping::{
     adapters::{
-        inbound::http::{ShippingHttpState, shipping_routes},
+        inbound::{
+            fulfillment_http::{FulfillmentHttpState, fulfillment_admin_routes},
+            http::{ShippingHttpState, shipping_routes},
+        },
         outbound::{
             melhor_envio::{
                 MelhorEnvioOAuthCredentials, MelhorEnvioShippingAdapter,
                 UnconfiguredShippingProvider,
             },
+            pg_shipment_repository::PgShipmentRepository,
             pg_shipping_repository::PgShippingRepository,
         },
     },
-    application::ports::SharedShippingProvider,
+    application::{
+        fulfillment_ports::SharedShippingFulfillmentProvider, ports::SharedShippingProvider,
+        shipment_service::ShipmentService,
+    },
 };
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
@@ -327,7 +334,7 @@ pub fn build_router_with_all(
         shipping_config.origin_state.clone(),
         config.allowed_origins.clone(),
     )
-    .with_melhor_envio_oauth(melhor_envio_oauth);
+    .with_melhor_envio_oauth(melhor_envio_oauth.clone());
     let identity_state = IdentityHttpState::new(
         identity_repo.clone(),
         verifier,
@@ -346,6 +353,20 @@ pub fn build_router_with_all(
     let inventory_state = InventoryHttpState::new(
         identity_repo.clone(),
         inventory_repo,
+        config.allowed_origins.clone(),
+    );
+    let fulfillment_provider = match &melhor_envio_oauth {
+        Some(adapter) => SharedShippingFulfillmentProvider::new(adapter.clone()),
+        None => SharedShippingFulfillmentProvider::new(UnconfiguredShippingProvider),
+    };
+    let shipment_service = ShipmentService::new(
+        PgShipmentRepository::new(db.clone()),
+        fulfillment_provider,
+        shipping_config.origin_postal_code.clone(),
+    );
+    let fulfillment_state = FulfillmentHttpState::new(
+        identity_repo.clone(),
+        shipment_service,
         config.allowed_origins.clone(),
     );
     let orders_state = OrdersHttpState::new(
@@ -375,6 +396,7 @@ pub fn build_router_with_all(
         .merge(inventory_admin_routes(inventory_state))
         .merge(cart_routes(checkout_state))
         .merge(shipping_routes(shipping_state))
+        .merge(fulfillment_admin_routes(fulfillment_state))
         .merge(orders_routes(orders_state))
         .merge(payment_routes(payments_state))
         .layer(session_layer)

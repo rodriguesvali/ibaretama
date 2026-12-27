@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use ibaretama::{
-    bootstrap::{MIGRATOR, build_payment_provider, build_payment_service},
+    bootstrap::{MIGRATOR, build_payment_provider, build_payment_service, build_shipping_provider},
     build_router,
     checkout::{
         adapters::outbound::pg_cart_repository::PgCartRepository, application::CartService,
@@ -16,6 +16,16 @@ use ibaretama::{
         },
     },
     payments::application::PaymentReservationReconciler,
+    shipping::{
+        adapters::outbound::{
+            melhor_envio::UnconfiguredShippingProvider,
+            pg_shipment_repository::PgShipmentRepository,
+            pg_shipping_repository::PgShippingRepository,
+        },
+        application::{
+            fulfillment_ports::SharedShippingFulfillmentProvider, shipment_service::ShipmentService,
+        },
+    },
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::watch;
@@ -100,6 +110,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // LOG-05: Periodic tracking sync worker (every 30 min polls shipments due on their 6h schedule).
+    let (_, melhor_envio_adapter) =
+        build_shipping_provider(&shipping_config, PgShippingRepository::new(pool.clone()));
+    let fulfillment_provider = match melhor_envio_adapter {
+        Some(adapter) => SharedShippingFulfillmentProvider::new(adapter),
+        None => SharedShippingFulfillmentProvider::new(UnconfiguredShippingProvider),
+    };
+    let tracking_service = ShipmentService::new(
+        PgShipmentRepository::new(pool.clone()),
+        fulfillment_provider,
+        shipping_config.origin_postal_code.clone(),
+    );
+    let mut tracking_shutdown_rx = shutdown_rx.clone();
+    let tracking_worker_handle = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(1800));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    match tracking_service.run_tracking_sync_tick(Utc::now(), 50).await {
+                        Ok(n) if n > 0 => {
+                            tracing::info!(synced = n, "periodic shipment tracking sync completed (LOG-05)");
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            tracing::error!(error = %err, "periodic shipment tracking sync failed");
+                        }
+                    }
+                }
+                _ = tracking_shutdown_rx.changed() => {
+                    if *tracking_shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
     // COM-02: Periodic expiration (30d inactivity) and purge (+30d grace) of carts.
     let cart_service = CartService::new(PgCartRepository::new(pool.clone()));
     let mut cart_shutdown_rx = shutdown_rx;
@@ -153,6 +201,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = shutdown_tx.send(true);
     let _ = worker_handle.await;
     let _ = inbox_handle.await;
+    let _ = tracking_worker_handle.await;
     let _ = cart_worker_handle.await;
     Ok(())
 }

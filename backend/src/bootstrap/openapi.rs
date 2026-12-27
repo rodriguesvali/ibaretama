@@ -60,19 +60,41 @@ use crate::orders::{
         OrderKitComponentDto, OrderListResponseDto, OrderPaymentDto, OrderReservationDto,
         OrderSummaryDto, RecoverOrderCartResponseDto,
     },
-    domain::{OrderAddressSnapshot, OrderShippingSnapshot, OrderStatus, RecoveredCartItemSkip},
+    domain::{
+        OrderAddressSnapshot, OrderShipmentSummary, OrderShippingSnapshot, OrderStatus,
+        OrderTrackingEventSummary, RecoveredCartItemSkip,
+    },
 };
 use crate::payments::adapters::inbound::webhook_http::{
     self as payments_http, WebhookAckResponseDto,
 };
 use crate::shared::problem::ProblemDetails;
 use crate::shipping::{
-    adapters::inbound::http::{
-        self as shipping_http, CheckoutAddressSnapshotDto, CheckoutQuoteResponseDto,
-        CreateCheckoutQuoteRequest, EstimateShippingQuoteRequest, MelhorEnvioAuthorizeResponseDto,
-        MelhorEnvioOAuthStatusDto, ShippingQuoteResponseDto,
+    adapters::{
+        inbound::{
+            fulfillment_http::{
+                self as fulfillment_http, AdminOrderListResponseDto, ApproveCostDivergenceRequest,
+                CancelShipmentRequest, DeliverShipmentRequest, DispatchShipmentRequest,
+                OpenShipmentIncidentRequest, OrderFulfillmentDetailDto, PrepareShipmentRequest,
+                RecordComplianceDocumentRequest,
+            },
+            http::{
+                self as shipping_http, CheckoutAddressSnapshotDto, CheckoutQuoteResponseDto,
+                CreateCheckoutQuoteRequest, EstimateShippingQuoteRequest,
+                MelhorEnvioAuthorizeResponseDto, MelhorEnvioOAuthStatusDto,
+                ShippingQuoteResponseDto,
+            },
+        },
+        outbound::pg_shipment_repository::{AdminOrderListItem, ShipmentRecord},
     },
-    domain::{eligibility::EligibleShippingOption, packaging::PackagePlan},
+    domain::{
+        eligibility::EligibleShippingOption,
+        packaging::PackagePlan,
+        shipment::{
+            ComplianceDocumentRecord, ComplianceDocumentType, ShipmentIncidentRecord,
+            ShipmentIncidentType, ShipmentStatus, TrackingEventRecord,
+        },
+    },
 };
 
 #[derive(OpenApi)]
@@ -156,6 +178,17 @@ use crate::shipping::{
         shipping_http::get_melhor_envio_oauth_status,
         shipping_http::authorize_melhor_envio_oauth,
         shipping_http::melhor_envio_oauth_callback,
+        fulfillment_http::list_admin_orders,
+        fulfillment_http::get_order_fulfillment_detail,
+        fulfillment_http::record_compliance_document,
+        fulfillment_http::prepare_order_shipment,
+        fulfillment_http::approve_cost_divergence,
+        fulfillment_http::purchase_or_reprint_label,
+        fulfillment_http::dispatch_shipment,
+        fulfillment_http::deliver_shipment,
+        fulfillment_http::cancel_shipment,
+        fulfillment_http::sync_shipment_tracking,
+        fulfillment_http::open_shipment_incident,
         orders_http::list_my_orders,
         orders_http::get_my_order,
         orders_http::recover_order_cart,
@@ -262,10 +295,29 @@ use crate::shipping::{
             OrderIncidentDto,
             OrderReservationDto,
             OrderPaymentDto,
+            OrderTrackingEventSummary,
+            OrderShipmentSummary,
             OrderDetailDto,
             RecoveredCartItemSkip,
             RecoverOrderCartResponseDto,
             WebhookAckResponseDto,
+            ShipmentStatus,
+            ComplianceDocumentType,
+            ShipmentIncidentType,
+            TrackingEventRecord,
+            ComplianceDocumentRecord,
+            ShipmentIncidentRecord,
+            ShipmentRecord,
+            AdminOrderListItem,
+            AdminOrderListResponseDto,
+            OrderFulfillmentDetailDto,
+            RecordComplianceDocumentRequest,
+            PrepareShipmentRequest,
+            ApproveCostDivergenceRequest,
+            DispatchShipmentRequest,
+            DeliverShipmentRequest,
+            CancelShipmentRequest,
+            OpenShipmentIncidentRequest,
         )
     ),
     tags(
@@ -281,6 +333,7 @@ use crate::shipping::{
         (name = "inventory", description = "Operações de estoque auditadas"),
         (name = "cart", description = "Carrinho persistente anônimo e autenticado (COM-01/02)"),
         (name = "shipping", description = "Empacotamento raiz nua, elegibilidade e cotações de frete/checkout (LOG-01..03 / COM-03)"),
+        (name = "fulfillment", description = "Expedição em raiz nua, documentação obrigatória, etiquetas Melhor Envio e rastreamento (LOG-04/05/10)"),
         (name = "orders", description = "Pedidos imutáveis do cliente autenticado e recuperação de carrinho (COM-04/05)"),
         (name = "payments", description = "Webhooks assinados Mercado Pago e retomada de pagamento (COM-06..08)")
     )
