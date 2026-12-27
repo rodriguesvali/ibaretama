@@ -54,6 +54,10 @@ use crate::inventory::adapters::{
     inbound::http::{InventoryHttpState, inventory_admin_routes},
     outbound::pg_repository::PgInventoryRepository,
 };
+use crate::orders::adapters::{
+    inbound::http::{OrdersHttpState, orders_routes},
+    outbound::pg_order_repository::PgOrderRepository,
+};
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 use crate::shipping::{
     adapters::{
@@ -255,8 +259,14 @@ pub fn build_router_with_shipping(
         config.allowed_origins.clone(),
     );
     let inventory_state = InventoryHttpState::new(
-        identity_repo,
+        identity_repo.clone(),
         inventory_repo,
+        config.allowed_origins.clone(),
+    );
+    let orders_state = OrdersHttpState::new(
+        identity_repo,
+        PgOrderRepository::new(db.clone()),
+        PgCartRepository::new(db.clone()),
         config.allowed_origins.clone(),
     );
 
@@ -275,6 +285,7 @@ pub fn build_router_with_shipping(
         .merge(inventory_admin_routes(inventory_state))
         .merge(cart_routes(checkout_state))
         .merge(shipping_routes(shipping_state))
+        .merge(orders_routes(orders_state))
         .layer(session_layer)
         .fallback(api_not_found);
 

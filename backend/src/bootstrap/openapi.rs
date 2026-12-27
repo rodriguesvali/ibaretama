@@ -52,6 +52,14 @@ use crate::inventory::{
         },
     },
 };
+use crate::orders::{
+    adapters::inbound::http::{
+        self as orders_http, OrderDetailDto, OrderEventDto, OrderIncidentDto, OrderItemDto,
+        OrderKitComponentDto, OrderListResponseDto, OrderPaymentDto, OrderReservationDto,
+        OrderSummaryDto, RecoverOrderCartResponseDto,
+    },
+    domain::{OrderAddressSnapshot, OrderShippingSnapshot, OrderStatus, RecoveredCartItemSkip},
+};
 use crate::shared::problem::ProblemDetails;
 use crate::shipping::{
     adapters::inbound::http::{
@@ -142,6 +150,9 @@ use crate::shipping::{
         shipping_http::get_melhor_envio_oauth_status,
         shipping_http::authorize_melhor_envio_oauth,
         shipping_http::melhor_envio_oauth_callback,
+        orders_http::list_my_orders,
+        orders_http::get_my_order,
+        orders_http::recover_order_cart,
     ),
     components(
         schemas(
@@ -228,6 +239,20 @@ use crate::shipping::{
             CheckoutQuoteResponseDto,
             MelhorEnvioOAuthStatusDto,
             MelhorEnvioAuthorizeResponseDto,
+            OrderStatus,
+            OrderAddressSnapshot,
+            OrderShippingSnapshot,
+            OrderSummaryDto,
+            OrderListResponseDto,
+            OrderKitComponentDto,
+            OrderItemDto,
+            OrderEventDto,
+            OrderIncidentDto,
+            OrderReservationDto,
+            OrderPaymentDto,
+            OrderDetailDto,
+            RecoveredCartItemSkip,
+            RecoverOrderCartResponseDto,
         )
     ),
     tags(
@@ -242,7 +267,8 @@ use crate::shipping::{
         (name = "media", description = "Entrega pública imutável de variantes WebP"),
         (name = "inventory", description = "Operações de estoque auditadas"),
         (name = "cart", description = "Carrinho persistente anônimo e autenticado (COM-01/02)"),
-        (name = "shipping", description = "Empacotamento raiz nua, elegibilidade e cotações de frete/checkout (LOG-01..03 / COM-03)")
+        (name = "shipping", description = "Empacotamento raiz nua, elegibilidade e cotações de frete/checkout (LOG-01..03 / COM-03)"),
+        (name = "orders", description = "Pedidos imutáveis do cliente autenticado e recuperação de carrinho (COM-04/05)")
     )
 )]
 pub struct ApiDoc;
