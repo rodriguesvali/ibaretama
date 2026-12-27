@@ -4,5 +4,6 @@ pub mod checkout;
 pub mod identity;
 pub mod inventory;
 pub mod shared;
+pub mod shipping;
 
 pub use bootstrap::{AppState, build_router, config};

@@ -166,11 +166,11 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Validação de CEP brasileiro (`^[0-9]{8}$`) e cálculo de expiração de cotação (`min(now + 10 min, provider_expires_at)`).
 
 **Acceptance criteria:**
-- [ ] Testes unitários provam consolidação avulsa + kit sem dupla embalagem, recusa limpa quando exceder a maior caixa, bloqueio fail-closed de rotas/serviços fora da lista positiva e teto de 10 minutos de validade.
+- [x] Testes unitários provam consolidação avulsa + kit sem dupla embalagem, recusa limpa quando exceder a maior caixa, bloqueio fail-closed de rotas/serviços fora da lista positiva e teto de 10 minutos de validade.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --lib shipping::domain`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --lib shipping::domain`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 5
 
