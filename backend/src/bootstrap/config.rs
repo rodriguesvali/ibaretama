@@ -249,6 +249,66 @@ impl PaymentConfig {
     }
 }
 
+/// ADR-015 / LOG-08: Optional Gmail/SMTP configuration for selective transactional emails (Lettre).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SmtpConfig {
+    pub host: Option<String>,
+    pub port: u16,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub from_address: Option<String>,
+}
+
+impl SmtpConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let host = lookup("SMTP_HOST")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let port = match lookup("SMTP_PORT") {
+            Some(raw) if !raw.trim().is_empty() => {
+                raw.trim()
+                    .parse::<u16>()
+                    .map_err(|err| ConfigError::InvalidVar {
+                        var: "SMTP_PORT",
+                        reason: format!("expected valid TCP port: {err}"),
+                    })?
+            }
+            _ => 587,
+        };
+        let username = lookup("SMTP_USERNAME")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let password = lookup("SMTP_PASSWORD")
+            .map(|v| v.to_string())
+            .filter(|v| !v.is_empty());
+        let from_address = lookup("SMTP_FROM")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        Ok(Self {
+            host,
+            port,
+            username,
+            password,
+            from_address,
+        })
+    }
+
+    pub fn is_configured(&self) -> bool {
+        self.host.is_some()
+            && self.username.is_some()
+            && self.password.is_some()
+            && self.from_address.is_some()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     pub app_env: AppEnv,

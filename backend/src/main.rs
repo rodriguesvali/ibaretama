@@ -2,18 +2,25 @@ use std::time::Duration;
 
 use chrono::Utc;
 use ibaretama::{
-    bootstrap::{MIGRATOR, build_payment_provider, build_payment_service, build_shipping_provider},
+    bootstrap::{
+        MIGRATOR, build_email_sender, build_payment_provider, build_payment_service,
+        build_shipping_provider,
+    },
     build_router,
     checkout::{
         adapters::outbound::pg_cart_repository::PgCartRepository, application::CartService,
     },
-    config::{AppConfig, PaymentConfig, ShippingConfig},
+    config::{AppConfig, PaymentConfig, ShippingConfig, SmtpConfig},
     inventory::{
         adapters::outbound::pg_reservation_repository::PgReservationRepository,
         application::{
             reservation_service::ReservationService,
             reservation_worker::{DEFAULT_WORKER_INTERVAL, ReservationReconciliationWorker},
         },
+    },
+    orders::{
+        adapters::outbound::pg_support_repository::PgSupportRepository,
+        application::support_service::SupportService,
     },
     payments::application::PaymentReservationReconciler,
     shipping::{
@@ -48,6 +55,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = AppConfig::from_env()?;
     let shipping_config = ShippingConfig::from_env()?;
     let payment_config = PaymentConfig::from_env()?;
+    let smtp_config = SmtpConfig::from_env()?;
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -148,6 +156,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    // LOG-08: Periodic selective email_outbox drain (5m -> 30m -> 2h -> FAILED_FINAL).
+    let email_support_service = SupportService::new(
+        PgSupportRepository::new(pool.clone()),
+        build_email_sender(&smtp_config),
+    );
+    let mut email_shutdown_rx = shutdown_rx.clone();
+    let email_outbox_handle = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(DEFAULT_WORKER_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _ = ticker.tick() => {
+                    match email_support_service.drain_due_outbox(Utc::now(), 25).await {
+                        Ok((sent, failed)) if sent > 0 || failed > 0 => {
+                            tracing::info!(sent, failed, "email_outbox drain tick completed (LOG-08)");
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            tracing::error!(error = %err, "email_outbox drain tick failed");
+                        }
+                    }
+                }
+                _ = email_shutdown_rx.changed() => {
+                    if *email_shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
     // COM-02: Periodic expiration (30d inactivity) and purge (+30d grace) of carts.
     let cart_service = CartService::new(PgCartRepository::new(pool.clone()));
     let mut cart_shutdown_rx = shutdown_rx;
@@ -191,6 +230,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         melhor_envio_configured = shipping_config.melhor_envio.is_some(),
         mercado_pago_configured = payment_config.mercado_pago.access_token.is_some(),
         mercado_pago_mode = payment_config.mercado_pago.mode.as_str(),
+        smtp_configured = smtp_config.is_configured(),
         "ibaretama backend listening"
     );
 
@@ -202,6 +242,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = worker_handle.await;
     let _ = inbox_handle.await;
     let _ = tracking_worker_handle.await;
+    let _ = email_outbox_handle.await;
     let _ = cart_worker_handle.await;
     Ok(())
 }

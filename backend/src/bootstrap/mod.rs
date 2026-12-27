@@ -21,7 +21,7 @@ use tower_sessions_sqlx_store::PostgresStore;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::bootstrap::config::{AppConfig, PaymentConfig, ShippingConfig};
+use crate::bootstrap::config::{AppConfig, PaymentConfig, ShippingConfig, SmtpConfig};
 use crate::bootstrap::open_graph::{OpenGraphState, open_graph_routes};
 use crate::bootstrap::openapi::ApiDoc;
 use crate::catalog::adapters::{
@@ -59,18 +59,30 @@ use crate::inventory::adapters::{
     inbound::http::{InventoryHttpState, inventory_admin_routes},
     outbound::pg_repository::PgInventoryRepository,
 };
-use crate::orders::adapters::{
-    inbound::http::{OrdersHttpState, orders_routes},
-    outbound::pg_order_repository::PgOrderRepository,
+use crate::orders::{
+    adapters::{
+        inbound::{
+            http::{OrdersHttpState, orders_routes},
+            support_http::{SupportHttpState, support_routes},
+        },
+        outbound::{
+            pg_order_repository::PgOrderRepository,
+            pg_support_repository::PgSupportRepository,
+            smtp_email::{LettreSmtpEmailSender, SharedEmailSender, UnconfiguredEmailSender},
+        },
+    },
+    application::support_service::SupportService,
 };
 use crate::payments::{
     adapters::{
         inbound::{
+            financial_http::{FinancialHttpState, financial_admin_routes},
             refunds_http::{RefundsHttpState, refund_routes},
             webhook_http::{PaymentsHttpState, payment_routes},
         },
         outbound::{
             mercadopago::{MercadoPagoPaymentAdapter, UnconfiguredPaymentProvider},
+            pg_financial_repository::PgFinancialRepository,
             pg_payment_repository::PgPaymentRepository,
             pg_refund_repository::PgRefundRepository,
         },
@@ -147,6 +159,25 @@ pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
         melhor_envio_oauth,
         payment_service,
     )
+}
+
+pub fn build_email_sender(smtp_config: &SmtpConfig) -> SharedEmailSender {
+    if let (Some(host), Some(user), Some(pass), Some(from)) = (
+        smtp_config.host.as_deref(),
+        smtp_config.username.as_deref(),
+        smtp_config.password.as_deref(),
+        smtp_config.from_address.as_deref(),
+    ) {
+        match LettreSmtpEmailSender::new(host, smtp_config.port, user, pass, from) {
+            Ok(sender) => SharedEmailSender::new(sender),
+            Err(err) => {
+                tracing::error!(error = %err, "invalid SMTP configuration");
+                SharedEmailSender::new(UnconfiguredEmailSender)
+            }
+        }
+    } else {
+        SharedEmailSender::new(UnconfiguredEmailSender)
+    }
 }
 
 pub fn build_payment_provider(payment_config: &PaymentConfig) -> SharedPaymentProvider {
@@ -389,6 +420,21 @@ pub fn build_router_with_all(
         refund_service,
         config.allowed_origins.clone(),
     );
+    let smtp_config = SmtpConfig::from_env().unwrap_or_default();
+    let support_service = SupportService::new(
+        PgSupportRepository::new(db.clone()),
+        build_email_sender(&smtp_config),
+    );
+    let support_state = SupportHttpState::new(
+        identity_repo.clone(),
+        support_service,
+        config.allowed_origins.clone(),
+    );
+    let financial_state = FinancialHttpState::new(
+        identity_repo.clone(),
+        PgFinancialRepository::new(db.clone()),
+        config.allowed_origins.clone(),
+    );
     let payments_state = PaymentsHttpState::new(
         identity_repo,
         payment_service,
@@ -412,8 +458,10 @@ pub fn build_router_with_all(
         .merge(shipping_routes(shipping_state))
         .merge(fulfillment_admin_routes(fulfillment_state))
         .merge(orders_routes(orders_state))
+        .merge(support_routes(support_state))
         .merge(payment_routes(payments_state))
         .merge(refund_routes(refunds_state))
+        .merge(financial_admin_routes(financial_state))
         .layer(session_layer)
         .fallback(api_not_found);
 

@@ -55,19 +55,35 @@ use crate::inventory::{
     },
 };
 use crate::orders::{
-    adapters::inbound::http::{
-        self as orders_http, OrderDetailDto, OrderEventDto, OrderIncidentDto, OrderItemDto,
-        OrderKitComponentDto, OrderListResponseDto, OrderPaymentDto, OrderReservationDto,
-        OrderSummaryDto, RecoverOrderCartResponseDto,
+    adapters::inbound::{
+        http::{
+            self as orders_http, OrderDetailDto, OrderEventDto, OrderIncidentDto, OrderItemDto,
+            OrderKitComponentDto, OrderListResponseDto, OrderPaymentDto, OrderReservationDto,
+            OrderSummaryDto, RecoverOrderCartResponseDto,
+        },
+        support_http::{
+            self as support_http, AppendTicketMessageRequest, CreateCustomerTicketRequest,
+            CreatePublicAccessHelpRequest, EmailOutboxListResponseDto,
+            EnqueueSelectiveEmailRequest, StaffReplyTicketRequest, StaffReplyTicketResponse,
+            TicketListResponseDto, UpdateTicketStatusRequest,
+        },
     },
     domain::{
         OrderAddressSnapshot, OrderShipmentSummary, OrderShippingSnapshot, OrderStatus,
         OrderTrackingEventSummary, RecoveredCartItemSkip,
+        support::{
+            EmailNotificationTrigger, EmailOutboxRecord, EmailOutboxStatus, SupportCategory,
+            SupportTicketMessageRecord, SupportTicketRecord, SupportTicketStatus,
+        },
     },
 };
 use crate::payments::{
     adapters::{
         inbound::{
+            financial_http::{
+                self as financial_http, FinancialOrdersResponseDto,
+                UpdateOrderReconciliationRequest,
+            },
             refunds_http::{
                 self as refunds_http, AdminAuthorizeRefundRequestDto, AdminCancelOrderRequestDto,
                 AdminCreateRefundRequestDto, AdminRecordDisputeRequestDto,
@@ -81,9 +97,12 @@ use crate::payments::{
         },
     },
     application::refund_service::CustomerCancelRequestOutcome,
-    domain::refund::{
-        PaymentDisputeRecord, RefundRequestRecord, RefundRequestStatus,
-        ReturnInspectionDisposition, ReturnInspectionRecord,
+    domain::{
+        financial::{FinancialOrderLine, FinancialSummaryReport},
+        refund::{
+            PaymentDisputeRecord, RefundRequestRecord, RefundRequestStatus,
+            ReturnInspectionDisposition, ReturnInspectionRecord,
+        },
     },
 };
 use crate::shared::problem::ProblemDetails;
@@ -220,6 +239,21 @@ use crate::shipping::{
         refunds_http::admin_create_refund_request,
         refunds_http::admin_authorize_refund,
         refunds_http::admin_execute_refund,
+        support_http::create_public_access_help_ticket,
+        support_http::list_my_order_tickets,
+        support_http::create_my_order_ticket,
+        support_http::post_my_ticket_message,
+        support_http::list_admin_tickets,
+        support_http::get_admin_ticket,
+        support_http::post_staff_ticket_message,
+        support_http::update_staff_ticket_status,
+        support_http::list_email_outbox,
+        support_http::enqueue_selective_email,
+        support_http::resend_email_notification,
+        financial_http::list_financial_orders,
+        financial_http::get_financial_summary,
+        financial_http::update_order_reconciliation,
+        financial_http::export_financial_csv,
     ),
     components(
         schemas(
@@ -360,6 +394,26 @@ use crate::shipping::{
             AdminRecordDisputeRequestDto,
             AdminCreateRefundRequestDto,
             AdminAuthorizeRefundRequestDto,
+            SupportTicketStatus,
+            SupportCategory,
+            EmailNotificationTrigger,
+            EmailOutboxStatus,
+            SupportTicketMessageRecord,
+            SupportTicketRecord,
+            EmailOutboxRecord,
+            CreateCustomerTicketRequest,
+            CreatePublicAccessHelpRequest,
+            AppendTicketMessageRequest,
+            StaffReplyTicketRequest,
+            StaffReplyTicketResponse,
+            UpdateTicketStatusRequest,
+            EnqueueSelectiveEmailRequest,
+            TicketListResponseDto,
+            EmailOutboxListResponseDto,
+            FinancialOrderLine,
+            FinancialSummaryReport,
+            FinancialOrdersResponseDto,
+            UpdateOrderReconciliationRequest,
         )
     ),
     tags(
@@ -378,7 +432,9 @@ use crate::shipping::{
         (name = "fulfillment", description = "Expedição em raiz nua, documentação obrigatória, etiquetas Melhor Envio e rastreamento (LOG-04/05/10)"),
         (name = "orders", description = "Pedidos imutáveis do cliente autenticado e recuperação de carrinho (COM-04/05)"),
         (name = "payments", description = "Webhooks assinados Mercado Pago e retomada de pagamento (COM-06..08)"),
-        (name = "refunds", description = "Cancelamento pré-despacho, devoluções inspecionadas, disputas e estornos sob autorização ADMIN (COM-09)")
+        (name = "refunds", description = "Cancelamento pré-despacho, devoluções inspecionadas, disputas e estornos sob autorização ADMIN (COM-09)"),
+        (name = "support", description = "Atendimento vinculado ao pedido, canal de acesso e outbox seletivo de e-mails (LOG-08)"),
+        (name = "financial", description = "Financeiro operacional, conciliação e exportação CSV exclusivos de ADMIN (LOG-09)")
     )
 )]
 pub struct ApiDoc;

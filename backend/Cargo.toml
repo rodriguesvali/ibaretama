@@ -48,6 +48,7 @@ utoipa = { version = "6.0", features = ["axum_extras", "chrono", "uuid", "decima
 utoipa-swagger-ui = { version = "10.0", features = ["axum", "vendored"] }
 uuid = { version = "1.29", features = ["v4", "serde"] }
 webp = "0.3"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
 
 [dev-dependencies]
 http-body-util = "0.1"

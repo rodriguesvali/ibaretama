@@ -1,4 +1,5 @@
 pub mod ports;
+pub mod support_service;
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;

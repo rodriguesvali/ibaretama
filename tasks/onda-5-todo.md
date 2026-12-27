@@ -41,11 +41,11 @@ Plano de referência: [tasks/onda-5-plan.md](file:///workspaces/ibaretama/tasks/
 # PR 5C — Atendimento, Notificações Seletivas Outbox e Financeiro Operacional (`feature/onda-5c-atendimento-notificacoes-financeiro`)
 
 ## Task 7: Migração `0009_support_notifications_financial.sql` (`LOG-08`/`LOG-09`)
-- [ ] `support_tickets`, `support_ticket_messages`, `email_outbox` (5m / 30m / 2h) e `financial_order_entries` / `financial_reconciliations`.
+- [x] `support_tickets`, `support_ticket_messages`, `email_outbox` (5m / 30m / 2h) e `financial_order_entries` / `financial_reconciliations`.
 
 ## Task 8: Contexto `Support` + `EmailOutbox` (`LOG-08`) e `Financial` `ADMIN`-only (`LOG-09`)
-- [ ] Tickets vinculados ao pedido (cliente + staff), disparo seletivo no `email_outbox` (nunca rejeição de pagamento/rotina), worker de retry 5m/30m/2h e reenvio auditado.
-- [ ] Relatório operacional `ADMIN`-only (nega `MANAGER` com `403`): bruto, frete cobrado, taxas, estornos, líquido, custo de etiqueta, diferença de frete, margem sem assumir custo ausente como zero e CSV restrito.
+- [x] Tickets vinculados ao pedido (cliente + staff), disparo seletivo no `email_outbox` (nunca rejeição de pagamento/rotina), worker de retry 5m/30m/2h e reenvio auditado.
+- [x] Relatório operacional `ADMIN`-only (nega `MANAGER` com `403`): bruto, frete cobrado, taxas, estornos, líquido, custo de etiqueta, diferença de frete, margem sem assumir custo ausente como zero e CSV restrito.
 
 ---
 
