@@ -54,6 +54,25 @@ async fn seed_user(pool: &PgPool) -> Uuid {
     id
 }
 
+async fn seed_order(pool: &PgPool, customer_id: Uuid) -> Uuid {
+    let id = Uuid::new_v4();
+    let seq: i64 = sqlx::query_scalar("SELECT nextval('order_public_number_seq')")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO orders (id, public_number, customer_id, status, items_subtotal, shipping_amount, total_amount, address_snapshot, shipping_snapshot, terms_version, accepted_at)
+         VALUES ($1, $2, $3, 'PENDING_PAYMENT'::order_status, 10.00, 0.00, 10.00, '{}'::jsonb, '{}'::jsonb, 'v1', NOW())",
+    )
+    .bind(id)
+    .bind(format!("IBA-{seq:08}"))
+    .bind(customer_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
 async fn seed_product(pool: &PgPool, sku: &str) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
@@ -87,10 +106,11 @@ async fn worker_holds_uncertain_reservations_emits_15m_60m_alerts_and_recovers_a
         .unwrap();
 
     let t0 = Utc::now();
+    let order1 = seed_order(&pool, cust1).await;
     let r1 = res_svc
         .reserve_for_order(ReserveForOrderCommand {
             customer_id: cust1,
-            order_id: Uuid::new_v4(),
+            order_id: order1,
             idempotency_key: "wrk-idem-1".into(),
             requested_lines: vec![RequestedProductLine {
                 product_id: prod,
@@ -167,10 +187,11 @@ async fn worker_holds_uncertain_reservations_emits_15m_60m_alerts_and_recovers_a
     );
 
     // 4. Second reservation approved during RECONCILING -> worker consumes once (CONSUMED -> sold=1)
+    let order2 = seed_order(&pool, cust2).await;
     let r2 = res_svc
         .reserve_for_order(ReserveForOrderCommand {
             customer_id: cust2,
-            order_id: Uuid::new_v4(),
+            order_id: order2,
             idempotency_key: "wrk-idem-2".into(),
             requested_lines: vec![RequestedProductLine {
                 product_id: prod,

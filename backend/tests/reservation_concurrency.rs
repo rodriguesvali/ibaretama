@@ -34,6 +34,25 @@ async fn seed_customer(pool: &PgPool) -> Uuid {
     id
 }
 
+async fn seed_order(pool: &PgPool, customer_id: Uuid) -> Uuid {
+    let id = Uuid::new_v4();
+    let seq: i64 = sqlx::query_scalar("SELECT nextval('order_public_number_seq')")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO orders (id, public_number, customer_id, status, items_subtotal, shipping_amount, total_amount, address_snapshot, shipping_snapshot, terms_version, accepted_at)
+         VALUES ($1, $2, $3, 'PENDING_PAYMENT'::order_status, 10.00, 0.00, 10.00, '{}'::jsonb, '{}'::jsonb, 'v1', NOW())",
+    )
+    .bind(id)
+    .bind(format!("IBA-{seq:08}"))
+    .bind(customer_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
 async fn seed_product(pool: &PgPool, sku: &str, modality: &str) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
@@ -112,6 +131,8 @@ async fn concurrent_unique_dispute_between_standalone_and_kit_has_single_winner_
 
         let cust_standalone = seed_customer(&pool).await;
         let cust_kit = seed_customer(&pool).await;
+        let order_standalone = seed_order(&pool, cust_standalone).await;
+        let order_kit = seed_order(&pool, cust_kit).await;
         let barrier = Arc::new(Barrier::new(2));
         let now = Utc::now();
 
@@ -122,7 +143,7 @@ async fn concurrent_unique_dispute_between_standalone_and_kit_has_single_winner_
             svc_a
                 .reserve_for_order(ReserveForOrderCommand {
                     customer_id: cust_standalone,
-                    order_id: Uuid::new_v4(),
+                    order_id: order_standalone,
                     idempotency_key: format!("conc-round-{round}-standalone"),
                     requested_lines: vec![RequestedProductLine {
                         product_id: unique_id,
@@ -141,7 +162,7 @@ async fn concurrent_unique_dispute_between_standalone_and_kit_has_single_winner_
             svc_b
                 .reserve_for_order(ReserveForOrderCommand {
                     customer_id: cust_kit,
-                    order_id: Uuid::new_v4(),
+                    order_id: order_kit,
                     idempotency_key: format!("conc-round-{round}-kit"),
                     requested_lines: vec![RequestedProductLine {
                         product_id: kit_id,
@@ -277,11 +298,12 @@ async fn concurrent_kits_with_shared_components_in_reversed_order_have_zero_dead
             ]
         };
 
+        let order_id = seed_order(&pool, customer_id).await;
         handles.push(tokio::spawn(async move {
             bar.wait().await;
             svc.reserve_for_order(ReserveForOrderCommand {
                 customer_id,
-                order_id: Uuid::new_v4(),
+                order_id,
                 idempotency_key: format!("deadlock-test-{idx}"),
                 requested_lines,
                 now,
@@ -361,11 +383,12 @@ async fn concurrent_reservations_for_same_customer_allow_only_one_open_reservati
     for idx in 0..total_tasks {
         let svc = Arc::clone(&res_svc);
         let bar = Arc::clone(&barrier);
+        let order_id = seed_order(&pool, customer_id).await;
         handles.push(tokio::spawn(async move {
             bar.wait().await;
             svc.reserve_for_order(ReserveForOrderCommand {
                 customer_id,
-                order_id: Uuid::new_v4(),
+                order_id,
                 idempotency_key: format!("same-customer-key-{idx}"),
                 requested_lines: vec![RequestedProductLine {
                     product_id: prod_id,
@@ -422,10 +445,11 @@ async fn concurrent_webhook_consume_and_worker_expire_race_has_single_clean_winn
             .unwrap();
 
         let now = Utc::now();
+        let order_id = seed_order(&pool, customer_id).await;
         let res = res_svc
             .reserve_for_order(ReserveForOrderCommand {
                 customer_id,
-                order_id: Uuid::new_v4(),
+                order_id,
                 idempotency_key: format!("race-cw-{round}"),
                 requested_lines: vec![RequestedProductLine {
                     product_id: prod_id,
@@ -538,7 +562,7 @@ async fn concurrent_duplicate_idempotency_key_on_unique_plant_is_strictly_idempo
         .await
         .unwrap();
 
-    let order_id = Uuid::new_v4();
+    let order_id = seed_order(&pool, customer_id).await;
     let now = Utc::now();
     let total_tasks = 6usize;
     let barrier = Arc::new(Barrier::new(total_tasks));
@@ -615,10 +639,11 @@ async fn concurrent_log06_committed_loss_and_payment_or_cancel_never_creates_fic
         .unwrap();
 
     let now = Utc::now();
+    let order_pay = seed_order(&pool, cust_pay).await;
     let res_pay = res_svc
         .reserve_for_order(ReserveForOrderCommand {
             customer_id: cust_pay,
-            order_id: Uuid::new_v4(),
+            order_id: order_pay,
             idempotency_key: "log06-race-pay".into(),
             requested_lines: vec![RequestedProductLine {
                 product_id: unq_pay,
@@ -728,10 +753,11 @@ async fn concurrent_log06_committed_loss_and_payment_or_cancel_never_creates_fic
         .await
         .unwrap();
 
+    let order_canc = seed_order(&pool, cust_canc).await;
     let res_canc = res_svc
         .reserve_for_order(ReserveForOrderCommand {
             customer_id: cust_canc,
-            order_id: Uuid::new_v4(),
+            order_id: order_canc,
             idempotency_key: "log06-race-canc".into(),
             requested_lines: vec![RequestedProductLine {
                 product_id: unq_canc,

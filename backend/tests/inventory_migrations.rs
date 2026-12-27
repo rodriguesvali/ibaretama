@@ -35,7 +35,29 @@ async fn inventory_operations_and_reservations_migration_enforces_constraints(po
     .unwrap();
 
     // 3. Partial unique index blocks two open (ACTIVE/RECONCILING) reservations for the same customer
+    let seed_order = |pool: PgPool, cust: Uuid| async move {
+        let oid = Uuid::new_v4();
+        let seq: i64 = sqlx::query_scalar("SELECT nextval('order_public_number_seq')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO orders (id, public_number, customer_id, status, items_subtotal, shipping_amount, total_amount, address_snapshot, shipping_snapshot, terms_version, accepted_at)
+             VALUES ($1, $2, $3, 'PENDING_PAYMENT'::order_status, 10.00, 0.00, 10.00, '{}'::jsonb, '{}'::jsonb, 'v1', NOW())",
+        )
+        .bind(oid)
+        .bind(format!("IBA-{seq:08}"))
+        .bind(cust)
+        .execute(&pool)
+        .await
+        .unwrap();
+        oid
+    };
+
     let res1 = Uuid::new_v4();
+    let order1 = seed_order(pool.clone(), customer_id).await;
+    let order2 = seed_order(pool.clone(), customer_id).await;
+    let order3 = seed_order(pool.clone(), customer_id).await;
     let expires = Utc::now() + Duration::minutes(30);
     sqlx::query(
         "INSERT INTO stock_reservations (id, customer_id, order_id, idempotency_key, request_hash, status, expires_at)
@@ -43,7 +65,7 @@ async fn inventory_operations_and_reservations_migration_enforces_constraints(po
     )
     .bind(res1)
     .bind(customer_id)
-    .bind(Uuid::new_v4())
+    .bind(order1)
     .bind(expires)
     .execute(&pool)
     .await
@@ -55,7 +77,7 @@ async fn inventory_operations_and_reservations_migration_enforces_constraints(po
     )
     .bind(Uuid::new_v4())
     .bind(customer_id)
-    .bind(Uuid::new_v4())
+    .bind(order2)
     .bind(expires)
     .execute(&pool)
     .await;
@@ -82,7 +104,7 @@ async fn inventory_operations_and_reservations_migration_enforces_constraints(po
     )
     .bind(res2)
     .bind(customer_id)
-    .bind(Uuid::new_v4())
+    .bind(order3)
     .bind(expires)
     .execute(&pool)
     .await
