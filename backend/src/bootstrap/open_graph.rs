@@ -183,6 +183,11 @@ fn html_response(status: StatusCode, body: &str, cacheable: bool) -> Response {
 }
 
 fn render_og_html(meta: &OgMetadata) -> String {
+    const INDEX: &str = include_str!(concat!(env!("OUT_DIR"), "/storefront-index.html"));
+    render_og_in_shell(INDEX, meta)
+}
+
+fn render_og_in_shell(index: &str, meta: &OgMetadata) -> String {
     let title = escape_html(&meta.title);
     let desc = escape_html(&meta.description);
     let url = escape_html(&meta.canonical_url);
@@ -198,14 +203,8 @@ fn render_og_html(meta: &OgMetadata) -> String {
         None => "\n  <meta name=\"twitter:card\" content=\"summary\">".to_string(),
     };
 
-    format!(
-        r#"<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <title>{title}</title>
-  <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+    let tags = format!(
+        r#"<title>{title}</title>
   <meta name="description" content="{desc}">
   <link rel="canonical" href="{url}">
   <meta property="og:site_name" content="Ibaretama">
@@ -214,13 +213,22 @@ fn render_og_html(meta: &OgMetadata) -> String {
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{desc}">
   <meta property="og:url" content="{url}">{image_tags}
-</head>
-<body>
-  <app-root></app-root>
-</body>
-</html>
 "#
-    )
+    );
+
+    let (head, body) = index.split_once("</head>").expect("valid Angular index");
+    let mut head = head.to_owned();
+    remove_element(&mut head, "<title>", "</title>");
+    remove_element(&mut head, r#"<meta name="description""#, ">");
+    format!("{head}{tags}</head>{body}")
+}
+
+fn remove_element(head: &mut String, start_tag: &str, end_tag: &str) {
+    if let Some(start) = head.find(start_tag)
+        && let Some(end) = head[start..].find(end_tag)
+    {
+        head.replace_range(start..start + end + end_tag.len(), "");
+    }
 }
 
 /// Deterministic HTML & attribute escaping preventing XSS injection (ADR-028).
@@ -265,5 +273,29 @@ mod tests {
         assert!(escaped.contains("&quot;"));
         assert!(escaped.contains("&#x27;"));
         assert!(escaped.contains("&amp;"));
+    }
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[test]
+    fn open_graph_preserves_angular_bootstrap_assets() {
+        let index = r#"<html><head><title>Loja</title><meta name="description" content="Loja"><link rel="stylesheet" href="styles-HASH.css"></head><body><app-root></app-root><script src="main-HASH.js" type="module"></script></body></html>"#;
+        let html = render_og_in_shell(
+            index,
+            &OgMetadata {
+                title: "Produto & loja".into(),
+                description: "Suculenta".into(),
+                og_type: "product",
+                canonical_url: "https://example.test/produtos/lola".into(),
+                image_url: None,
+            },
+        );
+        assert!(html.contains("<title>Produto &amp; loja</title>"));
+        assert!(html.contains(r#"href="styles-HASH.css""#));
+        assert!(html.contains(r#"src="main-HASH.js""#));
+        assert_eq!(html.matches(r#"name="description""#).count(), 1);
     }
 }

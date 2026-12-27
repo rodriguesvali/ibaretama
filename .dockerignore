@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+secrets
+backend/target
+frontend/node_modules
+frontend/dist
+frontend/.angular
+frontend/playwright-report
+frontend/test-results
+graphify-out
