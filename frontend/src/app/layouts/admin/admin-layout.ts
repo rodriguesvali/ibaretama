@@ -4,6 +4,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { NetworkStatusService } from '../../core/network/network-status.service';
 
 @Component({
   selector: 'app-admin-layout',
@@ -39,6 +40,18 @@ import { AuthService } from '../../core/auth/auth.service';
         </mat-toolbar>
       </header>
 
+      @if (!network.isOnline()) {
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="admin-offline-banner"
+          class="bg-amber-900 text-white text-xs text-center px-4 py-2"
+        >
+          Sem conexão com a internet. Operações de estoque, expedição e estorno requerem conexão
+          ativa com o servidor.
+        </div>
+      }
+
       <main id="admin-main-content" class="flex-1 w-full max-w-6xl mx-auto px-4 py-6">
         <router-outlet />
       </main>
@@ -47,6 +60,7 @@ import { AuthService } from '../../core/auth/auth.service';
 })
 export class AdminLayout {
   protected readonly auth = inject(AuthService);
+  protected readonly network = inject(NetworkStatusService);
   private readonly router = inject(Router);
 
   protected async logout(): Promise<void> {

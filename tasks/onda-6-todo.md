@@ -20,12 +20,12 @@ Plano de referência: [tasks/onda-6-plan.md](file:///workspaces/ibaretama/tasks/
 # PR 6B — UX Final, Offline Honesto, Páginas Institucionais/LGPD, Acessibilidade e Playwright E2E (`feature/onda-6b-ux-acessibilidade-institucional-e2e`)
 
 ## Task 3: Estado Offline Honesto (`UX-06`) e Páginas Institucionais/LGPD (`LOG-08`/`LOG-10`/`DAT-06`)
-- [ ] Criar `NetworkStatusService` e banner offline em `StorefrontLayout` e `AdminLayout`.
-- [ ] Criar rotas `/politica-devolucao`, `/privacidade` (com botão de download JSON LGPD quando autenticado) e `/ajuda-acesso` (integrada a `POST /api/v1/public/support/access-help`) com links no rodapé.
+- [x] Criar `NetworkStatusService` e banner offline em `StorefrontLayout` e `AdminLayout`.
+- [x] Criar rotas `/politica-devolucao`, `/privacidade` (com botão de download JSON LGPD quando autenticado) e `/ajuda-acesso` (integrada a `POST /api/v1/public/support/access-help`) com links no rodapé.
 
 ## Task 4: Polimento WCAG 2.2 AA (`UX-05`), Vitest e Suíte E2E Playwright (`ADR-018`)
-- [ ] Adicionar `network-and-legal-pages.spec.ts` no Vitest.
-- [ ] Configurar `frontend/playwright.config.ts` e `frontend/e2e/critical-flows.spec.ts` (360 px mobile + desktop, navegação teclado/landmarks, vitrine/carrinho/ajuda-acesso/offline).
+- [x] Adicionar `network-and-legal-pages.spec.ts` no Vitest.
+- [x] Configurar `frontend/playwright.config.ts` e `frontend/e2e/critical-flows.spec.ts` (360 px mobile + desktop, navegação teclado/landmarks, vitrine/carrinho/ajuda-acesso/offline).
 
 ---
 

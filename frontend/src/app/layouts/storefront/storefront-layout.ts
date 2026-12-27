@@ -4,6 +4,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { NetworkStatusService } from '../../core/network/network-status.service';
 import { CartService } from '../../features/checkout/cart.service';
 
 @Component({
@@ -74,12 +75,35 @@ import { CartService } from '../../features/checkout/cart.service';
         </mat-toolbar>
       </header>
 
+      @if (!network.isOnline()) {
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="offline-banner"
+          class="bg-amber-900 text-white text-xs text-center px-4 py-2"
+        >
+          Sem conexão com a internet. Ações que alteram carrinho, pedidos ou pagamentos não podem
+          ser confirmadas até a reconexão (UX-06).
+        </div>
+      }
+
       <main id="main-content" class="flex-1 w-full max-w-5xl mx-auto px-4 py-6">
         <router-outlet />
       </main>
 
-      <footer class="border-t border-black/10 px-4 py-4 text-center text-xs opacity-80">
-        Ibaretama — Suculentas enviadas exclusivamente em raiz nua.
+      <footer class="border-t border-black/10 px-4 py-5 text-center text-xs text-neutral-700 space-y-2">
+        <p class="m-0">Ibaretama — Suculentas enviadas exclusivamente em raiz nua.</p>
+        <nav aria-label="Links institucionais" class="flex flex-wrap justify-center gap-x-4 gap-y-1">
+          <a routerLink="/politica-devolucao" class="underline hover:text-emerald-900">
+            Envio e devoluções
+          </a>
+          <a routerLink="/privacidade" class="underline hover:text-emerald-900">
+            Privacidade (LGPD)
+          </a>
+          <a routerLink="/ajuda-acesso" class="underline hover:text-emerald-900">
+            Ajuda de acesso
+          </a>
+        </nav>
       </footer>
     </div>
   `,
@@ -87,6 +111,7 @@ import { CartService } from '../../features/checkout/cart.service';
 export class StorefrontLayout {
   protected readonly auth = inject(AuthService);
   protected readonly cart = inject(CartService);
+  protected readonly network = inject(NetworkStatusService);
   private readonly router = inject(Router);
 
   protected async logout(): Promise<void> {

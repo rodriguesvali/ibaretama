@@ -82,6 +82,26 @@ export const routes: Routes = [
           import('./features/auth/login-page').then((m) => m.LoginPage),
       },
       {
+        path: 'politica-devolucao',
+        title: 'Envio e Devoluções — Ibaretama',
+        loadComponent: () =>
+          import('./features/institutional/return-policy-page').then(
+            (m) => m.ReturnPolicyPage,
+          ),
+      },
+      {
+        path: 'privacidade',
+        title: 'Privacidade (LGPD) — Ibaretama',
+        loadComponent: () =>
+          import('./features/institutional/privacy-page').then((m) => m.PrivacyPage),
+      },
+      {
+        path: 'ajuda-acesso',
+        title: 'Ajuda de Acesso — Ibaretama',
+        loadComponent: () =>
+          import('./features/institutional/access-help-page').then((m) => m.AccessHelpPage),
+      },
+      {
         path: 'conta',
         redirectTo: 'meus-pedidos',
         pathMatch: 'full',
