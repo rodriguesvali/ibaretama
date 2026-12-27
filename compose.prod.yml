@@ -1,0 +1,123 @@
+# ADR-012 / ADR-016 / ADR-017 / ADR-025 / ADR-030:
+# Production Docker Compose stack for Ibaretama (VPS Linux).
+# - Strictly pinned image versions/digests (ZERO `latest` tags!)
+# - Sensitive credentials supplied exclusively via external Docker Compose Secrets
+# - Bounded JSON log rotation on every service (ADR-017)
+
+x-json-logging: &json-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:18.7-trixie
+    restart: unless-stopped
+    logging: *json-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ibaretama}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_DB: ${POSTGRES_DB:-ibaretama}
+      TZ: UTC
+      PGTZ: UTC
+    secrets:
+      - postgres_password
+    volumes:
+      - ibaretama-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ibaretama} -d ${POSTGRES_DB:-ibaretama}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  backend:
+    image: ${IBARETAMA_BACKEND_IMAGE:?Set pinned GHCR backend image@sha256:...}
+    restart: unless-stopped
+    logging: *json-logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      COOKIE_SECURE: "true"
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set https://domain.example}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set https://domain.example}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set Google OAuth Client ID}
+      IMAGE_STORAGE_PATH: /var/lib/ibaretama/images
+      SHIPPING_ORIGIN_POSTAL_CODE: ${SHIPPING_ORIGIN_POSTAL_CODE:?Set 8-digit origin CEP}
+      MELHOR_ENVIO_BASE_URL: ${MELHOR_ENVIO_BASE_URL:-https://melhorenvio.com.br}
+      MELHOR_ENVIO_CLIENT_ID: ${MELHOR_ENVIO_CLIENT_ID:-}
+      MELHOR_ENVIO_REDIRECT_URI: ${MELHOR_ENVIO_REDIRECT_URI:-}
+      MELHOR_ENVIO_USER_AGENT: ${MELHOR_ENVIO_USER_AGENT:-Ibaretama (contato@ibaretama.example)}
+      MERCADOPAGO_BASE_URL: ${MERCADOPAGO_BASE_URL:-https://api.mercadopago.com}
+      MERCADOPAGO_MODE: ${MERCADOPAGO_MODE:-orders}
+      MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
+      MERCADOPAGO_USE_SANDBOX_INIT_POINT: "false"
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      RUST_LOG: ${RUST_LOG:-info,ibaretama=info}
+    secrets:
+      - database_url
+      - mercadopago_access_token
+      - mercadopago_webhook_secret
+      - melhor_envio_client_secret
+      - smtp_password
+    volumes:
+      - ibaretama-images:/var/lib/ibaretama/images
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    networks:
+      - internal
+
+  frontend:
+    image: ${IBARETAMA_FRONTEND_IMAGE:?Set pinned GHCR frontend image@sha256:...}
+    restart: unless-stopped
+    logging: *json-logging
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set domain or :443}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - internal
+
+volumes:
+  ibaretama-pgdata:
+  ibaretama-images:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:
+    driver: bridge
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  database_url:
+    file: ./secrets/database_url.txt
+  mercadopago_access_token:
+    file: ./secrets/mercadopago_access_token.txt
+  mercadopago_webhook_secret:
+    file: ./secrets/mercadopago_webhook_secret.txt
+  melhor_envio_client_secret:
+    file: ./secrets/melhor_envio_client_secret.txt
+  smtp_password:
+    file: ./secrets/smtp_password.txt

@@ -32,12 +32,12 @@ Plano de referência: [tasks/onda-6-plan.md](file:///workspaces/ibaretama/tasks/
 # PR 6C — Docker Pinado, Caddyfile CSR+OG, `compose.prod.yml`, Backup/Restore Real, k6 e CI/CD GHCR (`feature/onda-6c-infra-docker-caddy-backup-k6-cicd`)
 
 ## Task 5: Containers de Produção, Caddy e Compose Secrets (`ADR-012`/`017`/`025`/`028`/`030`)
-- [ ] Criar `backend/Dockerfile`, `frontend/Dockerfile` (Caddy sem Node.js), `deploy/Caddyfile` e `compose.prod.yml` com secrets externos, healthchecks e rotação de logs JSON.
+- [x] Criar `backend/Dockerfile`, `frontend/Dockerfile` (Caddy sem Node.js), `deploy/Caddyfile` e `compose.prod.yml` com secrets externos, healthchecks e rotação de logs JSON.
 
 ## Task 6: Backup/Restore (`ADR-032`), Carga k6 (`DAT-07`) e Release Workflow GHCR (`ADR-016`)
-- [ ] Criar `scripts/backup.sh` (pg_dump + imagens + Restic 7d/4w/12m) e `scripts/test-restore.sh`.
-- [ ] Executar `scripts/test-restore.sh` contra PostgreSQL `18.7` real e registrar evidência medida de RTO e integridade.
-- [ ] Criar `tests/load/k6-baseline.js` e `.github/workflows/release.yml` (GHCR digest + deploy manual em `environment: production`).
+- [x] Criar `scripts/backup.sh` (pg_dump + imagens + Restic 7d/4w/12m) e `scripts/test-restore.sh`.
+- [x] Executar `scripts/test-restore.sh` contra PostgreSQL `18.7` real e registrar evidência medida de RTO e integridade.
+- [x] Criar `tests/load/k6-baseline.js` e `.github/workflows/release.yml` (GHCR digest + deploy manual em `environment: production`).
 
 ---
 

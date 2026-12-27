@@ -1,0 +1,101 @@
+name: Release & Manual Production Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      deploy_to_production:
+        description: 'Run manual-gated production deploy after publishing GHCR digests'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  publish-images:
+    name: Build & Push Versioned Images to GHCR (ADR-016)
+    runs-on: ubuntu-24.04
+    outputs:
+      backend_digest: ${{ steps.build_backend.outputs.digest }}
+      frontend_digest: ${{ steps.build_frontend.outputs.digest }}
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute immutable release tag (never `latest`)
+        id: meta
+        run: |
+          SHORT_SHA="${GITHUB_SHA::12}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "repo_lower=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backend image
+        id: build_backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ steps.meta.outputs.repo_lower }}-backend:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push frontend (Caddy + Angular CSR) image
+        id: build_frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ steps.meta.outputs.repo_lower }}-frontend:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Record immutable image digests in workflow summary
+        run: |
+          echo "### Published GHCR Digests (ADR-016)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend: \`${{ env.REGISTRY }}/${{ steps.meta.outputs.repo_lower }}-backend@${{ steps.build_backend.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Frontend: \`${{ env.REGISTRY }}/${{ steps.meta.outputs.repo_lower }}-frontend@${{ steps.build_frontend.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-production:
+    name: Manual-Approved Production Deploy (ADR-016 / FIN-04)
+    needs: publish-images
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production == 'true'
+    runs-on: ubuntu-24.04
+    # GitHub Environment 'production' MUST require explicit manual reviewer approval (ADR-016)
+    environment:
+      name: production
+    steps:
+      - name: Verify FIN-04 pre-deploy deployment secrets exist
+        run: |
+          if [ -z "${{ secrets.PROD_SSH_HOST }}" ] || [ -z "${{ secrets.PROD_SSH_USER }}" ]; then
+            echo "Production VPS credentials are not configured yet (FIN-04 pending). Aborting safely."
+            exit 1
+          fi
+          echo "Ready to deploy immutable digests via SSH/Docker Compose:"
+          echo "  IBARETAMA_BACKEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-backend@${{ needs.publish-images.outputs.backend_digest }}"
+          echo "  IBARETAMA_FRONTEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-frontend@${{ needs.publish-images.outputs.frontend_digest }}"

@@ -1,0 +1,56 @@
+# ADR-028 / ADR-030 / ADR-031: Caddy reverse proxy & static CSR server for Ibaretama.
+# - Serves Angular CSR static files from /srv/www (zero Node.js in production)
+# - Proxies /api/*, /health/*, /media/* directly to Rust backend (SPA fallback NEVER masks API errors)
+# - Proxies dynamic Open Graph public routes (/stands/*, /produtos/*) to Rust backend
+# - Cloudflare Full (Strict) TLS terminates cleanly with valid origin certificate / ACME
+
+{
+	admin off
+	servers {
+		trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# 1. API & Health checks -> Rust backend directly (never rewritten to /index.html!)
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle /health/* {
+		reverse_proxy backend:8080
+	}
+
+	# 2. Public immutable WebP product/stand images -> Rust media endpoint
+	handle /media/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		reverse_proxy backend:8080
+	}
+
+	# 3. Dynamic Open Graph HTML shells for shared stand/product links (ADR-028)
+	@open_graph_routes {
+		method GET HEAD
+		path /stands/* /produtos/*
+	}
+	handle @open_graph_routes {
+		reverse_proxy backend:8080
+	}
+
+	# 4. Private authenticated routes -> strictly no-store (never cached by Cloudflare/CDN — ADR-031)
+	@private_routes path /admin* /meus-pedidos* /checkout* /carrinho* /entrar*
+	header @private_routes Cache-Control "no-store"
+
+	# 5. Hashed static Angular bundles -> long-lived immutable cache
+	@hashed_assets path *.js *.css *.woff2 *.svg *.png *.webp *.ico
+	header @hashed_assets Cache-Control "public, max-age=31536000, immutable"
+
+	# 6. Static Angular CSR SPA fallback (HTML shell only)
+	handle {
+		root * /srv/www
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
