@@ -1,6 +1,13 @@
 use utoipa::OpenApi;
 
-use crate::bootstrap::{self, HealthResponse};
+use crate::bootstrap::{
+    self, HealthResponse,
+    operations_http::{
+        self as operations_http, DailyConsistencyReportDto, PrivacyAddressExportDto,
+        PrivacyDataExportDto, PrivacyOrderExportDto, PrivacyProfileExportDto,
+        PrivacyTicketExportDto,
+    },
+};
 use crate::catalog::{
     adapters::inbound::{
         http::{
@@ -254,6 +261,8 @@ use crate::shipping::{
         financial_http::get_financial_summary,
         financial_http::update_order_reconciliation,
         financial_http::export_financial_csv,
+        operations_http::run_daily_consistency_check,
+        operations_http::export_my_personal_data,
     ),
     components(
         schemas(
@@ -414,6 +423,12 @@ use crate::shipping::{
             FinancialSummaryReport,
             FinancialOrdersResponseDto,
             UpdateOrderReconciliationRequest,
+            DailyConsistencyReportDto,
+            PrivacyProfileExportDto,
+            PrivacyAddressExportDto,
+            PrivacyOrderExportDto,
+            PrivacyTicketExportDto,
+            PrivacyDataExportDto,
         )
     ),
     tags(
@@ -434,7 +449,8 @@ use crate::shipping::{
         (name = "payments", description = "Webhooks assinados Mercado Pago e retomada de pagamento (COM-06..08)"),
         (name = "refunds", description = "Cancelamento pré-despacho, devoluções inspecionadas, disputas e estornos sob autorização ADMIN (COM-09)"),
         (name = "support", description = "Atendimento vinculado ao pedido, canal de acesso e outbox seletivo de e-mails (LOG-08)"),
-        (name = "financial", description = "Financeiro operacional, conciliação e exportação CSV exclusivos de ADMIN (LOG-09)")
+        (name = "financial", description = "Financeiro operacional, conciliação e exportação CSV exclusivos de ADMIN (LOG-09)"),
+        (name = "operations", description = "Verificação diária de consistência operacional exclusiva de ADMIN (DAT-04)")
     )
 )]
 pub struct ApiDoc;

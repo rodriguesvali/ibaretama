@@ -1,11 +1,13 @@
 pub mod config;
 pub mod open_graph;
 pub mod openapi;
+pub mod operations_http;
 
 use axum::{
     Json, Router,
     extract::State,
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header},
+    middleware,
     routing::get,
 };
 use serde::Serialize;
@@ -24,6 +26,7 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::bootstrap::config::{AppConfig, PaymentConfig, ShippingConfig, SmtpConfig};
 use crate::bootstrap::open_graph::{OpenGraphState, open_graph_routes};
 use crate::bootstrap::openapi::ApiDoc;
+use crate::bootstrap::operations_http::{OperationsHttpState, operations_routes};
 use crate::catalog::adapters::{
     inbound::{
         http::{CatalogHttpState, catalog_admin_routes},
@@ -89,7 +92,13 @@ use crate::payments::{
     },
     application::{PaymentService, ports::SharedPaymentProvider, refund_service::RefundService},
 };
-use crate::shared::problem::{ProblemDetails, extract_request_id};
+use crate::shared::{
+    problem::{ProblemDetails, extract_request_id},
+    security::{
+        ApiRateLimitState, SecurityHeadersConfig, api_rate_limit_middleware,
+        security_headers_middleware,
+    },
+};
 use crate::shipping::{
     adapters::{
         inbound::{
@@ -435,6 +444,7 @@ pub fn build_router_with_all(
         PgFinancialRepository::new(db.clone()),
         config.allowed_origins.clone(),
     );
+    let operations_state = OperationsHttpState::new(db.clone(), identity_repo.clone());
     let payments_state = PaymentsHttpState::new(
         identity_repo,
         payment_service,
@@ -462,6 +472,7 @@ pub fn build_router_with_all(
         .merge(payment_routes(payments_state))
         .merge(refund_routes(refunds_state))
         .merge(financial_admin_routes(financial_state))
+        .merge(operations_routes(operations_state))
         .layer(session_layer)
         .fallback(api_not_found);
 
@@ -479,14 +490,27 @@ pub fn build_router_with_all(
     }
 
     let cors = build_cors_layer(&config.allowed_origins);
+    let security_cfg = SecurityHeadersConfig {
+        enable_hsts: config.cookie_secure,
+    };
+    let rate_limit_state = ApiRateLimitState::default();
 
-    router.layer(
-        ServiceBuilder::new()
-            .set_x_request_id(MakeRequestUuid)
-            .layer(TraceLayer::new_for_http())
-            .layer(PropagateRequestIdLayer::new(request_id_header))
-            .layer(cors),
-    )
+    router
+        .layer(middleware::from_fn_with_state(
+            rate_limit_state,
+            api_rate_limit_middleware,
+        ))
+        .layer(middleware::from_fn_with_state(
+            security_cfg,
+            security_headers_middleware,
+        ))
+        .layer(
+            ServiceBuilder::new()
+                .set_x_request_id(MakeRequestUuid)
+                .layer(TraceLayer::new_for_http())
+                .layer(PropagateRequestIdLayer::new(request_id_header))
+                .layer(cors),
+        )
 }
 
 fn build_cors_layer(allowed_origins: &[String]) -> CorsLayer {
