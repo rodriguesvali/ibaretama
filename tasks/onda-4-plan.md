@@ -87,7 +87,7 @@ O detalhamento completo com critérios de aceite, comandos de verificação e ar
 - [x] **Task 4:** Expor endpoints `/api/v1/cart*` (cookie opaco SHA-256 separado da sessão, controle de versão `409`, OpenAPI 3.1) e testes HTTP
 
 ### PR 4B — Empacotamento Raiz Nua, Elegibilidade e Cotação SuperFrete (`feature/onda-4b-frete-empacotamento-cotacao`)
-- [ ] **Task 5:** Criar migração `0005_shipping_quotes_and_packaging.sql` (caixas versionadas, lista positiva de rotas/serviços, cotações)
+- [x] **Task 5:** Criar migração `0005_shipping_quotes_and_packaging.sql` (caixas versionadas, lista positiva de rotas/serviços, cotações)
 - [ ] **Task 6:** Implementar domínio puro de empacotamento volume único (`LOG-02`) e elegibilidade positiva fail-closed (`LOG-01`)
 - [ ] **Task 7:** Implementar `ShippingProvider`, `SuperFreteShippingAdapter` (`POST /api/v0/calculator`, `wiremock`) e `CheckoutQuoteService` (hash + TTL ≤ 10 min)
 - [ ] **Task 8:** Expor `/api/v1/shipping/quotes` e `/api/v1/checkout/quote` + OpenAPI 3.1 + testes HTTP/wiremock (+ smoke sandbox SuperFrete)

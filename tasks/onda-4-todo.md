@@ -125,7 +125,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 
 ## Checkpoint 4A: Fechamento do PR 4A (`feature/onda-4a-carrinho-merge-com01-02`)
 - [x] Todos os cenários `COM-01`/`COM-02` e suíte backend completos verdes
-- [ ] PR 4A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] PR 4A revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---
 
@@ -140,12 +140,12 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - `checkout_quotes` (oferta comercial consolidada versionada por `quote_hash` combinando `cart_id`, `cart_version`, `shipping_quote_id`, `selected_service_code`, `items_subtotal`, `shipping_price`, `total_amount`, `address_id`, `expires_at <= 10 min`).
 
 **Acceptance criteria:**
-- [ ] `0005_shipping_quotes_and_packaging.sql` aplica limpa do zero e sobre `0001..0004`.
-- [ ] Constraints impedem dimensões/pesos ≤ 0, CEP fora de 8 dígitos e valores monetários negativos.
+- [x] `0005_shipping_quotes_and_packaging.sql` aplica limpa do zero e sobre `0001..0004`.
+- [x] Constraints impedem dimensões/pesos ≤ 0, CEP fora de 8 dígitos e valores monetários negativos.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_migrations`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_migrations`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Checkpoint 4A
 
