@@ -1,4 +1,5 @@
 pub mod ports;
+pub mod refund_service;
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -47,6 +48,14 @@ impl PaymentService {
             notification_url,
             webhook_secret,
         }
+    }
+
+    pub fn provider(&self) -> SharedPaymentProvider {
+        self.provider.clone()
+    }
+
+    pub fn repository(&self) -> PgPaymentRepository {
+        self.repository.clone()
     }
 
     /// Creates or retrieves an active Mercado Pago Checkout Pro session strictly OUTSIDE DB locks.

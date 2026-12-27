@@ -935,13 +935,36 @@ impl PgShipmentRepository {
             .await
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
+        // Global canonical lock order (anti-deadlock across cancel x dispatch):
+        // 1. orders FOR UPDATE -> 2. shipments FOR UPDATE -> 3. inventories (product_id ASC) FOR UPDATE
+        let Some(order_id) =
+            sqlx::query_scalar::<_, Uuid>("SELECT order_id FROM shipments WHERE id = $1")
+                .bind(shipment_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| ShippingError::Internal(e.to_string()))?
+        else {
+            return Err(ShippingError::NotFound(format!(
+                "shipment {shipment_id} not found"
+            )));
+        };
+
+        let order_row = sqlx::query(
+            "SELECT public_number, status::text AS order_status
+             FROM orders
+             WHERE id = $1
+             FOR UPDATE",
+        )
+        .bind(order_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
         let Some(row) = sqlx::query(
-            "SELECT s.id, s.order_id, s.status::text AS ship_status, s.bare_root_inspected,
-                    s.quoted_shipping_amount, s.actual_label_cost, s.cost_divergence_approved_by,
-                    o.public_number, o.status::text AS order_status
-             FROM shipments s
-             INNER JOIN orders o ON o.id = s.order_id
-             WHERE s.id = $1
+            "SELECT id, order_id, status::text AS ship_status, bare_root_inspected,
+                    quoted_shipping_amount, actual_label_cost, cost_divergence_approved_by
+             FROM shipments
+             WHERE id = $1
              FOR UPDATE",
         )
         .bind(shipment_id)
@@ -980,14 +1003,12 @@ impl PgShipmentRepository {
             )));
         }
 
-        let order_id: Uuid = row
-            .try_get("order_id")
-            .map_err(|e| ShippingError::Internal(e.to_string()))?;
-        let public_number: String = row
+        let public_number: String = order_row
             .try_get("public_number")
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
         let order_status = OrderStatus::from_db_str(
-            row.try_get::<String, _>("order_status")
+            order_row
+                .try_get::<String, _>("order_status")
                 .map_err(|e| ShippingError::Internal(e.to_string()))?
                 .as_str(),
         )

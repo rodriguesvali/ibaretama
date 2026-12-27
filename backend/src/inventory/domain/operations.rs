@@ -381,6 +381,41 @@ impl InventoryBalances {
             self.sold_deficit,
         )
     }
+
+    /// COM-09 / LOG-06: Pre-dispatch cancellation of a PAID/PREPARING order.
+    /// - `apt_qty`: apt units return from `sold` to `available` (physical unchanged).
+    /// - `loss_qty`: damaged/inapt units leave both `physical` and `sold` (never become available).
+    /// - `deficit_qty`: previously lost committed units clear `sold_deficit` (never become available).
+    pub fn apply_cancel_sold(
+        self,
+        apt_qty: i32,
+        loss_qty: i32,
+        deficit_qty: i32,
+    ) -> Result<Self, InventoryError> {
+        if apt_qty < 0 || loss_qty < 0 || deficit_qty < 0 || (apt_qty + loss_qty + deficit_qty) <= 0
+        {
+            return Err(InventoryError::InvalidInput(
+                "cancel_sold quantities must be non-negative and total > 0".into(),
+            ));
+        }
+        let sold_reduction = apt_qty
+            .checked_add(loss_qty)
+            .ok_or_else(|| InventoryError::InvalidInput("cancel_sold quantity overflow".into()))?;
+        if self.sold < sold_reduction || self.physical < loss_qty || self.sold_deficit < deficit_qty
+        {
+            return Err(InventoryError::Conflict(
+                "sold, physical, or sold_deficit balance insufficient for pre-dispatch cancellation"
+                    .into(),
+            ));
+        }
+        Self::new(
+            self.physical - loss_qty,
+            self.reserved,
+            self.sold - sold_reduction,
+            self.reserved_deficit,
+            self.sold_deficit - deficit_qty,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

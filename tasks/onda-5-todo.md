@@ -29,12 +29,12 @@ Plano de referência: [tasks/onda-5-plan.md](file:///workspaces/ibaretama/tasks/
 # PR 5B — Cancelamento, Estornos `ADMIN` e Devoluções (`feature/onda-5b-cancelamento-estornos-devolucoes`)
 
 ## Task 5: Migração `0008_refunds_and_returns.sql` (`COM-09`)
-- [ ] `refund_requests` (`REQUESTED`, `AUTHORIZED`, `PROCESSING`, `CONFIRMED`, `FAILED`, `UNKNOWN`), `return_inspections` (apta vs perda) e `payment_disputes`.
+- [x] `refund_requests` (`REQUESTED`, `AUTHORIZED`, `PROCESSING`, `CONFIRMED`, `FAILED`, `UNKNOWN`), `return_inspections` (apta vs perda) e `payment_disputes`.
 
 ## Task 6: Domínio `COM-09`, adaptador Mercado Pago Refunds e serviço transacional
-- [ ] Regras: `ADMIN`-only para autorizar/executar estorno; teto acumulado ≤ valor capturado; cancelamento pré-envio bloqueia despacho; devolução só reintegra `RETURN` se inspecionada apta (`UNIQUE` mesmo exemplar); conciliação de timeout/estorno incerto.
-- [ ] Extensão `MercadoPagoPaymentAdapter` (`POST /v1/payments/{id}/refunds` + consulta) e APIs `/api/v1/admin/orders/{id}/cancel`, `/api/v1/admin/orders/{id}/refunds*`, `/api/v1/admin/orders/{id}/returns`, `/api/v1/me/orders/{id}/cancel-request`.
-- [ ] Testes de concorrência (cancelamento × pagamento × despacho) e `wiremock` para estorno parcial/incerto/duplicado.
+- [x] Regras: `ADMIN`-only para autorizar/executar estorno; teto acumulado ≤ valor capturado; cancelamento pré-envio bloqueia despacho; devolução só reintegra `RETURN` se inspecionada apta (`UNIQUE` mesmo exemplar); conciliação de timeout/estorno incerto.
+- [x] Extensão `MercadoPagoPaymentAdapter` (`POST /v1/payments/{id}/refunds` + consulta) e APIs `/api/v1/admin/orders/{id}/cancel`, `/api/v1/admin/orders/{id}/refunds*`, `/api/v1/admin/orders/{id}/returns`, `/api/v1/me/orders/{id}/cancel-request`.
+- [x] Testes de concorrência (cancelamento × pagamento × despacho) e `wiremock` para estorno parcial/incerto/duplicado.
 
 ---
 

@@ -65,8 +65,26 @@ use crate::orders::{
         OrderTrackingEventSummary, RecoveredCartItemSkip,
     },
 };
-use crate::payments::adapters::inbound::webhook_http::{
-    self as payments_http, WebhookAckResponseDto,
+use crate::payments::{
+    adapters::{
+        inbound::{
+            refunds_http::{
+                self as refunds_http, AdminAuthorizeRefundRequestDto, AdminCancelOrderRequestDto,
+                AdminCreateRefundRequestDto, AdminRecordDisputeRequestDto,
+                AdminRecordReturnRequestDto, CustomerCancelRequestDto,
+            },
+            webhook_http::{self as payments_http, WebhookAckResponseDto},
+        },
+        outbound::pg_refund_repository::{
+            CancelOrderOutcome, CancelStockDestinationInput, OrderPostSaleSummary,
+            RecordReturnInspectionOutcome,
+        },
+    },
+    application::refund_service::CustomerCancelRequestOutcome,
+    domain::refund::{
+        PaymentDisputeRecord, RefundRequestRecord, RefundRequestStatus,
+        ReturnInspectionDisposition, ReturnInspectionRecord,
+    },
 };
 use crate::shared::problem::ProblemDetails;
 use crate::shipping::{
@@ -194,6 +212,14 @@ use crate::shipping::{
         orders_http::recover_order_cart,
         payments_http::receive_mercadopago_webhook,
         payments_http::retry_order_payment,
+        refunds_http::customer_cancel_request,
+        refunds_http::admin_cancel_order,
+        refunds_http::admin_record_return_inspection,
+        refunds_http::admin_record_payment_dispute,
+        refunds_http::admin_get_order_post_sale,
+        refunds_http::admin_create_refund_request,
+        refunds_http::admin_authorize_refund,
+        refunds_http::admin_execute_refund,
     ),
     components(
         schemas(
@@ -318,6 +344,22 @@ use crate::shipping::{
             DeliverShipmentRequest,
             CancelShipmentRequest,
             OpenShipmentIncidentRequest,
+            RefundRequestStatus,
+            ReturnInspectionDisposition,
+            RefundRequestRecord,
+            ReturnInspectionRecord,
+            PaymentDisputeRecord,
+            CancelStockDestinationInput,
+            CancelOrderOutcome,
+            RecordReturnInspectionOutcome,
+            OrderPostSaleSummary,
+            CustomerCancelRequestOutcome,
+            CustomerCancelRequestDto,
+            AdminCancelOrderRequestDto,
+            AdminRecordReturnRequestDto,
+            AdminRecordDisputeRequestDto,
+            AdminCreateRefundRequestDto,
+            AdminAuthorizeRefundRequestDto,
         )
     ),
     tags(
@@ -335,7 +377,8 @@ use crate::shipping::{
         (name = "shipping", description = "Empacotamento raiz nua, elegibilidade e cotações de frete/checkout (LOG-01..03 / COM-03)"),
         (name = "fulfillment", description = "Expedição em raiz nua, documentação obrigatória, etiquetas Melhor Envio e rastreamento (LOG-04/05/10)"),
         (name = "orders", description = "Pedidos imutáveis do cliente autenticado e recuperação de carrinho (COM-04/05)"),
-        (name = "payments", description = "Webhooks assinados Mercado Pago e retomada de pagamento (COM-06..08)")
+        (name = "payments", description = "Webhooks assinados Mercado Pago e retomada de pagamento (COM-06..08)"),
+        (name = "refunds", description = "Cancelamento pré-despacho, devoluções inspecionadas, disputas e estornos sob autorização ADMIN (COM-09)")
     )
 )]
 pub struct ApiDoc;

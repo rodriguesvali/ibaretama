@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::payments::{
-    application::ports::{CreateCheckoutSessionRequest, CreatedCheckoutSession, PaymentProvider},
+    application::ports::{
+        CreateCheckoutSessionRequest, CreateProviderRefundRequest, CreatedCheckoutSession,
+        PaymentProvider, ProviderRefundRecord, ProviderRefundVerdict,
+    },
     domain::{MERCADO_PAGO_PROVIDER_CODE, MercadoPagoMode, OfficialPaymentVerdict, PaymentError},
 };
 
@@ -66,6 +69,24 @@ impl PaymentProvider for UnconfiguredPaymentProvider {
         Ok(OfficialPaymentVerdict::Uncertain {
             reason: "Mercado Pago access token is not configured".into(),
         })
+    }
+
+    async fn create_refund(
+        &self,
+        _req: &CreateProviderRefundRequest,
+    ) -> Result<ProviderRefundVerdict, PaymentError> {
+        Err(PaymentError::ProviderUnavailable(
+            "Mercado Pago access token is not configured".into(),
+        ))
+    }
+
+    async fn list_refunds(
+        &self,
+        _provider_payment_id: &str,
+    ) -> Result<Vec<ProviderRefundRecord>, PaymentError> {
+        Err(PaymentError::ProviderUnavailable(
+            "Mercado Pago access token is not configured".into(),
+        ))
     }
 }
 
@@ -480,6 +501,149 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
             results.iter().map(parse_payment_verdict),
             &ext_ref,
         ))
+    }
+
+    async fn create_refund(
+        &self,
+        req: &CreateProviderRefundRequest,
+    ) -> Result<ProviderRefundVerdict, PaymentError> {
+        let clean_payment_id = req.provider_payment_id.trim();
+        if clean_payment_id.is_empty() {
+            return Err(PaymentError::InvalidInput(
+                "provider_payment_id must not be empty for refund".into(),
+            ));
+        }
+
+        let url = format!("{}/v1/payments/{clean_payment_id}/refunds", self.base_url);
+        let payload = match req.amount {
+            Some(amt) => {
+                let amount_num: Value =
+                    serde_json::from_str(&format!("{:.2}", amt)).unwrap_or_else(|_| json!(0));
+                json!({ "amount": amount_num })
+            }
+            None => json!({}),
+        };
+
+        let response = match self
+            .client
+            .post(&url)
+            .bearer_auth(&self.access_token)
+            .header("Accept", "application/json")
+            .header("X-Idempotency-Key", &req.idempotency_key)
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(resp) => resp,
+            Err(err) => {
+                return Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP refund HTTP transport error: {err}"),
+                });
+            }
+        };
+
+        let status = response.status();
+        let body_bytes = match response.bytes().await {
+            Ok(b) => b,
+            Err(err) => {
+                return Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP refund body read error: {err}"),
+                });
+            }
+        };
+
+        if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Ok(ProviderRefundVerdict::Uncertain {
+                reason: format!("MP refund transient HTTP {}", status.as_u16()),
+            });
+        }
+        if !status.is_success() {
+            let msg = serde_json::from_slice::<Value>(&body_bytes)
+                .ok()
+                .and_then(|v| v["message"].as_str().map(ToString::to_string))
+                .unwrap_or_else(|| format!("MP refund rejected with HTTP {}", status.as_u16()));
+            return Ok(ProviderRefundVerdict::Failed { reason: msg });
+        }
+
+        let parsed: Value = match serde_json::from_slice(&body_bytes) {
+            Ok(v) => v,
+            Err(err) => {
+                return Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP refund invalid JSON: {err}"),
+                });
+            }
+        };
+
+        let refund_id = parsed["id"]
+            .as_str()
+            .map(ToString::to_string)
+            .or_else(|| parsed["id"].as_i64().map(|n| n.to_string()))
+            .or_else(|| parsed["id"].as_u64().map(|n| n.to_string()));
+        let provider_status = parsed["status"]
+            .as_str()
+            .unwrap_or("approved")
+            .trim()
+            .to_ascii_lowercase();
+        let amount = parse_decimal_field(&parsed["amount"])
+            .or(req.amount)
+            .unwrap_or(Decimal::ZERO);
+
+        match (refund_id, provider_status.as_str()) {
+            (Some(rid), "approved") => Ok(ProviderRefundVerdict::Confirmed {
+                provider_refund_id: rid,
+                amount,
+                provider_status,
+            }),
+            (Some(_), "rejected" | "cancelled") => Ok(ProviderRefundVerdict::Failed {
+                reason: format!("MP refund returned status '{provider_status}'"),
+            }),
+            _ => Ok(ProviderRefundVerdict::Uncertain {
+                reason: format!("MP refund returned ambiguous status '{provider_status}'"),
+            }),
+        }
+    }
+
+    async fn list_refunds(
+        &self,
+        provider_payment_id: &str,
+    ) -> Result<Vec<ProviderRefundRecord>, PaymentError> {
+        let clean_payment_id = provider_payment_id.trim();
+        if clean_payment_id.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let url = format!("{}/v1/payments/{clean_payment_id}/refunds", self.base_url);
+        let Some(body) = self.fetch_json(&url).await? else {
+            return Ok(Vec::new());
+        };
+
+        let Some(arr) = body.as_array() else {
+            return Ok(Vec::new());
+        };
+
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            let refund_id = item["id"]
+                .as_str()
+                .map(ToString::to_string)
+                .or_else(|| item["id"].as_i64().map(|n| n.to_string()))
+                .or_else(|| item["id"].as_u64().map(|n| n.to_string()));
+            let Some(provider_refund_id) = refund_id else {
+                continue;
+            };
+            let amount = parse_decimal_field(&item["amount"]).unwrap_or(Decimal::ZERO);
+            let status = item["status"]
+                .as_str()
+                .unwrap_or("unknown")
+                .trim()
+                .to_ascii_lowercase();
+            out.push(ProviderRefundRecord {
+                provider_refund_id,
+                amount,
+                status,
+            });
+        }
+        Ok(out)
     }
 }
 

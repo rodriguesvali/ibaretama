@@ -65,13 +65,17 @@ use crate::orders::adapters::{
 };
 use crate::payments::{
     adapters::{
-        inbound::webhook_http::{PaymentsHttpState, payment_routes},
+        inbound::{
+            refunds_http::{RefundsHttpState, refund_routes},
+            webhook_http::{PaymentsHttpState, payment_routes},
+        },
         outbound::{
             mercadopago::{MercadoPagoPaymentAdapter, UnconfiguredPaymentProvider},
             pg_payment_repository::PgPaymentRepository,
+            pg_refund_repository::PgRefundRepository,
         },
     },
-    application::{PaymentService, ports::SharedPaymentProvider},
+    application::{PaymentService, ports::SharedPaymentProvider, refund_service::RefundService},
 };
 use crate::shared::problem::{ProblemDetails, extract_request_id};
 use crate::shipping::{
@@ -375,6 +379,16 @@ pub fn build_router_with_all(
         PgCartRepository::new(db.clone()),
         config.allowed_origins.clone(),
     );
+    let refund_service = RefundService::new(
+        PgRefundRepository::new(db.clone()),
+        payment_service.repository(),
+        payment_service.provider(),
+    );
+    let refunds_state = RefundsHttpState::new(
+        identity_repo.clone(),
+        refund_service,
+        config.allowed_origins.clone(),
+    );
     let payments_state = PaymentsHttpState::new(
         identity_repo,
         payment_service,
@@ -399,6 +413,7 @@ pub fn build_router_with_all(
         .merge(fulfillment_admin_routes(fulfillment_state))
         .merge(orders_routes(orders_state))
         .merge(payment_routes(payments_state))
+        .merge(refund_routes(refunds_state))
         .layer(session_layer)
         .fallback(api_not_found);
 

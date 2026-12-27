@@ -9,6 +9,35 @@ use uuid::Uuid;
 use crate::payments::domain::{MercadoPagoMode, OfficialPaymentVerdict, PaymentError};
 
 #[derive(Debug, Clone)]
+pub struct CreateProviderRefundRequest {
+    pub provider_payment_id: String,
+    pub idempotency_key: String,
+    pub amount: Option<Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderRefundRecord {
+    pub provider_refund_id: String,
+    pub amount: Decimal,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProviderRefundVerdict {
+    Confirmed {
+        provider_refund_id: String,
+        amount: Decimal,
+        provider_status: String,
+    },
+    Failed {
+        reason: String,
+    },
+    Uncertain {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone)]
 pub struct CheckoutSessionLineItem {
     pub sku: String,
     pub title: String,
@@ -60,12 +89,26 @@ pub trait PaymentProvider: Send + Sync {
         order_created_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<OfficialPaymentVerdict, PaymentError>> + Send;
+
+    fn create_refund(
+        &self,
+        req: &CreateProviderRefundRequest,
+    ) -> impl Future<Output = Result<ProviderRefundVerdict, PaymentError>> + Send;
+
+    fn list_refunds(
+        &self,
+        provider_payment_id: &str,
+    ) -> impl Future<Output = Result<Vec<ProviderRefundRecord>, PaymentError>> + Send;
 }
 
 type BoxCreateFuture<'a> =
     Pin<Box<dyn Future<Output = Result<CreatedCheckoutSession, PaymentError>> + Send + 'a>>;
 type BoxVerdictFuture<'a> =
     Pin<Box<dyn Future<Output = Result<OfficialPaymentVerdict, PaymentError>> + Send + 'a>>;
+type BoxRefundFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<ProviderRefundVerdict, PaymentError>> + Send + 'a>>;
+type BoxListRefundsFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Vec<ProviderRefundRecord>, PaymentError>> + Send + 'a>>;
 
 trait DynPaymentProvider: Send + Sync {
     fn provider_code(&self) -> &'static str;
@@ -82,6 +125,11 @@ trait DynPaymentProvider: Send + Sync {
         order_created_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> BoxVerdictFuture<'a>;
+    fn create_refund_boxed<'a>(
+        &'a self,
+        req: &'a CreateProviderRefundRequest,
+    ) -> BoxRefundFuture<'a>;
+    fn list_refunds_boxed<'a>(&'a self, provider_payment_id: &'a str) -> BoxListRefundsFuture<'a>;
 }
 
 impl<T: PaymentProvider> DynPaymentProvider for T {
@@ -112,6 +160,17 @@ impl<T: PaymentProvider> DynPaymentProvider for T {
         now: DateTime<Utc>,
     ) -> BoxVerdictFuture<'a> {
         Box::pin(self.query_by_external_reference(order_id, order_created_at, now))
+    }
+
+    fn create_refund_boxed<'a>(
+        &'a self,
+        req: &'a CreateProviderRefundRequest,
+    ) -> BoxRefundFuture<'a> {
+        Box::pin(self.create_refund(req))
+    }
+
+    fn list_refunds_boxed<'a>(&'a self, provider_payment_id: &'a str) -> BoxListRefundsFuture<'a> {
+        Box::pin(self.list_refunds(provider_payment_id))
     }
 }
 
@@ -161,5 +220,19 @@ impl SharedPaymentProvider {
         self.inner
             .query_ext_ref_boxed(order_id, order_created_at, now)
             .await
+    }
+
+    pub async fn create_refund(
+        &self,
+        req: &CreateProviderRefundRequest,
+    ) -> Result<ProviderRefundVerdict, PaymentError> {
+        self.inner.create_refund_boxed(req).await
+    }
+
+    pub async fn list_refunds(
+        &self,
+        provider_payment_id: &str,
+    ) -> Result<Vec<ProviderRefundRecord>, PaymentError> {
+        self.inner.list_refunds_boxed(provider_payment_id).await
     }
 }
