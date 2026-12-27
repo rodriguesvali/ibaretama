@@ -10,13 +10,15 @@ import {
   standStatusLabel,
 } from '../../../shared/format-brl';
 import { AdminProductDto } from '../../catalog/catalog.models';
+import { AdminProductSearch } from '../admin-product-search';
+import { AdminProductOptions } from '../admin-product-options';
 import { CatalogService } from '../../catalog/catalog.service';
 import { AdminStandDto } from '../../stands/stands.models';
 import { StandsService } from '../../stands/stands.service';
 
 @Component({
   selector: 'app-admin-stand-form',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, MatButtonModule],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, MatButtonModule, AdminProductSearch],
   template: `
     <section class="space-y-6 max-w-3xl">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -196,6 +198,11 @@ import { StandsService } from '../../stands/stands.service';
             <h2 class="text-base font-semibold m-0">Produtos no stand (ordem manual)</h2>
 
             @if (s.status !== 'CLOSED') {
+              <app-admin-product-search
+                [options]="productOptions"
+                (failed)="errorMessage.set($event)"
+                (pageLoaded)="selectedProductToAdd = ''"
+              />
               <div class="flex flex-wrap gap-2">
                 <select
                   [(ngModel)]="selectedProductToAdd"
@@ -373,7 +380,7 @@ export class AdminStandForm implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly stand = signal<AdminStandDto | null>(null);
-  protected readonly catalogProducts = signal<AdminProductDto[]>([]);
+  protected readonly productOptions = new AdminProductOptions(this.catalogService);
   protected readonly orderedProductIds = signal<string[]>([]);
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
@@ -401,7 +408,7 @@ export class AdminStandForm implements OnInit {
 
   protected readonly availableToAdd = computed(() => {
     const selected = new Set(this.orderedProductIds());
-    return this.catalogProducts().filter(
+    return this.productOptions.products().filter(
       (p) => p.status !== 'ARCHIVED' && !selected.has(p.id),
     );
   });
@@ -413,7 +420,7 @@ export class AdminStandForm implements OnInit {
   }
 
   protected productById(id: string): AdminProductDto | undefined {
-    return this.catalogProducts().find((p) => p.id === id);
+    return this.productOptions.product(id);
   }
 
   async ngOnInit(): Promise<void> {
@@ -421,15 +428,13 @@ export class AdminStandForm implements OnInit {
     this.errorMessage.set(null);
     try {
       const id = this.route.snapshot.paramMap.get('id');
-      const productsRes = await this.catalogService.listAdminProducts({
-        page: 1,
-        page_size: 100,
-      });
-      this.catalogProducts.set(productsRes.items);
-
       if (id) {
         const loaded = await this.standsService.getAdminStand(id);
         this.applyStand(loaded);
+        await Promise.all([
+          this.productOptions.load(''),
+          this.productOptions.loadSelected(loaded.items.map((item) => item.product_id)),
+        ]);
       }
     } catch (err) {
       this.errorMessage.set(extractProblemDetail(err));
@@ -437,6 +442,8 @@ export class AdminStandForm implements OnInit {
       this.loading.set(false);
     }
   }
+
+
 
   protected suggestSlugIfEmpty(): void {
     if (this.slugLocked() || this.form.controls.slug.value.trim()) return;
@@ -470,6 +477,7 @@ export class AdminStandForm implements OnInit {
       } else {
         const created = await this.standsService.createStand(payload);
         this.applyStand(created);
+        await this.productOptions.load('');
         this.successMessage.set('Stand rascunho criado.');
         await this.router.navigate(['/admin/stands', created.id], { replaceUrl: true });
       }

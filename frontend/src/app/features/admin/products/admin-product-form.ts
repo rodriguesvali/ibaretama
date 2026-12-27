@@ -3,6 +3,8 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { AdminProductSearch } from '../admin-product-search';
+import { AdminProductOptions } from '../admin-product-options';
 import { AdminProductGallery } from './admin-product-gallery';
 import { AuthService } from '../../../core/auth/auth.service';
 import {
@@ -29,7 +31,7 @@ interface KitComponentRow {
 
 @Component({
   selector: 'app-admin-product-form',
-  imports: [ReactiveFormsModule, FormsModule, RouterLink, MatButtonModule, AdminProductGallery],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink, MatButtonModule, AdminProductGallery, AdminProductSearch],
   template: `
     <section class="space-y-6 max-w-3xl">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -451,6 +453,10 @@ interface KitComponentRow {
                 únicos permitem quantidade 1.
               </p>
 
+              <app-admin-product-search
+                [options]="productOptions"
+                (failed)="errorMessage.set($event)"
+              />
               <div class="space-y-2">
                 @for (row of kitRows(); track $index) {
                   <div class="flex flex-wrap items-center gap-2">
@@ -460,6 +466,13 @@ interface KitComponentRow {
                       class="flex-1 min-w-[180px] rounded border border-neutral-300 px-2 py-2 text-sm bg-white"
                     >
                       <option value="">Selecionar produto...</option>
+                      @if (row.component_id && !hasProductOption(row.component_id)) {
+                        @if (selectedComponent(row.component_id); as selected) {
+                          <option [value]="selected.id">{{ selected.commercial_name }} ({{ selected.sku }})</option>
+                        } @else {
+                          <option [value]="row.component_id">Componente atual</option>
+                        }
+                      }
                       @for (opt of singleProducts(); track opt.id) {
                         <option [value]="opt.id">
                           {{ opt.commercial_name }} ({{ opt.sku }}) — {{ formatPrice(opt.effective_price) }}
@@ -642,7 +655,10 @@ export class AdminProductForm implements OnInit {
   protected readonly families = signal<FamilyDto[]>([]);
   protected readonly genera = signal<GenusDto[]>([]);
   protected readonly species = signal<SpeciesDto[]>([]);
-  protected readonly singleProducts = signal<AdminProductDto[]>([]);
+  protected readonly productOptions = new AdminProductOptions(this.catalogService);
+  protected readonly singleProducts = computed(() =>
+    this.productOptions.products().filter((p) => p.modality !== 'KIT' && p.status !== 'ARCHIVED'),
+  );
   protected readonly kitRows = signal<KitComponentRow[]>([]);
 
   protected readonly loading = signal(true);
@@ -694,11 +710,11 @@ export class AdminProductForm implements OnInit {
   }
 
   protected kitComponentsSumBrl(): string {
-    const map = new Map(this.singleProducts().map((p) => [p.id, p]));
     let totalCents = 0;
     for (const row of this.kitRows()) {
-      const comp = map.get(row.component_id);
-      if (!comp?.effective_price || !row.quantity || row.quantity <= 0) continue;
+      if (!row.component_id || !row.quantity || row.quantity <= 0) continue;
+      const comp = this.productOptions.product(row.component_id);
+      if (!comp?.effective_price) return 'Indisponível';
       const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(comp.effective_price.trim());
       if (!m) continue;
       const cents =
@@ -716,24 +732,35 @@ export class AdminProductForm implements OnInit {
     this.errorMessage.set(null);
     try {
       const id = this.route.snapshot.paramMap.get('id');
-      const [families, allAdmin] = await Promise.all([
+      const [families, loaded] = await Promise.all([
         this.catalogService.listAdminFamilies(),
-        this.catalogService.listAdminProducts({ page: 1, page_size: 100 }),
+        id ? this.catalogService.getAdminProduct(id) : Promise.resolve(null),
       ]);
       this.families.set(families);
-      this.singleProducts.set(
-        allAdmin.items.filter((p) => p.modality !== 'KIT' && p.status !== 'ARCHIVED'),
-      );
-
-      if (id) {
-        const loaded = await this.catalogService.getAdminProduct(id);
+      if (loaded) {
         await this.applyLoadedProduct(loaded);
+        if (loaded.modality === 'KIT') {
+          await Promise.all([
+            this.productOptions.load(''),
+            this.productOptions.loadSelected(loaded.kit_components.map((item) => item.component_id)),
+          ]);
+        }
       }
     } catch (err) {
       this.errorMessage.set(extractProblemDetail(err));
     } finally {
       this.loading.set(false);
     }
+  }
+
+
+
+  protected selectedComponent(id: string): AdminProductDto | undefined {
+    return this.productOptions.product(id);
+  }
+
+  protected hasProductOption(id: string): boolean {
+    return this.singleProducts().some((product) => product.id === id);
   }
 
   protected suggestSlugIfEmpty(): void {

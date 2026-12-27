@@ -60,9 +60,7 @@ describe('AdminProductForm — RBAC cost_price enforcement (ADR-006 / LOG-09)', 
     fixture.detectChanges();
 
     httpMock.expectOne('/api/v1/admin/taxonomy/families').flush([]);
-    httpMock
-      .expectOne('/api/v1/admin/products?page=1&page_size=100')
-      .flush({ items: [], total: 0, page: 1, page_size: 100 });
+    httpMock.expectNone((request) => request.url === '/api/v1/admin/products');
     await new Promise((resolve) => setTimeout(resolve, 0));
     await fixture.whenStable();
     fixture.detectChanges();
