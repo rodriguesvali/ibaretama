@@ -138,6 +138,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - `shipping_eligibility_rules` (lista positiva `LOG-01` fail-closed: `provider_code`, `service_code`, `service_name`, `allowed_origin_state`, `allowed_destination_states TEXT[]`, `bare_root_confirmed BOOLEAN`, `max_transit_days`, `is_active`, `evidence_note` — por padrão exige `is_active = TRUE` explícito para liberar serviço/rota).
 - `shipping_quotes` (cotações persistidas com `id`, `cart_id`, `customer_id`, `destination_postal_code`, `box_profile_id`, `packaging_rule_version`, `package_snapshot JSONB`, `options JSONB`, `provider_code`, `expires_at`, `created_at`).
 - `checkout_quotes` (oferta comercial consolidada versionada por `quote_hash` combinando `cart_id`, `cart_version`, `shipping_quote_id`, `selected_service_code`, `items_subtotal`, `shipping_price`, `total_amount`, `address_id`, `expires_at <= 10 min`).
+- `shipping_provider_oauth_tokens` (persistência segura dos tokens OAuth 2.0 do provedor de frete: `access_token` 30 dias, `refresh_token` 45 dias, `scopes`, `expires_at`, `refresh_expires_at`, `updated_by`, `updated_at`, nunca auditados ou expostos em HTTP).
 
 **Acceptance criteria:**
 - [x] `0005_shipping_quotes_and_packaging.sql` aplica limpa do zero e sobre `0001..0004`.
@@ -189,7 +190,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 
 **Description:** Criar portas e adaptadores do contexto `shipping`:
 - Porta outbound `ShippingProvider` (`quote_shipment(&ShippingQuoteRequest) -> Result<Vec<RawShippingOption>, ShippingError>`).
-- `MelhorEnvioShippingAdapter` usando `reqwest` apontando para `MELHOR_ENVIO_BASE_URL` (padrão sandbox `https://sandbox.melhorenvio.com.br`) em `POST /api/v2/me/shipment/calculate`, enviando `Authorization: Bearer`, `User-Agent: Ibaretama (email)`, `Accept: application/json`, `from.postal_code`, `to.postal_code`, `services` (somente códigos da lista positiva) e `volumes[]` (`weight` em kg, `height`/`width`/`length` em cm externos), com timeout explícito e parsing decimal seguro via `rust_decimal` (sem `f64`!).
+- `MelhorEnvioShippingAdapter` usando `reqwest` apontando para `MELHOR_ENVIO_BASE_URL` (padrão sandbox `https://sandbox.melhorenvio.com.br`) em `POST /api/v2/me/shipment/calculate`, com fluxo completo **OAuth 2.0** (`GET /oauth/authorize`, `POST /oauth/token` com `authorization_code` e `refresh_token` automático proativo 5 min antes do vencimento e em `401 Unauthenticated` serializado por mutex), fallback opcional para token estático, enviando `Authorization: Bearer`, `User-Agent: Ibaretama (email)`, `Accept: application/json`, `from.postal_code`, `to.postal_code`, `services` (somente códigos da lista positiva) e `volumes[]` (`weight` em kg, `height`/`width`/`length` em cm externos), com timeout explícito e parsing decimal seguro via `rust_decimal` (sem `f64`!).
 - `ShippingQuoteService` e `CheckoutQuoteService`: executam consulta HTTP **fora de transações**, filtram pela elegibilidade positiva `LOG-01`, persistem `shipping_quotes` e `checkout_quotes` com hash canônico `quote_hash` (incluindo versão do carrinho, preços, composição dos kits, frete e endereço).
 - Atualizar `ShippingConfig` (`bootstrap/config.rs`) e `.env.example` (sem segredos) com configurações opcionais do Melhor Envio (fail-closed limpo quando não configurado).
 
@@ -219,7 +220,8 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar `backend/src/shipping/adapters/inbound/http.rs` e registrar rotas:
 - `POST /api/v1/shipping/quotes` (público ou autenticado: recebe `postal_code` e usa carrinho ativo para retornar opções elegíveis de frete estimado, peso/caixa calculados, prazo estimado e aviso de raiz nua).
 - `POST /api/v1/checkout/quote` (autenticado: recebe `address_id` pertencente ao cliente + `shipping_quote_id`/`service_code`, revalida carrinho sem divergências pendentes, recota se CEP do endereço divergir e emite `CheckoutQuote` versionada com `quote_hash` e `expires_at`).
-- Documentar schemas no OpenAPI 3.1 e adicionar teste de homologação sandbox opcional (`#[ignore]` executado explicitamente com `MELHOR_ENVIO_API_TOKEN` configurado pelo usuário).
+- Endpoints `ADMIN`-only para OAuth 2.0 do Melhor Envio: `GET /api/v1/admin/shipping/melhor-envio/status`, `GET /api/v1/admin/shipping/melhor-envio/authorize` (gera `state` CSPRNG na sessão) e `GET /api/v1/admin/shipping/melhor-envio/callback` (valida `state` em tempo constante, troca `code` e persiste tokens no PostgreSQL sem nunca retorná-los na resposta).
+- Documentar schemas no OpenAPI 3.1 e adicionar teste de homologação sandbox opcional (`#[ignore]` executado explicitamente após autorização OAuth 2.0 no banco ou com `MELHOR_ENVIO_API_TOKEN`).
 
 **Acceptance criteria:**
 - [x] CEP inválido retorna `400`, rota/serviço não elegível retorna `422`/`409` sem oferecer frete, endereço de terceiros retorna `404`/`403`, divergência não aceita no carrinho bloqueia `POST /api/v1/checkout/quote` com `409`.

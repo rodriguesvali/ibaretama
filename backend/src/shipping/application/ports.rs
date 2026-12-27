@@ -202,3 +202,45 @@ pub trait ShippingRepository: Send + Sync {
         quote: &NewCheckoutQuote,
     ) -> impl Future<Output = Result<CheckoutQuoteRecord, ShippingError>> + Send;
 }
+
+/// Server-side persisted OAuth 2.0 token pair for a shipping provider (e.g. Melhor Envio).
+/// NEVER expose `access_token` or `refresh_token` in REST responses, logs, or audit metadata.
+#[derive(Debug, Clone)]
+pub struct ProviderOAuthTokenRecord {
+    pub provider_code: String,
+    pub access_token: String,
+    pub refresh_token: String,
+    pub token_type: String,
+    pub scopes: String,
+    pub expires_at: DateTime<Utc>,
+    pub refresh_expires_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Safe public/admin metadata view of an OAuth 2.0 shipping connection (zero secret material).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderOAuthStatus {
+    pub provider_code: String,
+    pub configured: bool,
+    pub connected: bool,
+    pub base_url: Option<String>,
+    pub scopes: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub refresh_expires_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+pub trait ShippingOAuthTokenStore: Send + Sync {
+    fn load_oauth_token(
+        &self,
+        provider_code: &str,
+    ) -> impl Future<Output = Result<Option<ProviderOAuthTokenRecord>, ShippingError>> + Send;
+
+    fn save_oauth_token(
+        &self,
+        token: &ProviderOAuthTokenRecord,
+        actor_id: Option<Uuid>,
+        request_id: Option<String>,
+        audit_operation: &str,
+    ) -> impl Future<Output = Result<(), ShippingError>> + Send;
+}

@@ -42,8 +42,18 @@ impl fmt::Display for AppEnv {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MelhorEnvioConfig {
     pub base_url: String,
-    pub api_token: String,
+    pub client_id: Option<String>,
+    pub client_secret: Option<String>,
+    pub redirect_uri: Option<String>,
+    /// Optional direct static Bearer token (mainly for tests or manual override when OAuth isn't used).
+    pub static_api_token: Option<String>,
     pub user_agent: String,
+}
+
+impl MelhorEnvioConfig {
+    pub fn has_oauth_credentials(&self) -> bool {
+        self.client_id.is_some() && self.client_secret.is_some() && self.redirect_uri.is_some()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,27 +101,52 @@ impl ShippingConfig {
                 })?
                 .to_string();
 
-        let api_token = lookup("MELHOR_ENVIO_API_TOKEN")
+        let client_id = lookup("MELHOR_ENVIO_CLIENT_ID")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let client_secret = lookup("MELHOR_ENVIO_CLIENT_SECRET")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let redirect_uri = lookup("MELHOR_ENVIO_REDIRECT_URI")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let static_api_token = lookup("MELHOR_ENVIO_API_TOKEN")
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
 
-        let melhor_envio = match api_token {
-            Some(token) => {
-                let base_url = lookup("MELHOR_ENVIO_BASE_URL")
-                    .map(|v| v.trim().trim_end_matches('/').to_string())
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| "https://sandbox.melhorenvio.com.br".to_string());
-                let user_agent = lookup("MELHOR_ENVIO_USER_AGENT")
-                    .map(|v| v.trim().to_string())
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| "Ibaretama (contato@ibaretama.example)".to_string());
-                Some(MelhorEnvioConfig {
-                    base_url,
-                    api_token: token,
-                    user_agent,
+        let any_oauth = client_id.is_some() || client_secret.is_some();
+        if any_oauth && (client_id.is_none() || client_secret.is_none()) {
+            return Err(ConfigError::InvalidVar {
+                var: "MELHOR_ENVIO_CLIENT_ID",
+                reason: "both MELHOR_ENVIO_CLIENT_ID and MELHOR_ENVIO_CLIENT_SECRET must be set together"
+                    .to_string(),
+            });
+        }
+
+        let melhor_envio = if any_oauth || static_api_token.is_some() {
+            let base_url = lookup("MELHOR_ENVIO_BASE_URL")
+                .map(|v| v.trim().trim_end_matches('/').to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "https://sandbox.melhorenvio.com.br".to_string());
+            let user_agent = lookup("MELHOR_ENVIO_USER_AGENT")
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "Ibaretama (contato@ibaretama.example)".to_string());
+            let resolved_redirect = redirect_uri.or_else(|| {
+                any_oauth.then(|| {
+                    "http://localhost:8080/api/v1/admin/shipping/melhor-envio/callback".to_string()
                 })
-            }
-            None => None,
+            });
+            Some(MelhorEnvioConfig {
+                base_url,
+                client_id,
+                client_secret,
+                redirect_uri: resolved_redirect,
+                static_api_token,
+                user_agent,
+            })
+        } else {
+            None
         };
 
         Ok(Self {

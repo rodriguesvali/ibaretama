@@ -16,10 +16,12 @@ use crate::checkout::{
         compute_kit_composition_hash, evaluate_cart_state,
     },
 };
+use crate::shared::audit::{AuditActor, AuditEntry, PgBusinessAuditWriter};
 use crate::shipping::{
     application::ports::{
         CartLogisticsContext, CheckoutQuoteRecord, CustomerAddressSnapshot, NewCheckoutQuote,
-        NewShippingQuote, ShippingQuoteRecord, ShippingRepository,
+        NewShippingQuote, ProviderOAuthTokenRecord, ShippingOAuthTokenStore, ShippingQuoteRecord,
+        ShippingRepository,
     },
     domain::{
         ShippingError,
@@ -622,5 +624,102 @@ impl ShippingRepository for PgShippingRepository {
             expires_at: quote.expires_at,
             created_at: quote.now,
         })
+    }
+}
+
+impl ShippingOAuthTokenStore for PgShippingRepository {
+    async fn load_oauth_token(
+        &self,
+        provider_code: &str,
+    ) -> Result<Option<ProviderOAuthTokenRecord>, ShippingError> {
+        let row = sqlx::query(
+            "SELECT provider_code, access_token, refresh_token, token_type, scopes,
+                    expires_at, refresh_expires_at, updated_at
+             FROM shipping_provider_oauth_tokens
+             WHERE provider_code = $1",
+        )
+        .bind(provider_code)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_db_err)?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+
+        Ok(Some(ProviderOAuthTokenRecord {
+            provider_code: row.try_get("provider_code").map_err(map_db_err)?,
+            access_token: row.try_get("access_token").map_err(map_db_err)?,
+            refresh_token: row.try_get("refresh_token").map_err(map_db_err)?,
+            token_type: row.try_get("token_type").map_err(map_db_err)?,
+            scopes: row.try_get("scopes").map_err(map_db_err)?,
+            expires_at: row.try_get("expires_at").map_err(map_db_err)?,
+            refresh_expires_at: row.try_get("refresh_expires_at").map_err(map_db_err)?,
+            updated_at: row.try_get("updated_at").map_err(map_db_err)?,
+        }))
+    }
+
+    async fn save_oauth_token(
+        &self,
+        token: &ProviderOAuthTokenRecord,
+        actor_id: Option<Uuid>,
+        request_id: Option<String>,
+        audit_operation: &str,
+    ) -> Result<(), ShippingError> {
+        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+
+        sqlx::query(
+            "INSERT INTO shipping_provider_oauth_tokens (
+                provider_code, access_token, refresh_token, token_type, scopes,
+                expires_at, refresh_expires_at, updated_by, updated_at
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             ON CONFLICT (provider_code) DO UPDATE
+             SET access_token = EXCLUDED.access_token,
+                 refresh_token = EXCLUDED.refresh_token,
+                 token_type = EXCLUDED.token_type,
+                 scopes = EXCLUDED.scopes,
+                 expires_at = EXCLUDED.expires_at,
+                 refresh_expires_at = EXCLUDED.refresh_expires_at,
+                 updated_by = EXCLUDED.updated_by,
+                 updated_at = EXCLUDED.updated_at",
+        )
+        .bind(&token.provider_code)
+        .bind(&token.access_token)
+        .bind(&token.refresh_token)
+        .bind(&token.token_type)
+        .bind(&token.scopes)
+        .bind(token.expires_at)
+        .bind(token.refresh_expires_at)
+        .bind(actor_id)
+        .bind(token.updated_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_err)?;
+
+        let audit_actor = match actor_id {
+            Some(uid) => AuditActor::User(uid),
+            None => AuditActor::System,
+        };
+        let audit = AuditEntry::new(
+            audit_actor,
+            audit_operation,
+            "shipping_oauth_connection",
+            token.provider_code.clone(),
+        )
+        .map_err(|e| ShippingError::Internal(e.to_string()))?
+        .with_request_id(request_id)
+        .with_metadata(serde_json::json!({
+            "provider_code": token.provider_code,
+            "expires_at": token.expires_at,
+            "refresh_expires_at": token.refresh_expires_at,
+        }))
+        .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit)
+            .await
+            .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        tx.commit().await.map_err(map_db_err)?;
+        Ok(())
     }
 }

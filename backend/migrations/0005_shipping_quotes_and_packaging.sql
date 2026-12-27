@@ -140,3 +140,17 @@ CREATE INDEX idx_checkout_quotes_customer_created
 
 CREATE INDEX idx_checkout_quotes_cart_created
     ON checkout_quotes (cart_id, created_at DESC);
+
+-- ADR-002 / Melhor Envio OAuth 2.0: Persistent server-side access/refresh tokens (30d / 45d).
+-- Never returned by REST APIs or logged (ADR-025 / DAT-06).
+CREATE TABLE shipping_provider_oauth_tokens (
+    provider_code TEXT PRIMARY KEY CHECK (btrim(provider_code) <> ''),
+    access_token TEXT NOT NULL CHECK (btrim(access_token) <> ''),
+    refresh_token TEXT NOT NULL CHECK (btrim(refresh_token) <> ''),
+    token_type TEXT NOT NULL DEFAULT 'Bearer' CHECK (btrim(token_type) <> ''),
+    scopes TEXT NOT NULL DEFAULT '',
+    expires_at TIMESTAMPTZ NOT NULL,
+    refresh_expires_at TIMESTAMPTZ NOT NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

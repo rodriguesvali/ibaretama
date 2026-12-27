@@ -56,7 +56,8 @@ use crate::shared::problem::ProblemDetails;
 use crate::shipping::{
     adapters::inbound::http::{
         self as shipping_http, CheckoutAddressSnapshotDto, CheckoutQuoteResponseDto,
-        CreateCheckoutQuoteRequest, EstimateShippingQuoteRequest, ShippingQuoteResponseDto,
+        CreateCheckoutQuoteRequest, EstimateShippingQuoteRequest, MelhorEnvioAuthorizeResponseDto,
+        MelhorEnvioOAuthStatusDto, ShippingQuoteResponseDto,
     },
     domain::{eligibility::EligibleShippingOption, packaging::PackagePlan},
 };
@@ -138,6 +139,9 @@ use crate::shipping::{
         checkout_http::accept_cart_divergences,
         shipping_http::estimate_shipping_quote,
         shipping_http::create_checkout_quote,
+        shipping_http::get_melhor_envio_oauth_status,
+        shipping_http::authorize_melhor_envio_oauth,
+        shipping_http::melhor_envio_oauth_callback,
     ),
     components(
         schemas(
@@ -222,6 +226,8 @@ use crate::shipping::{
             CreateCheckoutQuoteRequest,
             CheckoutAddressSnapshotDto,
             CheckoutQuoteResponseDto,
+            MelhorEnvioOAuthStatusDto,
+            MelhorEnvioAuthorizeResponseDto,
         )
     ),
     tags(

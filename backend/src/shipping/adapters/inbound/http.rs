@@ -2,39 +2,47 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
 use tower_sessions::Session;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::checkout::{
-    adapters::inbound::http::extract_cart_cookie, application::ports::CartOwner,
-    domain::cart::hash_anonymous_token,
+    adapters::inbound::http::extract_cart_cookie,
+    application::ports::CartOwner,
+    domain::cart::{generate_anonymous_token, hash_anonymous_token},
 };
-use crate::identity::adapters::{
-    inbound::{
-        csrf::verify_csrf,
-        session::{SessionPolicy, validate_and_touch_session},
+use crate::identity::{
+    adapters::{
+        inbound::{
+            csrf::verify_csrf,
+            session::{AuthenticatedSession, SessionPolicy, validate_and_touch_session},
+        },
+        outbound::pg_repository::PgIdentityRepository,
     },
-    outbound::pg_repository::PgIdentityRepository,
+    domain::Role,
 };
 use crate::shared::{
     problem::{ApiError, ProblemDetails, extract_request_id},
     rate_limit::FixedWindowRateLimiter,
 };
 use crate::shipping::{
-    adapters::outbound::pg_shipping_repository::PgShippingRepository,
+    adapters::outbound::{
+        melhor_envio::{MELHOR_ENVIO_PROVIDER_CODE, MelhorEnvioShippingAdapter},
+        pg_shipping_repository::PgShippingRepository,
+    },
     application::{
         ShippingQuoteService,
         ports::{
-            CheckoutQuoteRecord, CustomerAddressSnapshot, SharedShippingProvider,
-            ShippingQuoteRecord,
+            CheckoutQuoteRecord, CustomerAddressSnapshot, ProviderOAuthStatus,
+            SharedShippingProvider, ShippingQuoteRecord,
         },
     },
     domain::{
@@ -43,10 +51,13 @@ use crate::shipping::{
     },
 };
 
+const OAUTH_STATE_SESSION_KEY: &str = "melhor_envio_oauth_state";
+
 #[derive(Clone)]
 pub struct ShippingHttpState {
     pub identity_repo: PgIdentityRepository,
     pub service: ShippingQuoteService<PgShippingRepository>,
+    pub melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
     pub allowed_origins: Vec<String>,
     pub session_policy: SessionPolicy,
     pub quote_limiter: FixedWindowRateLimiter,
@@ -69,10 +80,16 @@ impl ShippingHttpState {
                 origin_postal_code,
                 origin_state,
             ),
+            melhor_envio_oauth: None,
             allowed_origins,
             session_policy: SessionPolicy::default(),
             quote_limiter: FixedWindowRateLimiter::new(30, Duration::from_secs(60)),
         }
+    }
+
+    pub fn with_melhor_envio_oauth(mut self, adapter: Option<MelhorEnvioShippingAdapter>) -> Self {
+        self.melhor_envio_oauth = adapter;
+        self
     }
 }
 
@@ -80,6 +97,18 @@ pub fn shipping_routes(state: ShippingHttpState) -> Router {
     Router::new()
         .route("/shipping/quotes", post(estimate_shipping_quote))
         .route("/checkout/quote", post(create_checkout_quote))
+        .route(
+            "/admin/shipping/melhor-envio/status",
+            get(get_melhor_envio_oauth_status),
+        )
+        .route(
+            "/admin/shipping/melhor-envio/authorize",
+            get(authorize_melhor_envio_oauth),
+        )
+        .route(
+            "/admin/shipping/melhor-envio/callback",
+            get(melhor_envio_oauth_callback),
+        )
         .with_state(state)
 }
 
@@ -317,6 +346,238 @@ pub async fn create_checkout_quote(
         .map_err(|err| map_shipping_error(err, request_id).into_response())?;
 
     Ok(no_store_json(CheckoutQuoteResponseDto::from(quote)))
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct MelhorEnvioOAuthStatusDto {
+    pub provider_code: String,
+    pub configured: bool,
+    pub connected: bool,
+    pub base_url: Option<String>,
+    pub scopes: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub refresh_expires_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+impl From<ProviderOAuthStatus> for MelhorEnvioOAuthStatusDto {
+    fn from(s: ProviderOAuthStatus) -> Self {
+        Self {
+            provider_code: s.provider_code,
+            configured: s.configured,
+            connected: s.connected,
+            base_url: s.base_url,
+            scopes: s.scopes,
+            expires_at: s.expires_at,
+            refresh_expires_at: s.refresh_expires_at,
+            updated_at: s.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct MelhorEnvioAuthorizeResponseDto {
+    pub authorize_url: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MelhorEnvioCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+async fn require_admin(
+    state: &ShippingHttpState,
+    session: &Session,
+    request_id: Option<String>,
+) -> Result<AuthenticatedSession, Response> {
+    let auth = validate_and_touch_session(
+        session,
+        &state.identity_repo,
+        state.session_policy,
+        Utc::now(),
+    )
+    .await
+    .map_err(|_| {
+        ProblemDetails::unauthorized("Autenticacao obrigatoria.")
+            .with_request_id(request_id.clone())
+            .into_response()
+    })?;
+
+    if auth.user.role != Role::Admin {
+        return Err(ProblemDetails::forbidden(
+            "Apenas administradores podem gerenciar credenciais OAuth do Melhor Envio.",
+        )
+        .with_request_id(request_id)
+        .into_response());
+    }
+
+    Ok(auth)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/shipping/melhor-envio/status",
+    tag = "shipping",
+    responses(
+        (status = 200, description = "Status seguro da conexão OAuth 2.0 com o Melhor Envio (ADMIN-only, sem segredos)", body = MelhorEnvioOAuthStatusDto),
+        (status = 401, description = "Não autenticado", body = ProblemDetails),
+        (status = 403, description = "Acesso restrito a ADMIN", body = ProblemDetails)
+    )
+)]
+pub async fn get_melhor_envio_oauth_status(
+    State(state): State<ShippingHttpState>,
+    headers: HeaderMap,
+    session: Session,
+) -> Result<Response, Response> {
+    let request_id = extract_request_id(&headers);
+    let _admin = require_admin(&state, &session, request_id.clone()).await?;
+
+    let status = match &state.melhor_envio_oauth {
+        Some(adapter) => adapter
+            .oauth_status()
+            .await
+            .map_err(|err| map_shipping_error(err, request_id).into_response())?,
+        None => ProviderOAuthStatus {
+            provider_code: MELHOR_ENVIO_PROVIDER_CODE.to_string(),
+            configured: false,
+            connected: false,
+            base_url: None,
+            scopes: None,
+            expires_at: None,
+            refresh_expires_at: None,
+            updated_at: None,
+        },
+    };
+
+    Ok(no_store_json(MelhorEnvioOAuthStatusDto::from(status)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/shipping/melhor-envio/authorize",
+    tag = "shipping",
+    responses(
+        (status = 200, description = "URL de autorização OAuth 2.0 do Melhor Envio vinculada ao state da sessão ADMIN", body = MelhorEnvioAuthorizeResponseDto),
+        (status = 401, description = "Não autenticado", body = ProblemDetails),
+        (status = 403, description = "Acesso restrito a ADMIN", body = ProblemDetails),
+        (status = 409, description = "Credenciais OAuth 2.0 do Melhor Envio não configuradas", body = ProblemDetails)
+    )
+)]
+pub async fn authorize_melhor_envio_oauth(
+    State(state): State<ShippingHttpState>,
+    headers: HeaderMap,
+    session: Session,
+) -> Result<Response, Response> {
+    let request_id = extract_request_id(&headers);
+    let _admin = require_admin(&state, &session, request_id.clone()).await?;
+
+    let Some(adapter) = &state.melhor_envio_oauth else {
+        return Err(ProblemDetails::conflict(
+            "MELHOR_ENVIO_NOT_CONFIGURED",
+            "Configure MELHOR_ENVIO_CLIENT_ID e MELHOR_ENVIO_CLIENT_SECRET no servidor antes de autorizar.",
+        )
+        .with_request_id(request_id)
+        .into_response());
+    };
+
+    let oauth_state = generate_anonymous_token();
+    session
+        .insert(OAUTH_STATE_SESSION_KEY, &oauth_state)
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "failed to store Melhor Envio OAuth state in session");
+            ProblemDetails::internal_server_error()
+                .with_request_id(request_id.clone())
+                .into_response()
+        })?;
+
+    let authorize_url = adapter
+        .build_authorize_url(&oauth_state)
+        .map_err(|err| map_shipping_error(err, request_id).into_response())?;
+
+    Ok(no_store_json(MelhorEnvioAuthorizeResponseDto {
+        authorize_url,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/shipping/melhor-envio/callback",
+    tag = "shipping",
+    responses(
+        (status = 200, description = "Autorização OAuth 2.0 concluída e tokens persistidos no servidor", body = MelhorEnvioOAuthStatusDto),
+        (status = 400, description = "Código ausente ou autorização negada", body = ProblemDetails),
+        (status = 401, description = "Sessão ADMIN obrigatória", body = ProblemDetails),
+        (status = 403, description = "Acesso restrito a ADMIN ou state OAuth inválido", body = ProblemDetails),
+        (status = 503, description = "Falha ao trocar código OAuth no Melhor Envio", body = ProblemDetails)
+    )
+)]
+pub async fn melhor_envio_oauth_callback(
+    State(state): State<ShippingHttpState>,
+    headers: HeaderMap,
+    session: Session,
+    Query(query): Query<MelhorEnvioCallbackQuery>,
+) -> Result<Response, Response> {
+    let request_id = extract_request_id(&headers);
+    let admin = require_admin(&state, &session, request_id.clone()).await?;
+
+    let expected_state: Option<String> = session.remove(OAUTH_STATE_SESSION_KEY).await.map_err(
+        |err| {
+            tracing::error!(error = %err, "failed to read Melhor Envio OAuth state from session");
+            ProblemDetails::internal_server_error()
+                .with_request_id(request_id.clone())
+                .into_response()
+        },
+    )?;
+
+    if let Some(err_param) = query.error.filter(|s| !s.trim().is_empty()) {
+        return Err(ProblemDetails::bad_request(
+            "MELHOR_ENVIO_OAUTH_DENIED",
+            format!("Autorizacao Melhor Envio recusada: {err_param}"),
+        )
+        .with_request_id(request_id)
+        .into_response());
+    }
+
+    let provided_state = query.state.unwrap_or_default();
+    let state_valid = match expected_state {
+        Some(expected) if !expected.is_empty() && expected.len() == provided_state.len() => {
+            bool::from(expected.as_bytes().ct_eq(provided_state.as_bytes()))
+        }
+        _ => false,
+    };
+
+    if !state_valid {
+        return Err(ProblemDetails::forbidden(
+            "Parametro state OAuth invalido ou expirado. Inicie a autorizacao novamente.",
+        )
+        .with_request_id(request_id)
+        .into_response());
+    }
+
+    let code = query.code.unwrap_or_default();
+    let Some(adapter) = &state.melhor_envio_oauth else {
+        return Err(ProblemDetails::conflict(
+            "MELHOR_ENVIO_NOT_CONFIGURED",
+            "Credenciais OAuth 2.0 do Melhor Envio nao configuradas.",
+        )
+        .with_request_id(request_id)
+        .into_response());
+    };
+
+    let status = adapter
+        .exchange_authorization_code(
+            &code,
+            Some(admin.user.id.into_inner()),
+            request_id.clone(),
+            Utc::now(),
+        )
+        .await
+        .map_err(|err| map_shipping_error(err, request_id).into_response())?;
+
+    Ok(no_store_json(MelhorEnvioOAuthStatusDto::from(status)))
 }
 
 fn no_store_json<T: Serialize>(body: T) -> Response {

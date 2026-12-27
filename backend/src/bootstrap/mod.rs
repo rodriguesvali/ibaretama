@@ -59,7 +59,10 @@ use crate::shipping::{
     adapters::{
         inbound::http::{ShippingHttpState, shipping_routes},
         outbound::{
-            melhor_envio::{MelhorEnvioShippingAdapter, UnconfiguredShippingProvider},
+            melhor_envio::{
+                MelhorEnvioOAuthCredentials, MelhorEnvioShippingAdapter,
+                UnconfiguredShippingProvider,
+            },
             pg_shipping_repository::PgShippingRepository,
         },
     },
@@ -94,25 +97,76 @@ pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
         tracing::error!(error = %err, "invalid shipping configuration; falling back to defaults");
         ShippingConfig::default()
     });
-    let shipping_provider = build_shipping_provider(&shipping_config);
+    let shipping_repo = PgShippingRepository::new(db.clone());
+    let (shipping_provider, melhor_envio_oauth) =
+        build_shipping_provider(&shipping_config, shipping_repo);
 
-    build_router_with_providers(db, config, verifier, &shipping_config, shipping_provider)
+    build_router_with_shipping(
+        db,
+        config,
+        verifier,
+        &shipping_config,
+        shipping_provider,
+        melhor_envio_oauth,
+    )
 }
 
-pub fn build_shipping_provider(shipping_config: &ShippingConfig) -> SharedShippingProvider {
+pub fn build_shipping_provider(
+    shipping_config: &ShippingConfig,
+    shipping_repo: PgShippingRepository,
+) -> (SharedShippingProvider, Option<MelhorEnvioShippingAdapter>) {
     match &shipping_config.melhor_envio {
-        Some(me) => match MelhorEnvioShippingAdapter::new(
-            me.base_url.clone(),
-            me.api_token.clone(),
-            me.user_agent.clone(),
-        ) {
-            Ok(adapter) => SharedShippingProvider::new(adapter),
-            Err(err) => {
-                tracing::error!(error = %err, "invalid Melhor Envio configuration");
-                SharedShippingProvider::new(UnconfiguredShippingProvider)
+        Some(me) => {
+            if let (Some(client_id), Some(client_secret), Some(redirect_uri)) = (
+                me.client_id.clone(),
+                me.client_secret.clone(),
+                me.redirect_uri.clone(),
+            ) {
+                match MelhorEnvioShippingAdapter::with_oauth(
+                    me.base_url.clone(),
+                    MelhorEnvioOAuthCredentials {
+                        client_id,
+                        client_secret,
+                        redirect_uri,
+                    },
+                    me.user_agent.clone(),
+                    shipping_repo,
+                ) {
+                    Ok(adapter) => (SharedShippingProvider::new(adapter.clone()), Some(adapter)),
+                    Err(err) => {
+                        tracing::error!(error = %err, "invalid Melhor Envio OAuth configuration");
+                        (
+                            SharedShippingProvider::new(UnconfiguredShippingProvider),
+                            None,
+                        )
+                    }
+                }
+            } else if let Some(static_token) = me.static_api_token.clone() {
+                match MelhorEnvioShippingAdapter::new(
+                    me.base_url.clone(),
+                    static_token,
+                    me.user_agent.clone(),
+                ) {
+                    Ok(adapter) => (SharedShippingProvider::new(adapter.clone()), Some(adapter)),
+                    Err(err) => {
+                        tracing::error!(error = %err, "invalid Melhor Envio token configuration");
+                        (
+                            SharedShippingProvider::new(UnconfiguredShippingProvider),
+                            None,
+                        )
+                    }
+                }
+            } else {
+                (
+                    SharedShippingProvider::new(UnconfiguredShippingProvider),
+                    None,
+                )
             }
-        },
-        None => SharedShippingProvider::new(UnconfiguredShippingProvider),
+        }
+        None => (
+            SharedShippingProvider::new(UnconfiguredShippingProvider),
+            None,
+        ),
     }
 }
 
@@ -123,7 +177,14 @@ pub fn build_router_with_verifier(
 ) -> Router {
     let shipping_config = ShippingConfig::default();
     let shipping_provider = SharedShippingProvider::new(UnconfiguredShippingProvider);
-    build_router_with_providers(db, config, verifier, &shipping_config, shipping_provider)
+    build_router_with_shipping(
+        db,
+        config,
+        verifier,
+        &shipping_config,
+        shipping_provider,
+        None,
+    )
 }
 
 pub fn build_router_with_providers(
@@ -132,6 +193,24 @@ pub fn build_router_with_providers(
     verifier: SharedTokenVerifier,
     shipping_config: &ShippingConfig,
     shipping_provider: SharedShippingProvider,
+) -> Router {
+    build_router_with_shipping(
+        db,
+        config,
+        verifier,
+        shipping_config,
+        shipping_provider,
+        None,
+    )
+}
+
+pub fn build_router_with_shipping(
+    db: PgPool,
+    config: &AppConfig,
+    verifier: SharedTokenVerifier,
+    shipping_config: &ShippingConfig,
+    shipping_provider: SharedShippingProvider,
+    melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
 ) -> Router {
     let request_id_header = HeaderName::from_static("x-request-id");
     let session_store = PostgresStore::new(db.clone());
@@ -158,7 +237,8 @@ pub fn build_router_with_providers(
         shipping_config.origin_postal_code.clone(),
         shipping_config.origin_state.clone(),
         config.allowed_origins.clone(),
-    );
+    )
+    .with_melhor_envio_oauth(melhor_envio_oauth);
     let identity_state = IdentityHttpState::new(
         identity_repo.clone(),
         verifier,

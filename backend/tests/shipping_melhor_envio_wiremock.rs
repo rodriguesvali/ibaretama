@@ -12,7 +12,8 @@ use ibaretama::{
     },
     shipping::{
         adapters::outbound::{
-            melhor_envio::MelhorEnvioShippingAdapter, pg_shipping_repository::PgShippingRepository,
+            melhor_envio::{MelhorEnvioOAuthCredentials, MelhorEnvioShippingAdapter},
+            pg_shipping_repository::PgShippingRepository,
         },
         application::{ShippingQuoteService, ports::SharedShippingProvider},
         domain::ShippingError,
@@ -345,18 +346,193 @@ async fn melhor_envio_provider_5xx_returns_provider_unavailable(pool: PgPool) {
     assert!(matches!(err, ShippingError::ProviderUnavailable(_)));
 }
 
+#[sqlx::test(migrator = "ibaretama::bootstrap::MIGRATOR")]
+async fn melhor_envio_oauth2_exchanges_code_and_auto_refreshes_on_401_unauthenticated(
+    pool: PgPool,
+) {
+    let mock_server = MockServer::start().await;
+
+    sqlx::query(
+        "INSERT INTO shipping_eligibility_rules (
+            id, provider_code, service_code, service_name, allowed_origin_state,
+            allowed_destination_states, bare_root_confirmed, max_transit_days, is_active
+         ) VALUES ($1, 'MELHOR_ENVIO', '2', 'SEDEX', 'MG', ARRAY['SP'], TRUE, 4, TRUE)",
+    )
+    .bind(Uuid::new_v4())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // 1. Authorization code exchange -> returns initial access_token + refresh_token
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_partial_json(json!({
+            "grant_type": "authorization_code",
+            "client_id": "client-123",
+            "client_secret": "secret-xyz",
+            "code": "auth-code-001"
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "token_type": "Bearer",
+            "expires_in": 2592000,
+            "access_token": "expired-access-token-v1",
+            "refresh_token": "refresh-token-v1"
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    // 2. First calculate attempt with v1 access token gets 401 Unauthenticated
+    Mock::given(method("POST"))
+        .and(path("/api/v2/me/shipment/calculate"))
+        .and(header("authorization", "Bearer expired-access-token-v1"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+            "message": "Unauthenticated."
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    // 3. Adapter automatically exchanges refresh_token for v2 access_token + refresh_token!
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .and(body_partial_json(json!({
+            "grant_type": "refresh_token",
+            "client_id": "client-123",
+            "client_secret": "secret-xyz",
+            "refresh_token": "refresh-token-v1"
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "token_type": "Bearer",
+            "expires_in": 2592000,
+            "access_token": "fresh-access-token-v2",
+            "refresh_token": "refresh-token-v2"
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    // 4. Retry calculate with refreshed v2 access_token succeeds 200 OK!
+    Mock::given(method("POST"))
+        .and(path("/api/v2/me/shipment/calculate"))
+        .and(header("authorization", "Bearer fresh-access-token-v2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {
+                "id": 2,
+                "name": "SEDEX",
+                "price": "27.90",
+                "delivery_time": 2,
+                "company": { "id": 1, "name": "Correios" }
+            }
+        ])))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let inv_svc = InventoryService::new(PgInventoryRepository::new(pool.clone()));
+    let cart_svc = CartService::new(PgCartRepository::new(pool.clone()));
+    let (customer_id, _) = seed_customer_with_address(&pool, "01153000", "SP").await;
+    let prod = seed_product_with_dims(
+        &pool,
+        "ME-OAUTH-1",
+        "STANDARD",
+        Decimal::new(4500, 2),
+        Some(140),
+    )
+    .await;
+    inv_svc
+        .register_initial_entry(prod, 5, Uuid::new_v4(), "Inicial", None)
+        .await
+        .unwrap();
+
+    let now = Utc::now();
+    let owner = CartOwner::Customer(customer_id);
+    cart_svc
+        .add_item(AddCartItemCommand {
+            owner: owner.clone(),
+            product_id: prod,
+            quantity: 1,
+            origin_stand_id: None,
+            expected_version: None,
+            now,
+        })
+        .await
+        .unwrap();
+
+    let ship_repo = PgShippingRepository::new(pool.clone());
+    let adapter = MelhorEnvioShippingAdapter::with_oauth(
+        mock_server.uri(),
+        MelhorEnvioOAuthCredentials {
+            client_id: "client-123".into(),
+            client_secret: "secret-xyz".into(),
+            redirect_uri: "http://localhost:8080/api/v1/admin/shipping/melhor-envio/callback"
+                .into(),
+        },
+        "Ibaretama (dev@ibaretama.example)",
+        ship_repo.clone(),
+    )
+    .unwrap();
+
+    let status = adapter
+        .exchange_authorization_code("auth-code-001", None, Some("req-oauth".into()), now)
+        .await
+        .unwrap();
+    assert!(status.connected);
+
+    let ship_svc = ShippingQuoteService::new(
+        ship_repo,
+        SharedShippingProvider::new(adapter),
+        "30140071",
+        "MG",
+    );
+
+    let quote = ship_svc
+        .quote_cart_by_postal_code(&owner, "01153000", None, now)
+        .await
+        .unwrap();
+    assert_eq!(quote.options.len(), 1);
+    assert_eq!(quote.options[0].price, "27.90");
+
+    // Verify refreshed token v2 was persisted in PostgreSQL
+    let stored_access: String = sqlx::query_scalar(
+        "SELECT access_token FROM shipping_provider_oauth_tokens WHERE provider_code = 'MELHOR_ENVIO'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_access, "fresh-access-token-v2");
+}
+
 #[tokio::test]
-#[ignore = "requires live MELHOR_ENVIO_API_TOKEN in environment for sandbox homologation"]
+#[ignore = "requires live MELHOR_ENVIO OAuth token in DB or MELHOR_ENVIO_API_TOKEN in environment"]
 async fn live_melhor_envio_sandbox_calculate_smoke_test() {
     let _ = dotenvy::dotenv();
     let cfg = ibaretama::config::ShippingConfig::from_env().expect("valid shipping config");
     let me = cfg
         .melhor_envio
-        .expect("MELHOR_ENVIO_API_TOKEN must be set to run live sandbox smoke test");
+        .expect("MELHOR_ENVIO credentials must be set to run live sandbox smoke test");
 
-    let adapter =
-        MelhorEnvioShippingAdapter::new(me.base_url, me.api_token, me.user_agent).unwrap();
-    let provider = SharedShippingProvider::new(adapter);
+    let provider = if let Some(static_token) = me.static_api_token {
+        let adapter =
+            MelhorEnvioShippingAdapter::new(me.base_url, static_token, me.user_agent).unwrap();
+        SharedShippingProvider::new(adapter)
+    } else {
+        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL required for OAuth mode");
+        let pool = PgPool::connect(&db_url).await.expect("connect PostgreSQL");
+        let repo = PgShippingRepository::new(pool);
+        let adapter = MelhorEnvioShippingAdapter::with_oauth(
+            me.base_url,
+            MelhorEnvioOAuthCredentials {
+                client_id: me.client_id.expect("MELHOR_ENVIO_CLIENT_ID"),
+                client_secret: me.client_secret.expect("MELHOR_ENVIO_CLIENT_SECRET"),
+                redirect_uri: me.redirect_uri.expect("MELHOR_ENVIO_REDIRECT_URI"),
+            },
+            me.user_agent,
+            repo,
+        )
+        .unwrap();
+        SharedShippingProvider::new(adapter)
+    };
 
     let pkg = ibaretama::shipping::domain::packaging::PackagePlan {
         box_profile_id: Uuid::new_v4(),

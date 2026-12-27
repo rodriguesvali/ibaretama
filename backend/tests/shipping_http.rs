@@ -6,7 +6,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use ibaretama::{
-    bootstrap::build_router_with_providers,
+    bootstrap::{build_router_with_providers, build_router_with_shipping},
     checkout::adapters::inbound::http::CART_COOKIE_NAME,
     config::{AppConfig, AppEnv, ShippingConfig},
     identity::{
@@ -23,8 +23,14 @@ use ibaretama::{
     },
     shipping::{
         adapters::{
-            inbound::http::{CheckoutQuoteResponseDto, ShippingQuoteResponseDto},
-            outbound::melhor_envio::MelhorEnvioShippingAdapter,
+            inbound::http::{
+                CheckoutQuoteResponseDto, MelhorEnvioAuthorizeResponseDto,
+                MelhorEnvioOAuthStatusDto, ShippingQuoteResponseDto,
+            },
+            outbound::{
+                melhor_envio::{MelhorEnvioOAuthCredentials, MelhorEnvioShippingAdapter},
+                pg_shipping_repository::PgShippingRepository,
+            },
         },
         application::ports::SharedShippingProvider,
     },
@@ -391,4 +397,214 @@ async fn shipping_and_checkout_quote_http_enforce_cep_eligibility_ownership_and_
     assert_eq!(cq.shipping_amount, "31.40");
     assert_eq!(cq.total_amount, "131.40");
     assert_eq!(cq.quote_hash.len(), 64);
+}
+
+#[sqlx::test(migrator = "ibaretama::bootstrap::MIGRATOR")]
+async fn melhor_envio_oauth_admin_routes_enforce_rbac_state_csrf_and_never_leak_tokens(
+    pool: PgPool,
+) {
+    let store = PostgresStore::new(pool.clone());
+    store.migrate().await.unwrap();
+
+    let mock_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/oauth/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "token_type": "Bearer",
+            "expires_in": 2592000,
+            "access_token": "super-secret-access-token",
+            "refresh_token": "super-secret-refresh-token"
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let ship_repo = PgShippingRepository::new(pool.clone());
+    let adapter = MelhorEnvioShippingAdapter::with_oauth(
+        mock_server.uri(),
+        MelhorEnvioOAuthCredentials {
+            client_id: "me-client-1".into(),
+            client_secret: "me-secret-1".into(),
+            redirect_uri: "http://localhost:8080/api/v1/admin/shipping/melhor-envio/callback"
+                .into(),
+        },
+        "Ibaretama (dev@ibaretama.example)",
+        ship_repo,
+    )
+    .unwrap();
+
+    let app = build_router_with_shipping(
+        pool.clone(),
+        &test_config(),
+        SharedTokenVerifier::new(MockVerifier),
+        &ShippingConfig::default(),
+        SharedShippingProvider::new(adapter.clone()),
+        Some(adapter),
+    );
+
+    // 1. Customer login -> 403 Forbidden on ADMIN-only OAuth status/authorize routes
+    let cust_login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/google")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "id_token": "cust-oauth" }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let cust_cookie = extract_cookie_pair(cust_login.headers(), SESSION_COOKIE_NAME).unwrap();
+
+    let cust_status = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/admin/shipping/melhor-envio/status")
+                .header(header::COOKIE, &cust_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cust_status.status(), StatusCode::FORBIDDEN);
+
+    // 2. Promote an ADMIN user and log in
+    let admin_login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/google")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "id_token": "admin-oauth" }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let admin_me: MeResponse =
+        serde_json::from_slice(&admin_login.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    sqlx::query("UPDATE users SET role = 'ADMIN'::user_role WHERE id = $1")
+        .bind(admin_me.user.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let admin_login2 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/google")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "id_token": "admin-oauth" }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let admin_cookie = extract_cookie_pair(admin_login2.headers(), SESSION_COOKIE_NAME).unwrap();
+
+    // 3. ADMIN requests /authorize -> gets URL with CSRF state stored in session
+    let auth_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/admin/shipping/melhor-envio/authorize")
+                .header(header::COOKIE, &admin_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(auth_resp.status(), StatusCode::OK);
+    let auth_dto: MelhorEnvioAuthorizeResponseDto =
+        serde_json::from_slice(&auth_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(auth_dto.authorize_url.contains("/oauth/authorize"));
+    let state_param = auth_dto
+        .authorize_url
+        .split("state=")
+        .nth(1)
+        .unwrap()
+        .split('&')
+        .next()
+        .unwrap()
+        .to_string();
+
+    // 4. Callback with WRONG state -> 403 Forbidden (consumes state)
+    let bad_cb = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/admin/shipping/melhor-envio/callback?code=abc&state=wrong-state")
+                .header(header::COOKIE, &admin_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_cb.status(), StatusCode::FORBIDDEN);
+
+    // 5. Re-issue fresh /authorize state and complete valid callback -> 200 OK, zero secret in body!
+    let auth_resp2 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/admin/shipping/melhor-envio/authorize")
+                .header(header::COOKIE, &admin_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let auth_dto2: MelhorEnvioAuthorizeResponseDto =
+        serde_json::from_slice(&auth_resp2.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    let fresh_state = auth_dto2
+        .authorize_url
+        .split("state=")
+        .nth(1)
+        .unwrap()
+        .split('&')
+        .next()
+        .unwrap()
+        .to_string();
+    assert_ne!(fresh_state, state_param);
+
+    let ok_cb = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri(format!(
+                    "/api/v1/admin/shipping/melhor-envio/callback?code=valid-code&state={fresh_state}"
+                ))
+                .header(header::COOKIE, &admin_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_cb.status(), StatusCode::OK);
+    let raw_body = String::from_utf8(
+        ok_cb
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(!raw_body.contains("super-secret-access-token"));
+    assert!(!raw_body.contains("super-secret-refresh-token"));
+    let status_dto: MelhorEnvioOAuthStatusDto = serde_json::from_str(&raw_body).unwrap();
+    assert!(status_dto.configured);
+    assert!(status_dto.connected);
+    assert!(status_dto.expires_at.is_some());
 }

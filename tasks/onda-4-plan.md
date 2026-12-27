@@ -36,7 +36,7 @@ A **Onda 4** entrega o núcleo transacional completo de compra da loja Ibaretama
 > **Quando cada uma será usada:** o **PR 4A** roda 100% localmente hoje; o **Melhor Envio Sandbox** entra na homologação do **PR 4B** e o **Mercado Pago Sandbox** entra na homologação do **PR 4C**. Nenhuma credencial deve ser versionada (apenas no `.env` local).
 
 1. **Melhor Envio Sandbox (para PR 4B — Cotação de frete, ADR-002 atualizado em 27/12/2026):**
-   - Variáveis previstas em `.env`: `MELHOR_ENVIO_BASE_URL=https://sandbox.melhorenvio.com.br`, `MELHOR_ENVIO_API_TOKEN`, `MELHOR_ENVIO_USER_AGENT="Ibaretama (email-tecnico)"`, `SHIPPING_ORIGIN_POSTAL_CODE` (CEP de origem da loja, 8 dígitos).
+   - Variáveis previstas em `.env` (OAuth 2.0): `MELHOR_ENVIO_BASE_URL=https://sandbox.melhorenvio.com.br`, `MELHOR_ENVIO_CLIENT_ID`, `MELHOR_ENVIO_CLIENT_SECRET`, `MELHOR_ENVIO_REDIRECT_URI=http://localhost:8080/api/v1/admin/shipping/melhor-envio/callback`, `MELHOR_ENVIO_USER_AGENT="Ibaretama (email-tecnico)"`, `SHIPPING_ORIGIN_POSTAL_CODE` (CEP de origem da loja, 8 dígitos).
 2. **Mercado Pago Sandbox (para PR 4C — Checkout Pro + Webhook assinado):**
    - Variáveis previstas em `.env`: `MERCADOPAGO_BASE_URL=https://api.mercadopago.com`, `MERCADOPAGO_ACCESS_TOKEN` (credencial de **teste/sandbox** `TEST-...`), `MERCADOPAGO_WEBHOOK_SECRET` (assinatura secreta do webhook) e variante selecionada na POC (`MERCADOPAGO_CHECKOUT_MODE=orders|preferences`, avaliando `POST /v1/orders` primeiro conforme `COM-06`).
 
