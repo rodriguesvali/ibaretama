@@ -65,7 +65,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
           <div class="h-24 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
           <div class="h-24 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
         </div>
-      } @else if (items().length === 0) {
+      } @else if (cart() && items().length === 0) {
         <div
           role="status"
           data-testid="empty-cart-state"
@@ -90,7 +90,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
             </a>
           </div>
         </div>
-      } @else {
+      } @else if (cart()) {
         @if (hasDivergences()) {
           <div
             role="alert"
@@ -99,7 +99,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
           >
             <div class="space-y-1">
               <h2 class="text-sm font-semibold text-[#6B430C] m-0">
-                Alterações detectadas desde que você adicionou estes itens (COM-01)
+                Confira o que mudou no carrinho
               </h2>
               <p class="text-xs text-[#7A4F12] m-0">
                 Nenhum item foi removido ou alterado silenciosamente. Revise as alterações abaixo antes de seguir para o checkout.
@@ -417,7 +417,9 @@ export class CartPage implements OnInit {
     try {
       await this.cartService.loadCart();
     } catch (err) {
-      this.errorMessage.set(extractProblemDetail(err));
+      this.errorMessage.set(
+        extractProblemDetail(err, 'Não foi possível carregar o carrinho. Tente novamente.'),
+      );
     } finally {
       this.loading.set(false);
     }

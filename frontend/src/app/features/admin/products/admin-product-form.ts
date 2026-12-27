@@ -34,10 +34,25 @@ interface KitComponentRow {
     <section class="space-y-6 max-w-3xl">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <a routerLink="/admin/produtos" class="text-xs text-emerald-800 underline">
-            ← Voltar para produtos
+          <a
+            routerLink="/admin/produtos"
+            class="group inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-emerald-800 no-underline hover:text-emerald-950"
+          >
+            <svg
+              aria-hidden="true"
+              class="size-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M21 12H3m7-7-7 7 7 7" />
+            </svg>
+            <span class="underline-offset-4 group-hover:underline">Voltar para produtos</span>
           </a>
-          <h1 class="text-2xl font-semibold mt-1 mb-0">
+          <h1 class="text-2xl font-semibold mt-2 mb-0">
             @if (product(); as p) {
               {{ p.commercial_name }}
             } @else {

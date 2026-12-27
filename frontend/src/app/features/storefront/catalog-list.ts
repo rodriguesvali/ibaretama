@@ -38,12 +38,12 @@ const DEFAULT_PAGE_SIZE = 24;
     @media (max-width: 680px) {
       .catalog-header {
         background:
-          linear-gradient(90deg, #f3efe4 12%, #f3efe4e6 54%, #f3efe433),
+          linear-gradient(90deg, #f3efe4 20%, #f3efe4f2 56%, #f3efe433),
           url('/garden/echeveria-mobile.webp') center / cover;
       }
       .catalog-header h1,
       .catalog-header p {
-        max-width: 75%;
+        max-width: 72%;
       }
     }
   `,
@@ -57,8 +57,11 @@ const DEFAULT_PAGE_SIZE = 24;
         <p class="text-sm text-[#526256] mt-1 mb-0">Enviamos em raiz nua, sem vaso ou substrato.</p>
       </div>
 
-      <form class="iba-card p-4 sm:p-5 space-y-4 bg-white" (ngSubmit)="applyFilters()">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <form
+        class="iba-card p-4 sm:p-5 flex flex-wrap items-center gap-3 sm:gap-4"
+        (ngSubmit)="applyFilters()"
+      >
+        <div class="basis-full grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40] sm:col-span-2">
             Buscar por nome, cultivar ou SKU
             <input
@@ -66,7 +69,7 @@ const DEFAULT_PAGE_SIZE = 24;
               id="busca"
               name="q"
               [(ngModel)]="q"
-              placeholder="Ex.: Echeveria, Lola, Gibiflora, Kit..."
+              placeholder="Ex.: Echeveria Lola"
               class="iba-input px-3.5 py-2.5 text-sm"
             />
           </label>
@@ -82,10 +85,10 @@ const DEFAULT_PAGE_SIZE = 24;
           </label>
         </div>
 
-        <div class="flex items-center flex-wrap gap-x-6 gap-y-3">
+        <div class="flex items-center flex-wrap justify-between gap-x-2 sm:gap-x-6 grow sm:grow-0">
           <button
             type="button"
-            class="inline-flex gap-2 items-center text-sm font-semibold text-[#264332] min-h-11"
+            class="inline-flex gap-2 items-center text-xs sm:text-sm font-semibold text-[#264332] min-h-11"
             aria-controls="botanical-filters"
             [attr.aria-expanded]="expanded()"
             (click)="expanded.set(!expanded())"
@@ -105,20 +108,13 @@ const DEFAULT_PAGE_SIZE = 24;
               [(ngModel)]="availableOnly"
               class="h-4 w-4 accent-[#264332]"
             />
-            Somente disponíveis
+            Só disponíveis
           </label>
-
-          <div class="flex gap-2 justify-end ml-auto">
-            <button mat-stroked-button type="button" (click)="clearFilters()" class="!rounded-full">
-              Limpar
-            </button>
-            <button mat-flat-button type="submit" class="!rounded-full">Filtrar</button>
-          </div>
         </div>
         <div
           id="botanical-filters"
           [hidden]="!expanded()"
-          class="space-y-4 border-t border-[#e1e4d9] pt-4"
+          class="basis-full space-y-4 border-t border-[#e1e4d9] pt-4"
         >
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
@@ -194,6 +190,12 @@ const DEFAULT_PAGE_SIZE = 24;
             </label>
           </div>
         </div>
+        <div class="grid grid-cols-2 gap-2 w-full sm:w-auto sm:ml-auto">
+          <button mat-stroked-button type="button" (click)="clearFilters()" class="min-h-11">
+            Limpar
+          </button>
+          <button mat-flat-button type="submit" class="min-h-11">Filtrar</button>
+        </div>
       </form>
 
       @if (loading()) {
@@ -254,7 +256,7 @@ const DEFAULT_PAGE_SIZE = 24;
           }
         </div>
       } @else {
-        <p role="status" class="text-sm font-medium text-[#526256] pb-3">
+        <p role="status" class="text-sm font-medium text-[#526256]">
           {{ total() }} {{ total() === 1 ? 'produto' : 'produtos' }}
           @if (totalPages() > 1) {
             · Página {{ page() }} de {{ totalPages() }}

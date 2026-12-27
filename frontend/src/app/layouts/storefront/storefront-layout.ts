@@ -108,16 +108,14 @@ import { BrandMark } from '../../shared/brand-mark';
               data-testid="header-cart-link"
               [attr.aria-label]="
                 cart.totalUnits()
-                  ? 'Carrinho com ' + cart.totalUnits() + ' item(ns)'
+                  ? 'Carrinho com ' + cart.totalUnits() + (cart.totalUnits() === 1 ? ' item' : ' itens')
                   : 'Carrinho de compras'
               "
             >
               <span aria-hidden="true" class="material-symbols-outlined">shopping_bag</span>
-              <span
-                class="count"
-                [attr.data-testid]="cart.totalUnits() ? 'header-cart-badge' : null"
-                >{{ cart.totalUnits() }}</span
-              >
+              @if (cart.totalUnits()) {
+                <span class="count" data-testid="header-cart-badge">{{ cart.totalUnits() }}</span>
+              }
             </a>
           </div>
         </div>

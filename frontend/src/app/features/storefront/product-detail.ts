@@ -192,31 +192,42 @@ export class ImageZoomDialog {
                     Produto esgotado no momento.
                   </p>
                 } @else {
-                  <div class="flex flex-wrap items-center gap-2.5">
+                  <div class="flex flex-wrap items-end gap-3">
                     @if (p.modality !== 'UNIQUE') {
-                      <label class="sr-only" for="product-qty-input">Quantidade</label>
-                      <input
-                        id="product-qty-input"
-                        type="number"
-                        min="1"
-                        max="20"
-                        [value]="quantity()"
-                        (input)="onQuantityInput($event)"
-                        class="iba-input w-20 px-2.5 py-2 text-sm text-center"
-                      />
+                      <label class="grid gap-1 text-xs font-semibold text-[#3B4B40] w-20">
+                        Quantidade
+                        <input
+                          id="product-qty-input"
+                          type="number"
+                          inputmode="numeric"
+                          required
+                          min="1"
+                          max="20"
+                          value="1"
+                          [attr.aria-invalid]="quantity() === null"
+                          [attr.aria-describedby]="quantity() === null ? 'quantity-error' : null"
+                          (input)="onQuantityInput($event)"
+                          class="iba-input px-2 py-2 text-sm text-center"
+                        />
+                      </label>
                     }
                     <button
                       mat-flat-button
                       type="button"
                       data-testid="add-to-cart-btn"
-                      class="!rounded-full !px-6"
-                      [disabled]="addingToCart()"
+                      class="!rounded-full min-h-11 !px-3 grow sm:grow-0"
+                      [disabled]="addingToCart() || quantity() === null"
                       (click)="addToCart(p)"
                     >
                       {{ addingToCart() ? 'Adicionando...' : 'Adicionar ao carrinho' }}
                     </button>
                   </div>
 
+                  @if (quantity() === null) {
+                    <p id="quantity-error" role="alert" class="text-sm text-[#843832] m-0">
+                      Informe uma quantidade inteira de 1 a 20.
+                    </p>
+                  }
                   @if (cartFeedback()) {
                     <div
                       role="status"
@@ -341,7 +352,7 @@ export class ProductDetail implements OnInit {
   protected readonly notFound = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
 
-  protected readonly quantity = signal(1);
+  protected readonly quantity = signal<number | null>(1);
   protected readonly addingToCart = signal(false);
   protected readonly cartFeedback = signal<string | null>(null);
   protected readonly cartError = signal<string | null>(null);
@@ -386,16 +397,19 @@ export class ProductDetail implements OnInit {
   }
 
   protected onQuantityInput(event: Event): void {
-    const val = Number.parseInt((event.target as HTMLInputElement).value, 10);
-    this.quantity.set(Number.isFinite(val) && val > 0 ? Math.min(val, 20) : 1);
+    const input = event.target as HTMLInputElement;
+    this.quantity.set(input.validity.valid ? input.valueAsNumber : null);
+    this.cartFeedback.set(null);
+    this.cartError.set(null);
   }
 
   protected async addToCart(product: PublicProductDto): Promise<void> {
+    const qty = product.modality === 'UNIQUE' ? 1 : this.quantity();
+    if (qty === null) return;
     this.addingToCart.set(true);
     this.cartFeedback.set(null);
     this.cartError.set(null);
     const standId = this.route.snapshot.queryParamMap.get('stand_id');
-    const qty = product.modality === 'UNIQUE' ? 1 : this.quantity();
     try {
       await this.cartService.addItem({
         product_id: product.id,

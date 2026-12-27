@@ -16,18 +16,17 @@ interface AccessHelpResponse {
   template: `
     <article class="max-w-xl mx-auto space-y-5 bg-white rounded-lg border border-black/10 p-5 sm:p-6">
       <header class="space-y-1">
-        <h1 class="text-2xl font-semibold m-0">Ajuda com Acesso à Conta</h1>
+        <h1 class="text-2xl font-semibold m-0">Ajuda com acesso à conta</h1>
         <p class="text-sm text-neutral-600 m-0">
-          Canal público (LOG-08) para quem está com dificuldade para entrar com Google ou abrir a loja
-          a partir de navegadores internos (como YouTube/Instagram).
+          Não conseguiu entrar com o Google? Conte o que aconteceu para podermos ajudar.
         </p>
       </header>
 
-      <div class="rounded border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950 space-y-1">
-        <p class="font-medium m-0">Dica rápida (UX-03):</p>
+      <div class="rounded-xl bg-[var(--iba-sage-mist)] p-4 text-sm text-[var(--iba-forest-deep)]">
+        <h2 class="font-semibold mb-1">Abriu a loja pelo YouTube?</h2>
         <p class="m-0">
-          Se você abriu o link dentro do YouTube, toque no menu do canto superior e escolha
-          <strong>"Abrir no navegador"</strong> (Chrome ou Safari) para concluir o login Google com segurança.
+          No menu do aplicativo, escolha <strong>“Abrir no navegador”</strong> e tente entrar
+          pelo Chrome ou Safari.
         </p>
       </div>
 
@@ -59,7 +58,7 @@ interface AccessHelpResponse {
               required
               autocomplete="email"
               data-testid="access-help-email"
-              class="w-full rounded border border-black/20 px-3 py-2 text-sm"
+              class="iba-input px-3 py-2 text-sm"
               [value]="requesterEmail()"
               (input)="requesterEmail.set($any($event.target).value)"
             />
@@ -75,8 +74,8 @@ interface AccessHelpResponse {
               type="text"
               required
               data-testid="access-help-subject"
-              placeholder="Ex.: Botão Google não aparece no celular"
-              class="w-full rounded border border-black/20 px-3 py-2 text-sm"
+              placeholder="Ex.: Não consigo entrar"
+              class="iba-input px-3 py-2 text-sm"
               [value]="subject()"
               (input)="subject.set($any($event.target).value)"
             />
@@ -92,7 +91,7 @@ interface AccessHelpResponse {
               rows="4"
               required
               data-testid="access-help-message"
-              class="w-full rounded border border-black/20 px-3 py-2 text-sm"
+              class="iba-input px-3 py-2 text-sm"
               [value]="message()"
               (input)="message.set($any($event.target).value)"
             ></textarea>
@@ -102,6 +101,7 @@ interface AccessHelpResponse {
             mat-flat-button
             type="submit"
             data-testid="access-help-submit"
+            class="w-full sm:w-auto min-h-11"
             [disabled]="busy() || !requesterEmail().trim() || !subject().trim() || !message().trim()"
           >
             {{ busy() ? 'Enviando...' : 'Enviar pedido de ajuda' }}
