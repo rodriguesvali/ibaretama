@@ -1,78 +1,99 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { Trend } from 'k6/metrics';
+import { Rate, Trend } from 'k6/metrics';
+import exec from 'k6/execution';
 
-/**
- * DAT-07 / ADR-018: Baseline load test for Ibaretama internal API endpoints.
- * Targets:
- *  - 50 concurrent VUs mixed catalog/stand/cart traffic
- *  - 10 concurrent checkouts/quote requests
- *  - p95 catalog read <= 500 ms (excluding external providers)
- *  - p95 cart mutation <= 800 ms (excluding external providers)
- *
- * Run against a local/homologation instance (never against unapproved production!):
- *   BASE_URL=http://localhost:8080 k6 run tests/load/k6-baseline.js
- */
 const catalogReadDuration = new Trend('catalog_read_duration', true);
 const cartMutationDuration = new Trend('cart_mutation_duration', true);
+const rateLimited = new Rate('rate_limited');
 
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+const baseUrl = __ENV.BASE_URL || 'http://localhost:8080';
+const sessions = JSON.parse(__ENV.K6_CART_SESSIONS || '[]');
+const cartVus = 10;
+
+const mode = __ENV.K6_FLOW || 'catalog';
 
 export const options = {
-  scenarios: {
-    mixed_browsing_and_cart: {
-      executor: 'ramping-vus',
-      startVUs: 5,
-      stages: [
-        { duration: '20s', target: 25 },
-        { duration: '40s', target: 50 },
-        { duration: '20s', target: 0 },
-      ],
-      exec: 'browsingFlow',
-    },
-    concurrent_cart_peak: {
-      executor: 'constant-vus',
-      vus: 10,
-      duration: '30s',
-      startTime: '20s',
-      exec: 'cartPeakFlow',
-    },
-  },
+  scenarios: mode === 'cart'
+    ? {
+        cart: {
+          executor: 'constant-vus',
+          vus: cartVus,
+          duration: '30s',
+          exec: 'cartPeakFlow',
+        },
+      }
+    : {
+        catalog: {
+          executor: 'ramping-vus',
+          startVUs: 5,
+          stages: [
+            { duration: '20s', target: 25 },
+            { duration: '40s', target: 50 },
+            { duration: '20s', target: 0 },
+          ],
+          exec: 'browsingFlow',
+        },
+      },
   thresholds: {
     http_req_failed: ['rate<0.02'],
-    catalog_read_duration: ['p(95)<500'],
-    cart_mutation_duration: ['p(95)<800'],
+    checks: ['rate>0.98'],
+    rate_limited: ['rate<0.02'],
+    ...(mode === 'cart'
+      ? { cart_mutation_duration: ['p(95)<800'] }
+      : { catalog_read_duration: ['p(95)<500'] }),
   },
 };
 
+export function setup() {
+  if (mode !== 'catalog' && mode !== 'cart') {
+    throw new Error('K6_FLOW aceita catalog ou cart.');
+  }
+  if (mode !== 'cart') return;
+  if (
+    !__ENV.K6_PRODUCT_ID ||
+    sessions.length !== cartVus ||
+    sessions.some((session) => !session.cookie || !session.csrfToken)
+  ) {
+    throw new Error('Configure K6_PRODUCT_ID e K6_CART_SESSIONS com dez sessões de teste.');
+  }
+}
+
+function measure(response, metric) {
+  const ok = response.status >= 200 && response.status < 300;
+  rateLimited.add(response.status === 429);
+  if (ok) metric.add(response.timings.duration);
+  return check(response, { 'resposta bem-sucedida': () => ok });
+}
+
 export function browsingFlow() {
-  const standsRes = http.get(`${BASE_URL}/api/v1/stands`, {
-    tags: { kind: 'catalog_read' },
-  });
-  catalogReadDuration.add(standsRes.timings.duration);
-  check(standsRes, {
-    'GET /stands status 200 or 429': (r) => r.status === 200 || r.status === 429,
-  });
-
-  const productsRes = http.get(`${BASE_URL}/api/v1/products?limit=24`, {
-    tags: { kind: 'catalog_read' },
-  });
-  catalogReadDuration.add(productsRes.timings.duration);
-  check(productsRes, {
-    'GET /products status 200 or 429': (r) => r.status === 200 || r.status === 429,
-  });
-
+  const params = { tags: { kind: 'catalog_read' } };
+  measure(http.get(`${baseUrl}/api/v1/stands`, params), catalogReadDuration);
+  measure(http.get(`${baseUrl}/api/v1/products?page_size=24`, params), catalogReadDuration);
   sleep(1);
 }
 
 export function cartPeakFlow() {
-  const cartRes = http.get(`${BASE_URL}/api/v1/cart`, {
+  // Each VU owns a separate test account and cart.
+  const session = sessions[exec.vu.idInTest - 1];
+  const params = {
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: session.cookie,
+      Origin: __ENV.K6_ORIGIN || baseUrl,
+      'X-CSRF-Token': session.csrfToken,
+    },
     tags: { kind: 'cart_mutation' },
-  });
-  cartMutationDuration.add(cartRes.timings.duration);
-  check(cartRes, {
-    'GET /cart status 200 or 429': (r) => r.status === 200 || r.status === 429,
-  });
-
-  sleep(1);
+  };
+  const url = `${baseUrl}/api/v1/cart/items`;
+  const response = http.post(
+    url,
+    JSON.stringify({ product_id: __ENV.K6_PRODUCT_ID, quantity: 1 }),
+    params,
+  );
+  if (measure(response, cartMutationDuration)) {
+    measure(http.del(`${url}/${__ENV.K6_PRODUCT_ID}`, null, params), cartMutationDuration);
+  }
+  // 2 writes every 5 seconds leaves room under the per-account limit.
+  sleep(5);
 }

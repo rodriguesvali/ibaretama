@@ -11,6 +11,14 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env['CI'] ? 1 : 0,
   reporter: [['list']],
+  webServer: process.env['BASE_URL']
+    ? undefined
+    : {
+        command: 'npm start -- --host localhost',
+        url: 'http://localhost:4200',
+        reuseExistingServer: !process.env['CI'],
+        timeout: 60_000,
+      },
   use: {
     baseURL: process.env['BASE_URL'] ?? 'http://localhost:4200',
     trace: 'retain-on-failure',

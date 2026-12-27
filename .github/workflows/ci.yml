@@ -92,5 +92,11 @@ jobs:
       - name: Run Vitest unit tests
         run: npm test -- --watch=false
 
+      - name: Install Chromium for end-to-end tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser regressions
+        run: npx playwright test --workers=2
+
       - name: Audit npm dependencies (critical)
         run: npm audit --audit-level=critical

@@ -42,8 +42,7 @@ test('navigates to stands and search with keyboard-accessible controls', async (
 test('keeps filter actions after the last botanical field', async ({ page }) => {
   await page.goto('/catalogo');
   await page.getByRole('button', { name: 'Filtros botânicos' }).click();
-  await page.getByLabel('Cristatação').focus();
-  await page.keyboard.press('Tab');
+  await page.getByLabel('Cristatação').press('Tab');
   await expect(page.getByRole('button', { name: 'Limpar', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Filtrar' })).toBeFocused();

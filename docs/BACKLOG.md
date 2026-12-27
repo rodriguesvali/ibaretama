@@ -191,3 +191,11 @@ Fases 1 a 7 conceitualmente aprovadas. A aprovação não equivale a homologaç�
 ## Governança
 
 Atualizar PRODUCT.md quando requisitos forem aprovados; ARCHITECTURE.md quando decisões técnicas mudarem; este arquivo quando uma pendência for resolvida. Registrar evidências de homologação sem dados sensíveis. Não duplicar especificações em issues; referenciar IDs dos requisitos quando necessário.
+
+### Verificação das correções da revisão técnica
+
+- COM-08 e LOG-04. Testar timeout de criação de sessão ou compra de etiqueta, consulta indisponível e retomada após falha. Enquanto a conciliação estiver inconclusiva, manter a tentativa anterior e a reserva associada ao pagamento. Certificar os estados definitivos e o procedimento de tratamento de pendências na homologação FIN-04.
+- COM-03 e LOG-03. Validar alteração do endereço ou da elegibilidade após a cotação e troca do serviço de frete com respostas fora de ordem. O aceite exige uma cotação válida para o destino atual.
+- LOG-09. Conferir resumo e CSV com mais de 500 pedidos. Medir custos apenas com o valor registrado no pedido. Custos históricos ausentes permanecem desconhecidos.
+- ADR-028. Publicar as imagens de frontend e backend do mesmo release. O backend inclui o HTML produzido pelo build Angular, com os nomes dos arquivos JS e CSS daquele release. Verificar abertura direta e recarga de links públicos no Caddy.
+- DAT-07. Medir catálogo com `k6 run tests/load/k6-baseline.js`. Para medir mutações, usar `K6_FLOW=cart` com `K6_PRODUCT_ID` de um produto ativo de teste, `K6_CART_SESSIONS` com dez sessões isoladas em JSON (campos `cookie` e `csrfToken`) e `K6_ORIGIN` se a origem confiável for diferente de `BASE_URL`. Usar carrinhos descartáveis e dados sintéticos. Os cenários medem catálogo e carrinho separadamente. O pico de checkout com provedores simulados continua como cenário de homologação. Em uma tabela temporária com 10.000 produtos sintéticos, o PostgreSQL manteve a varredura sequencial no teste com índices por trigramas. Reavaliar os planos com a distribuição de dados da homologação.
