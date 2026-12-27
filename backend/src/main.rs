@@ -111,7 +111,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         bind_addr = %config.bind_addr,
         swagger_enabled = config.swagger_enabled(),
         google_auth_configured = config.google_client_id.is_some(),
-        superfrete_configured = shipping_config.superfrete.is_some(),
+        melhor_envio_configured = shipping_config.melhor_envio.is_some(),
         "ibaretama backend listening"
     );
 

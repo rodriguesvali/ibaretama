@@ -59,8 +59,8 @@ use crate::shipping::{
     adapters::{
         inbound::http::{ShippingHttpState, shipping_routes},
         outbound::{
+            melhor_envio::{MelhorEnvioShippingAdapter, UnconfiguredShippingProvider},
             pg_shipping_repository::PgShippingRepository,
-            superfrete::{SuperFreteShippingAdapter, UnconfiguredShippingProvider},
         },
     },
     application::ports::SharedShippingProvider,
@@ -100,15 +100,15 @@ pub fn build_router(db: PgPool, config: &AppConfig) -> Router {
 }
 
 pub fn build_shipping_provider(shipping_config: &ShippingConfig) -> SharedShippingProvider {
-    match &shipping_config.superfrete {
-        Some(sf) => match SuperFreteShippingAdapter::new(
-            sf.base_url.clone(),
-            sf.api_token.clone(),
-            sf.user_agent.clone(),
+    match &shipping_config.melhor_envio {
+        Some(me) => match MelhorEnvioShippingAdapter::new(
+            me.base_url.clone(),
+            me.api_token.clone(),
+            me.user_agent.clone(),
         ) {
             Ok(adapter) => SharedShippingProvider::new(adapter),
             Err(err) => {
-                tracing::error!(error = %err, "invalid SuperFrete configuration");
+                tracing::error!(error = %err, "invalid Melhor Envio configuration");
                 SharedShippingProvider::new(UnconfiguredShippingProvider)
             }
         },

@@ -30,7 +30,7 @@ async fn migration_0005_enforces_box_profiles_fail_closed_eligibility_and_quote_
         "INSERT INTO shipping_eligibility_rules (
             id, provider_code, service_code, service_name, allowed_origin_state,
             allowed_destination_states, bare_root_confirmed, max_transit_days, is_active
-         ) VALUES ($1, 'SUPERFRETE', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], FALSE, 5, TRUE)",
+         ) VALUES ($1, 'MELHOR_ENVIO', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], FALSE, 5, TRUE)",
     )
     .bind(Uuid::new_v4())
     .execute(&pool)
@@ -42,7 +42,7 @@ async fn migration_0005_enforces_box_profiles_fail_closed_eligibility_and_quote_
         "INSERT INTO shipping_eligibility_rules (
             id, provider_code, service_code, service_name, allowed_origin_state,
             allowed_destination_states, bare_root_confirmed, max_transit_days, is_active, evidence_note
-         ) VALUES ($1, 'SUPERFRETE', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], TRUE, 5, TRUE, 'Sandbox test')",
+         ) VALUES ($1, 'MELHOR_ENVIO', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], TRUE, 5, TRUE, 'Sandbox test')",
     )
     .bind(Uuid::new_v4())
     .execute(&pool)
@@ -73,7 +73,7 @@ async fn migration_0005_enforces_box_profiles_fail_closed_eligibility_and_quote_
         "INSERT INTO shipping_quotes (
             id, origin_postal_code, destination_postal_code, box_profile_id,
             packaging_rule_version, package_snapshot, options, provider_code, expires_at
-         ) VALUES ($1, '30140071', 'ABC', $2, 1, $3, $4, 'SUPERFRETE', $5)",
+         ) VALUES ($1, '30140071', 'ABC', $2, 1, $3, $4, 'MELHOR_ENVIO', $5)",
     )
     .bind(Uuid::new_v4())
     .bind(box_id)
@@ -128,7 +128,7 @@ async fn migration_0005_enforces_box_profiles_fail_closed_eligibility_and_quote_
             id, cart_id, customer_id, origin_postal_code, destination_postal_code,
             destination_state, box_profile_id, packaging_rule_version,
             package_snapshot, options, provider_code, expires_at
-         ) VALUES ($1, $2, $3, '30140071', '30140071', 'MG', $4, 1, $5, $6, 'SUPERFRETE', $7)",
+         ) VALUES ($1, $2, $3, '30140071', '30140071', 'MG', $4, 1, $5, $6, 'MELHOR_ENVIO', $7)",
     )
     .bind(sq_id)
     .bind(cart_id)

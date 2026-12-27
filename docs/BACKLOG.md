@@ -4,7 +4,7 @@ Planejamento conceitual aprovado. Nenhum item implementado. FIN-01 define a orde
 
 | Épico | Entrega / saída esperada |
 |---|---|
-| E01 — Validação externa | POCs GIS, Mercado Pago e SuperFrete; evidências e limitações documentadas |
+| E01 — Validação externa | POCs GIS, Mercado Pago e Melhor Envio; evidências e limitações documentadas |
 | E02 — Fundação | Crate Rust/Axum modular, SQLx/PostgreSQL, migrações, configuração, CI e testes básicos |
 | E03 — Identidade | Login GIS, sessão, autorização e proteção de recursos |
 | E04 — Catálogo | Cadastro mobile de produtos, fotografias, kits e estoque |
@@ -32,10 +32,10 @@ As 29 decisões TEC estão aprovadas em ARCHITECTURE.md. Permanecem pendentes im
 
 - [ ] Implementar observabilidade ADR-017: logs estruturados e correlação, rotação Docker, health checks, monitoramento HTTP externo e recursos da VPS, auditoria de negócio e testes de proteção de dados; definir retenção e limites operacionais.
 
-- [ ] Confirmar SuperFrete e transportadoras autorizadas para suculentas, inclusive raiz nua, documentação, origem/destino e responsabilidade por avarias; bloquear modalidades não elegíveis.
+- [ ] Confirmar Melhor Envio e transportadoras autorizadas para suculentas, inclusive raiz nua, documentação, origem/destino e responsabilidade por avarias; bloquear modalidades não elegíveis.
 - [ ] Homologar Gmail SMTP com Lettre, conta exclusiva, senha de aplicativo e STARTTLS; verificar acesso SMTP na VPS, cotas, termos e entregabilidade. Implementar reenvio LOG-08 e validar comunicações obrigatórias ao consumidor. Canal e gatilhos de negócio aprovados em PRODUCT.md; sem e-mail por rejeição de pagamento ou mudanças rotineiras de status.
 - [ ] Validar obrigações fiscais e fitossanitárias (IMA/RENASEM e trânsito vegetal conforme atividade e destino).
-- [ ] Homologar cotação, contratação, etiqueta e rastreamento SuperFrete; confirmar saldo e custos.
+- [ ] Homologar cotação, contratação, etiqueta e rastreamento Melhor Envio; confirmar saldo e custos.
 - [ ] Homologar Mercado Pago: checkout, taxas efetivas, PIX, cartão, parcelamento, expiração, webhook, estorno e conciliação.
 - [ ] Validar stack Rust: compilação e execução Docker, transações concorrentes SQLx, sessão PostgreSQL e bibliotecas de segurança.
 - [ ] Homologar GIS: origens, login móvel, proteção CSRF e recuperação de sessão.
@@ -178,13 +178,13 @@ Entregar verticalmente; testar compra antes de finalizar todas as telas. Definit
 ### FIN-04 — Gates de produção (todos pendentes)
 
 - [ ] Legal/vegetal: contador, IMA/MAPA, enquadramento, documentos espécie/UF, CDC/LGPD, confirmação escrita de transportadora para raiz nua.
-- [ ] Integrações: login Google em navegador compatível a partir do YouTube (UX-03), Checkout Pro variante/expiração/métodos/tarifas/estorno, SuperFrete elegibilidade/cotação/etiqueta/rastreio, Gmail SMTP; testes reais controlados.
+- [ ] Integrações: login Google em navegador compatível a partir do YouTube (UX-03), Checkout Pro variante/expiração/métodos/tarifas/estorno, Melhor Envio elegibilidade/cotação/etiqueta/rastreio, Gmail SMTP; testes reais controlados.
 - [ ] Operação: embalagem validada pela gestora, perdas/devoluções, saldos/conciliação, restore medido, domínio/VPS/backup/custos/segredos configurados.
 - [ ] Qualidade: ADR-018, segurança/RBAC, desempenho DAT-07, acesso comprador/gestora, documentação e aceite explícito do release.
 
 ### FIN-05 — Governança da aprovação
 
-Fases 1 a 7 conceitualmente aprovadas. A aprovação não equivale a homologação, contratação, implantação, autorização de produção ou conclusão de desenvolvimento. Condições de fornecedor, parâmetros a medir, logo final, dados fiscais/fitossanitários e migrações/contratos detalhados seguem pendentes. DOM-11 permanece pós-MVP. Manter as fontes oficiais do relatório como referências para consulta atualizada na homologação: Mercado Pago Checkout Pro Preferences/Orders, webhooks e estornos; SuperFrete (https://ajuda.superfrete.com/artigo/posso-enviar-flores-ou-plantas/); IMA (https://www.ima.mg.gov.br/sanidade-vegetal/renasem e https://www.ima.mg.gov.br/sanidade-vegetal/transito-vegetal); MAPA trânsito vegetal; CDC Lei 8.078/1990, Decreto 7.962/2013, LGPD Lei 13.709/2018; Google GIS integração e verificação de ID token. Não presumir autorização com base apenas em documentação pública.
+Fases 1 a 7 conceitualmente aprovadas. A aprovação não equivale a homologação, contratação, implantação, autorização de produção ou conclusão de desenvolvimento. Condições de fornecedor, parâmetros a medir, logo final, dados fiscais/fitossanitários e migrações/contratos detalhados seguem pendentes. DOM-11 permanece pós-MVP. Manter as fontes oficiais do relatório como referências para consulta atualizada na homologação: Mercado Pago Checkout Pro Preferences/Orders, webhooks e estornos; Melhor Envio (https://docs.melhorenvio.com.br/docs/introducao-a-api e guias de restrições das transportadoras parceiras); IMA (https://www.ima.mg.gov.br/sanidade-vegetal/renasem e https://www.ima.mg.gov.br/sanidade-vegetal/transito-vegetal); MAPA trânsito vegetal; CDC Lei 8.078/1990, Decreto 7.962/2013, LGPD Lei 13.709/2018; Google GIS integração e verificação de ID token. Não presumir autorização com base apenas em documentação pública.
 
 ## Governança
 

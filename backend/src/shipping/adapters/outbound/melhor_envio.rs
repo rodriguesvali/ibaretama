@@ -11,21 +11,22 @@ use crate::shipping::{
     domain::{ShippingError, eligibility::RawShippingOption},
 };
 
-pub const SUPERFRETE_PROVIDER_CODE: &str = "SUPERFRETE";
+pub const MELHOR_ENVIO_PROVIDER_CODE: &str = "MELHOR_ENVIO";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Official SuperFrete Calculator adapter (`POST {base_url}/api/v0/calculator`).
-/// Sends mandatory `Authorization: Bearer` and `User-Agent` headers, never uses floating-point
-/// arithmetic for money, and never logs the API token.
+/// Official Melhor Envio API v2 calculator adapter (`POST {base_url}/api/v2/me/shipment/calculate`).
+/// Uses the `volumes[]` payload format to match Ibaretama's single-volume box plan (LOG-02),
+/// sends mandatory `Authorization: Bearer`, `User-Agent`, `Accept` and `Content-Type` headers,
+/// parses prices strictly via `rust_decimal::Decimal` (zero floating-point arithmetic), and never logs tokens.
 #[derive(Debug, Clone)]
-pub struct SuperFreteShippingAdapter {
+pub struct MelhorEnvioShippingAdapter {
     client: Client,
     base_url: String,
     api_token: String,
     user_agent: String,
 }
 
-impl SuperFreteShippingAdapter {
+impl MelhorEnvioShippingAdapter {
     pub fn new(
         base_url: impl Into<String>,
         api_token: impl Into<String>,
@@ -37,7 +38,7 @@ impl SuperFreteShippingAdapter {
 
         if base_url.is_empty() || api_token.is_empty() || user_agent.is_empty() {
             return Err(ShippingError::InvalidInput(
-                "SuperFrete base_url, api_token, and user_agent are required".into(),
+                "Melhor Envio base_url, api_token, and user_agent are required".into(),
             ));
         }
 
@@ -56,24 +57,26 @@ impl SuperFreteShippingAdapter {
 }
 
 #[derive(Debug, Deserialize)]
-struct SuperFreteCompany {
+struct MelhorEnvioCompany {
     name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-struct SuperFreteDeliveryRange {
+struct MelhorEnvioDeliveryRange {
     max: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
-struct SuperFreteServiceResponse {
+struct MelhorEnvioServiceResponse {
     id: Value,
     name: Option<String>,
     price: Option<Value>,
+    custom_price: Option<Value>,
     delivery_time: Option<i32>,
-    delivery_range: Option<SuperFreteDeliveryRange>,
-    company: Option<SuperFreteCompany>,
-    has_error: Option<bool>,
+    custom_delivery_time: Option<i32>,
+    delivery_range: Option<MelhorEnvioDeliveryRange>,
+    custom_delivery_range: Option<MelhorEnvioDeliveryRange>,
+    company: Option<MelhorEnvioCompany>,
     error: Option<Value>,
 }
 
@@ -104,10 +107,7 @@ fn parse_decimal_value(val: &Value) -> Option<Decimal> {
     }
 }
 
-fn has_provider_error(item: &SuperFreteServiceResponse) -> bool {
-    if item.has_error == Some(true) {
-        return true;
-    }
+fn has_provider_error(item: &MelhorEnvioServiceResponse) -> bool {
     match &item.error {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
@@ -116,34 +116,35 @@ fn has_provider_error(item: &SuperFreteServiceResponse) -> bool {
     }
 }
 
-impl ShippingProvider for SuperFreteShippingAdapter {
+impl ShippingProvider for MelhorEnvioShippingAdapter {
     fn provider_code(&self) -> &'static str {
-        SUPERFRETE_PROVIDER_CODE
+        MELHOR_ENVIO_PROVIDER_CODE
     }
 
     async fn quote(
         &self,
         req: &ShippingQuoteProviderRequest,
     ) -> Result<Vec<RawShippingOption>, ShippingError> {
-        let endpoint = format!("{}/api/v0/calculator", self.base_url);
+        let endpoint = format!("{}/api/v2/me/shipment/calculate", self.base_url);
         let services_csv = req.service_codes.join(",");
 
         let payload = json!({
             "from": { "postal_code": req.origin_postal_code },
             "to": { "postal_code": req.destination_postal_code },
-            "services": services_csv,
+            "volumes": [
+                {
+                    "height": decimal_str_to_json_number(&req.package.outer_height_cm),
+                    "width": decimal_str_to_json_number(&req.package.outer_width_cm),
+                    "length": decimal_str_to_json_number(&req.package.outer_length_cm),
+                    "weight": decimal_to_json_number(req.package.gross_weight_kg())
+                }
+            ],
             "options": {
-                "own_hand": false,
                 "receipt": false,
-                "insurance_value": decimal_to_json_number(req.declared_value),
-                "use_insurance_value": true
+                "own_hand": false,
+                "insurance_value": decimal_to_json_number(req.declared_value)
             },
-            "package": {
-                "height": decimal_str_to_json_number(&req.package.outer_height_cm),
-                "width": decimal_str_to_json_number(&req.package.outer_width_cm),
-                "length": decimal_str_to_json_number(&req.package.outer_length_cm),
-                "weight": decimal_to_json_number(req.package.gross_weight_kg())
-            }
+            "services": services_csv
         });
 
         let response = self
@@ -157,7 +158,7 @@ impl ShippingProvider for SuperFreteShippingAdapter {
             .await
             .map_err(|err| {
                 tracing::warn!(
-                    provider = SUPERFRETE_PROVIDER_CODE,
+                    provider = MELHOR_ENVIO_PROVIDER_CODE,
                     is_timeout = err.is_timeout(),
                     "shipping calculator HTTP request failed"
                 );
@@ -169,7 +170,7 @@ impl ShippingProvider for SuperFreteShippingAdapter {
         let status = response.status();
         if !status.is_success() {
             tracing::warn!(
-                provider = SUPERFRETE_PROVIDER_CODE,
+                provider = MELHOR_ENVIO_PROVIDER_CODE,
                 status = %status.as_u16(),
                 "shipping calculator returned non-success status"
             );
@@ -178,9 +179,9 @@ impl ShippingProvider for SuperFreteShippingAdapter {
             ));
         }
 
-        let items: Vec<SuperFreteServiceResponse> = response.json().await.map_err(|err| {
+        let items: Vec<MelhorEnvioServiceResponse> = response.json().await.map_err(|err| {
             tracing::warn!(
-                provider = SUPERFRETE_PROVIDER_CODE,
+                provider = MELHOR_ENVIO_PROVIDER_CODE,
                 error = %err,
                 "failed to parse shipping calculator response"
             );
@@ -197,21 +198,30 @@ impl ShippingProvider for SuperFreteShippingAdapter {
             let Some(service_code) = parse_service_id(&item.id) else {
                 continue;
             };
-            let Some(price) = item.price.as_ref().and_then(parse_decimal_value) else {
+            // Prefer custom_price when present (reflects account-specific Melhor Envio rules), else price.
+            let Some(price) = item
+                .custom_price
+                .as_ref()
+                .and_then(parse_decimal_value)
+                .or_else(|| item.price.as_ref().and_then(parse_decimal_value))
+            else {
                 continue;
             };
-            let conservative_days = match (
+
+            // Conservative transit-time selection for live plants: take highest reported upper bound.
+            let conservative_days = [
                 item.delivery_time,
+                item.custom_delivery_time,
                 item.delivery_range.as_ref().and_then(|r| r.max),
-            ) {
-                (Some(a), Some(b)) => a.max(b),
-                (Some(a), None) => a,
-                (None, Some(b)) => b,
-                (None, None) => continue,
-            };
-            if conservative_days <= 0 {
+                item.custom_delivery_range.as_ref().and_then(|r| r.max),
+            ]
+            .into_iter()
+            .flatten()
+            .max();
+
+            let Some(delivery_days) = conservative_days.filter(|d| *d > 0) else {
                 continue;
-            }
+            };
 
             options.push(RawShippingOption {
                 service_code,
@@ -221,7 +231,7 @@ impl ShippingProvider for SuperFreteShippingAdapter {
                     .and_then(|c| c.name)
                     .unwrap_or_else(|| "Transportadora".into()),
                 price,
-                delivery_days: conservative_days,
+                delivery_days,
                 provider_expires_at: None,
             });
         }
@@ -230,13 +240,13 @@ impl ShippingProvider for SuperFreteShippingAdapter {
     }
 }
 
-/// Safe fail-closed provider used when SuperFrete credentials are not configured in `.env`.
+/// Safe fail-closed provider used when Melhor Envio credentials are not configured in `.env`.
 #[derive(Debug, Clone, Default)]
 pub struct UnconfiguredShippingProvider;
 
 impl ShippingProvider for UnconfiguredShippingProvider {
     fn provider_code(&self) -> &'static str {
-        SUPERFRETE_PROVIDER_CODE
+        MELHOR_ENVIO_PROVIDER_CODE
     }
 
     async fn quote(
@@ -244,7 +254,7 @@ impl ShippingProvider for UnconfiguredShippingProvider {
         _req: &ShippingQuoteProviderRequest,
     ) -> Result<Vec<RawShippingOption>, ShippingError> {
         Err(ShippingError::ProviderUnavailable(
-            "Cotacao de frete indisponivel: credenciais do provedor nao configuradas neste ambiente."
+            "Cotacao de frete indisponivel: credenciais do Melhor Envio nao configuradas neste ambiente."
                 .into(),
         ))
     }

@@ -7,7 +7,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 | ADR | Decisão | Estado |
 |---|---|---|
 | 001 | Monólito modular Rust/Axum, Angular e PostgreSQL | Aceito; substitui Java/Spring Boot |
-| 002 | SuperFrete para logística | Aceito, sujeito à homologação comercial e técnica |
+| 002 | Melhor Envio para logística (substitui SuperFrete em 27/12/2026) | Aceito, sujeito à homologação comercial e técnica |
 | 003 | Mercado Pago para pagamentos | Aceito |
 | 004 | Google Identity Services para autenticação | Aceito |
 | 005 | Loja única, sem multitenancy ou marketplace | Aceito |
@@ -41,7 +41,7 @@ Status: concepção inicial. Este documento reúne decisões e evita ADRs separa
 
 ## Estrutura
 
-Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, SuperFrete. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA fica fora do MVP. Fornecedor, região e capacidade da VPS postergados para implantação; baseline de versões no ADR-021.
+Angular (loja e área administrativa responsiva) → Rust/Axum → PostgreSQL. Adaptadores externos: GIS, Mercado Pago, Melhor Envio. Fotografias em volume persistente local (ADR-013). Docker Compose em VPS Linux é a estratégia aprovada; CI/CD com GitHub Actions e GHCR está aprovado; PWA fica fora do MVP. Fornecedor, região e capacidade da VPS postergados para implantação; baseline de versões no ADR-021.
 
 Módulos e Bounded Contexts aprovados no DOM-10: Identity, Catalog (produtos, stands, preços e composição de kits), Inventory (saldos, movimentações, reservas e consumo dos componentes), Checkout, Orders, Payments e Shipping. Limites claros, transações locais e interfaces apenas quando necessárias. Sem Redis, mensageria ou microsserviços por padrão. Eventos persistentes/outbox podem ser usados quando necessários para confiabilidade.
 
@@ -144,11 +144,11 @@ ConfirmCheckout coordena revalidação de preço, composição, disponibilidade 
 |---|---|
 | GIS | https://developers.google.com/identity/gsi/web/guides/overview |
 | Mercado Pago | https://www.mercadopago.com.br/developers/pt |
-| SuperFrete | https://developers.superfrete.com/ |
+| Melhor Envio | https://docs.melhorenvio.com.br/docs/introducao-a-api |
 
 Mercado Pago: Checkout Pro hospedado aprovado (ADR-008), sem coleta direta de dados de cartão. Porta PaymentProvider para iniciar checkout, consultar, cancelar quando suportado, estornar e validar notificações. Verificar assinatura, consultar estado oficial e conferir pedido, valor e moeda; usar idempotência e conciliação. Não armazenar PAN/CVV. Redirecionamento do navegador não prova pagamento. Validar tarifas, expiração e modalidades em POC.
 
-SuperFrete: porta ShippingProvider para cotar, contratar, obter etiqueta, rastrear e cancelar quando suportado. Persistir identificação do serviço e cotação escolhida. Validar dimensões, peso, saldo, vigência da cotação e elegibilidade de plantas. Evitar duplicidade na compra de etiquetas; reconciliar chamadas de resultado incerto. Não presumir autorização para transporte de plantas vivas.
+Melhor Envio: porta ShippingProvider para cotar (`POST /api/v2/me/shipment/calculate`), contratar, obter etiqueta, rastrear e cancelar quando suportado. Autenticação via Token Pessoal (`Authorization: Bearer`) para loja única (compatível com evolução para OAuth 2.0 se necessário) + cabeçalho obrigatório `User-Agent`. Persistir identificação do serviço e cotação escolhida. Validar dimensões, peso, saldo, vigência da cotação e elegibilidade de plantas. Evitar duplicidade na compra de etiquetas; reconciliar chamadas de resultado incerto. Não presumir autorização para transporte de plantas vivas (bloquear transportadoras parceiras que proíbam plantas/mudas via lista positiva fail-closed).
 
 GIS: configurar client ID, origens e domínios autorizados; validar login em navegadores móveis, inclusive acesso originado do YouTube. Documentação complementar: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
 

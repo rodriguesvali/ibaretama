@@ -24,7 +24,7 @@ use ibaretama::{
     shipping::{
         adapters::{
             inbound::http::{CheckoutQuoteResponseDto, ShippingQuoteResponseDto},
-            outbound::superfrete::SuperFreteShippingAdapter,
+            outbound::melhor_envio::MelhorEnvioShippingAdapter,
         },
         application::ports::SharedShippingProvider,
     },
@@ -116,15 +116,15 @@ async fn shipping_and_checkout_quote_http_enforce_cep_eligibility_ownership_and_
 
     let mock_server = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(path("/api/v0/calculator"))
+        .and(path("/api/v2/me/shipment/calculate"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
             {
                 "id": 2,
                 "name": "SEDEX",
                 "price": "31.40",
+                "custom_price": "31.40",
                 "delivery_time": 2,
                 "company": { "id": 1, "name": "Correios" },
-                "has_error": false,
                 "error": null
             }
         ])))
@@ -135,7 +135,7 @@ async fn shipping_and_checkout_quote_http_enforce_cep_eligibility_ownership_and_
         "INSERT INTO shipping_eligibility_rules (
             id, provider_code, service_code, service_name, allowed_origin_state,
             allowed_destination_states, bare_root_confirmed, max_transit_days, is_active, evidence_note
-         ) VALUES ($1, 'SUPERFRETE', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], TRUE, 4, TRUE, 'Teste HTTP')",
+         ) VALUES ($1, 'MELHOR_ENVIO', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], TRUE, 4, TRUE, 'Teste HTTP')",
     )
     .bind(Uuid::new_v4())
     .execute(&pool)
@@ -149,10 +149,10 @@ async fn shipping_and_checkout_quote_http_enforce_cep_eligibility_ownership_and_
         .await
         .unwrap();
 
-    let adapter = SuperFreteShippingAdapter::new(
+    let adapter = MelhorEnvioShippingAdapter::new(
         mock_server.uri(),
-        "sf-http-token",
-        "Ibaretama/0.1 (dev@ibaretama.example)",
+        "me-http-token",
+        "Ibaretama (dev@ibaretama.example)",
     )
     .unwrap();
     let app = build_router_with_providers(

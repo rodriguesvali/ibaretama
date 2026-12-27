@@ -129,7 +129,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 
 ---
 
-# PR 4B — Empacotamento Raiz Nua, Elegibilidade e Cotação SuperFrete (`feature/onda-4b-frete-empacotamento-cotacao`)
+# PR 4B — Empacotamento Raiz Nua, Elegibilidade e Cotação Melhor Envio (`feature/onda-4b-frete-empacotamento-cotacao`)
 
 ## Task 5: Criar migração `0005_shipping_quotes_and_packaging.sql` (`DAT-01`/`LOG-01`/`LOG-02`/`LOG-03`)
 
@@ -185,19 +185,19 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 
 ---
 
-## Task 7: Implementar `ShippingProvider`, `SuperFreteShippingAdapter` (`wiremock`) e `CheckoutQuoteService`
+## Task 7: Implementar `ShippingProvider`, `MelhorEnvioShippingAdapter` (`wiremock`) e `CheckoutQuoteService`
 
 **Description:** Criar portas e adaptadores do contexto `shipping`:
 - Porta outbound `ShippingProvider` (`quote_shipment(&ShippingQuoteRequest) -> Result<Vec<RawShippingOption>, ShippingError>`).
-- `SuperFreteShippingAdapter` usando `reqwest` apontando para `SUPERFRETE_BASE_URL` (padrão sandbox `https://sandbox.superfrete.com`) em `POST /api/v0/calculator`, enviando `Authorization: Bearer`, `User-Agent: <app/ver (email)>`, `from.postal_code`, `to.postal_code`, `services` (somente códigos da lista positiva) e `package` (`weight` em kg, `height`/`width`/`length` em cm externos), com timeout explícito e parsing decimal seguro via `rust_decimal` (sem `f64`!).
+- `MelhorEnvioShippingAdapter` usando `reqwest` apontando para `MELHOR_ENVIO_BASE_URL` (padrão sandbox `https://sandbox.melhorenvio.com.br`) em `POST /api/v2/me/shipment/calculate`, enviando `Authorization: Bearer`, `User-Agent: Ibaretama (email)`, `Accept: application/json`, `from.postal_code`, `to.postal_code`, `services` (somente códigos da lista positiva) e `volumes[]` (`weight` em kg, `height`/`width`/`length` em cm externos), com timeout explícito e parsing decimal seguro via `rust_decimal` (sem `f64`!).
 - `ShippingQuoteService` e `CheckoutQuoteService`: executam consulta HTTP **fora de transações**, filtram pela elegibilidade positiva `LOG-01`, persistem `shipping_quotes` e `checkout_quotes` com hash canônico `quote_hash` (incluindo versão do carrinho, preços, composição dos kits, frete e endereço).
-- Atualizar `AppConfig` (`bootstrap/config.rs`) e `.env.example` (sem segredos) com configurações opcionais do SuperFrete (fail-closed limpo quando não configurado).
+- Atualizar `ShippingConfig` (`bootstrap/config.rs`) e `.env.example` (sem segredos) com configurações opcionais do Melhor Envio (fail-closed limpo quando não configurado).
 
 **Acceptance criteria:**
-- [x] Testes `wiremock` validam headers obrigatórios (`Authorization`, `User-Agent`), parsing decimal exato, filtragem de serviços não elegíveis, tratamento de timeout/5xx (retornando `503` sem travar banco) e expiração ≤ 10 min.
+- [x] Testes `wiremock` validam headers obrigatórios (`Authorization`, `User-Agent`, `Accept`), `volumes[]`, parsing decimal exato, filtragem de serviços não elegíveis (ex.: PAC/J&T Express), tratamento de timeout/5xx (retornando `503` sem travar banco) e expiração ≤ 10 min.
 
 **Verification:**
-- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_superfrete_wiremock`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_melhor_envio_wiremock`
 - [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 6
@@ -205,26 +205,26 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 **Files likely touched:**
 - `backend/src/shipping/application/mod.rs`
 - `backend/src/shipping/application/ports.rs`
-- `backend/src/shipping/adapters/outbound/superfrete.rs`
+- `backend/src/shipping/adapters/outbound/melhor_envio.rs`
 - `backend/src/shipping/adapters/outbound/pg_shipping_repository.rs`
 - `backend/src/bootstrap/config.rs`
-- `backend/tests/shipping_superfrete_wiremock.rs`
+- `backend/tests/shipping_melhor_envio_wiremock.rs`
 
 **Estimated scope:** L (6 arquivos — dividir em 2 commits atômicos: adaptador + serviço)
 
 ---
 
-## Task 8: Expor `/api/v1/shipping/quotes` e `/api/v1/checkout/quote` + OpenAPI 3.1 (+ Smoke Sandbox SuperFrete)
+## Task 8: Expor `/api/v1/shipping/quotes` e `/api/v1/checkout/quote` + OpenAPI 3.1 (+ Smoke Sandbox Melhor Envio)
 
 **Description:** Criar `backend/src/shipping/adapters/inbound/http.rs` e registrar rotas:
 - `POST /api/v1/shipping/quotes` (público ou autenticado: recebe `postal_code` e usa carrinho ativo para retornar opções elegíveis de frete estimado, peso/caixa calculados, prazo estimado e aviso de raiz nua).
 - `POST /api/v1/checkout/quote` (autenticado: recebe `address_id` pertencente ao cliente + `shipping_quote_id`/`service_code`, revalida carrinho sem divergências pendentes, recota se CEP do endereço divergir e emite `CheckoutQuote` versionada com `quote_hash` e `expires_at`).
-- Documentar schemas no OpenAPI 3.1 e adicionar teste de homologação sandbox opcional (`#[ignore]` executado explicitamente com `SUPERFRETE_API_TOKEN` configurado pelo usuário).
+- Documentar schemas no OpenAPI 3.1 e adicionar teste de homologação sandbox opcional (`#[ignore]` executado explicitamente com `MELHOR_ENVIO_API_TOKEN` configurado pelo usuário).
 
 **Acceptance criteria:**
 - [x] CEP inválido retorna `400`, rota/serviço não elegível retorna `422`/`409` sem oferecer frete, endereço de terceiros retorna `404`/`403`, divergência não aceita no carrinho bloqueia `POST /api/v1/checkout/quote` com `409`.
 - [x] CI backend completo (`fmt`, `clippy -D warnings`, `cargo test --locked`, `cargo audit`) verde.
-- [ ] *(Quando token sandbox SuperFrete for fornecido)*: executar smoke sandbox real (`cargo test --test shipping_superfrete_wiremock -- --ignored --nocapture`) e registrar evidência sem segredos.
+- [ ] *(Quando token sandbox Melhor Envio for fornecido)*: executar smoke sandbox real (`cargo test --test shipping_melhor_envio_wiremock -- --ignored --nocapture`) e registrar evidência sem segredos.
 
 **Verification:**
 - [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_http --test openapi`
@@ -243,7 +243,7 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 4B: Fechamento do PR 4B (`feature/onda-4b-frete-empacotamento-cotacao`)
-- [x] Todos os cenários `LOG-01`/`LOG-02`/`LOG-03` e testes `wiremock` (+ sandbox SuperFrete pronto via `--ignored` quando token disponível) verdes
+- [x] Todos os cenários `LOG-01`/`LOG-02`/`LOG-03` e testes `wiremock` (+ sandbox Melhor Envio pronto via `--ignored` quando token disponível) verdes
 - [ ] PR 4B revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
 
 ---

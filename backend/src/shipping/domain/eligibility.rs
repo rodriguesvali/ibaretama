@@ -198,7 +198,7 @@ mod tests {
     ) -> ShippingEligibilityRule {
         ShippingEligibilityRule {
             id: Uuid::new_v4(),
-            provider_code: "SUPERFRETE".into(),
+            provider_code: "MELHOR_ENVIO".into(),
             service_code: service_code.into(),
             service_name: format!("Service {service_code}"),
             allowed_origin_state: "MG".into(),
@@ -219,11 +219,11 @@ mod tests {
         ];
 
         assert_eq!(
-            eligible_service_codes_for_route(&rules, "SUPERFRETE", "MG", "SP"),
+            eligible_service_codes_for_route(&rules, "MELHOR_ENVIO", "MG", "SP"),
             vec!["2".to_string()]
         );
         // Unlisted state AM -> blocked fail-closed!
-        assert!(eligible_service_codes_for_route(&rules, "SUPERFRETE", "MG", "AM").is_empty());
+        assert!(eligible_service_codes_for_route(&rules, "MELHOR_ENVIO", "MG", "AM").is_empty());
 
         let raw = vec![
             RawShippingOption {
@@ -253,7 +253,7 @@ mod tests {
             },
         ];
 
-        let filtered = filter_eligible_options(&raw, &rules, "SUPERFRETE", "MG", "SP");
+        let filtered = filter_eligible_options(&raw, &rules, "MELHOR_ENVIO", "MG", "SP");
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].service_code, "2");
         assert_eq!(filtered[0].price, "28.50");

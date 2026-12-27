@@ -12,7 +12,7 @@ use ibaretama::{
     },
     shipping::{
         adapters::outbound::{
-            pg_shipping_repository::PgShippingRepository, superfrete::SuperFreteShippingAdapter,
+            melhor_envio::MelhorEnvioShippingAdapter, pg_shipping_repository::PgShippingRepository,
         },
         application::{ShippingQuoteService, ports::SharedShippingProvider},
         domain::ShippingError,
@@ -24,7 +24,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{header, method, path},
+    matchers::{body_partial_json, header, method, path},
 };
 
 async fn seed_customer_with_address(pool: &PgPool, postal_code: &str, state: &str) -> (Uuid, Uuid) {
@@ -91,58 +91,71 @@ async fn seed_product_with_dims(
 }
 
 #[sqlx::test(migrator = "ibaretama::bootstrap::MIGRATOR")]
-async fn superfrete_wiremock_enforces_headers_positive_eligibility_decimal_parsing_and_checkout_quote(
+async fn melhor_envio_wiremock_enforces_headers_volumes_positive_eligibility_decimal_and_checkout_quote(
     pool: PgPool,
 ) {
     let mock_server = MockServer::start().await;
 
-    // Activate ONLY SEDEX ('2') from MG -> MG/SP with max 4 transit days and bare_root_confirmed=TRUE!
+    // Activate ONLY Correios SEDEX ('2') from MG -> MG/SP with max 4 transit days and bare_root_confirmed=TRUE!
+    // Unapproved carriers (e.g., J&T Express which forbids live plants, or PAC) remain strictly blocked (LOG-01).
     sqlx::query(
         "INSERT INTO shipping_eligibility_rules (
             id, provider_code, service_code, service_name, allowed_origin_state,
             allowed_destination_states, bare_root_confirmed, max_transit_days, is_active, evidence_note
-         ) VALUES ($1, 'SUPERFRETE', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], TRUE, 4, TRUE, 'Homologado raiz nua')",
+         ) VALUES ($1, 'MELHOR_ENVIO', '2', 'SEDEX', 'MG', ARRAY['MG','SP'], TRUE, 4, TRUE, 'Homologado raiz nua')",
     )
     .bind(Uuid::new_v4())
     .execute(&pool)
     .await
     .unwrap();
 
-    // SuperFrete mock verifies Bearer token + mandatory User-Agent header!
-    // Also returns an unapproved service ('1' PAC) and an errored service ('17') to prove strict filtering.
+    // Melhor Envio API v2 mock verifies Bearer token, User-Agent, Accept, and `volumes[]` payload!
     Mock::given(method("POST"))
-        .and(path("/api/v0/calculator"))
-        .and(header("authorization", "Bearer sf-sandbox-token-test"))
-        .and(header(
-            "user-agent",
-            "Ibaretama/0.1 (dev@ibaretama.example)",
-        ))
+        .and(path("/api/v2/me/shipment/calculate"))
+        .and(header("authorization", "Bearer me-sandbox-token-test"))
+        .and(header("user-agent", "Ibaretama (dev@ibaretama.example)"))
+        .and(header("accept", "application/json"))
+        .and(body_partial_json(json!({
+            "from": { "postal_code": "30140071" },
+            "to": { "postal_code": "01153000" },
+            "services": "2",
+            "volumes": [
+                {
+                    "height": 12,
+                    "width": 16,
+                    "length": 20,
+                    "weight": 0.575
+                }
+            ]
+        })))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
             {
                 "id": 1,
                 "name": "PAC",
-                "price": 18.40,
+                "price": "18.40",
+                "custom_price": "18.40",
                 "delivery_time": 8,
-                "company": { "id": 1, "name": "Correios" },
-                "has_error": false,
-                "error": null
+                "company": { "id": 1, "name": "Correios" }
             },
             {
                 "id": 2,
                 "name": "SEDEX",
-                "price": "29.75",
+                "price": "31.00",
+                "custom_price": "29.75",
                 "delivery_time": 2,
                 "delivery_range": { "min": 1, "max": 3 },
-                "company": { "id": 1, "name": "Correios" },
-                "has_error": false,
-                "error": null
+                "company": { "id": 1, "name": "Correios" }
+            },
+            {
+                "id": 31,
+                "name": "Standard",
+                "price": "19.90",
+                "delivery_time": 3,
+                "company": { "id": 9, "name": "J&T Express" }
             },
             {
                 "id": 17,
                 "name": "Mini Envios",
-                "price": 15.00,
-                "delivery_time": 3,
-                "has_error": true,
                 "error": "Dimensoes excedidas"
             }
         ])))
@@ -155,16 +168,17 @@ async fn superfrete_wiremock_enforces_headers_positive_eligibility_decimal_parsi
     let staff = Uuid::new_v4();
     let (customer_id, address_id) = seed_customer_with_address(&pool, "01153000", "SP").await;
 
+    // 1x standalone (120g) + 1x kit (2x 120g) = 3 plants (360g) + 3*25g protection (75g) + 140g box P tare = 575g (0.575 kg)
     let comp_a = seed_product_with_dims(
         &pool,
-        "SF-COMP-A",
+        "ME-COMP-A",
         "STANDARD",
         Decimal::new(3500, 2),
         Some(120),
     )
     .await;
     let kit_id =
-        seed_product_with_dims(&pool, "SF-KIT-1", "KIT", Decimal::new(6500, 2), None).await;
+        seed_product_with_dims(&pool, "ME-KIT-1", "KIT", Decimal::new(6500, 2), None).await;
     inv_svc
         .register_initial_entry(comp_a, 10, staff, "Inicial", None)
         .await
@@ -178,7 +192,6 @@ async fn superfrete_wiremock_enforces_headers_positive_eligibility_decimal_parsi
 
     let now = Utc::now();
     let owner = CartOwner::Customer(customer_id);
-    // 1x standalone + 1x kit (2x comp_a) = 3 plants consolidated in 1 single box P (no double packaging!)
     cart_svc
         .add_item(AddCartItemCommand {
             owner: owner.clone(),
@@ -202,10 +215,10 @@ async fn superfrete_wiremock_enforces_headers_positive_eligibility_decimal_parsi
         .await
         .unwrap();
 
-    let adapter = SuperFreteShippingAdapter::new(
+    let adapter = MelhorEnvioShippingAdapter::new(
         mock_server.uri(),
-        "sf-sandbox-token-test",
-        "Ibaretama/0.1 (dev@ibaretama.example)",
+        "me-sandbox-token-test",
+        "Ibaretama (dev@ibaretama.example)",
     )
     .unwrap();
     let ship_svc = ShippingQuoteService::new(
@@ -221,14 +234,16 @@ async fn superfrete_wiremock_enforces_headers_positive_eligibility_decimal_parsi
         .await;
     assert!(matches!(blocked_am, Err(ShippingError::Unprocessable(_))));
 
-    // 2. Eligible destination SP (01153-000) calls SuperFrete once, filters out PAC & Mini Envios,
-    // keeps ONLY SEDEX with exact Decimal price 29.75 and conservative delivery_days=3!
+    // 2. Eligible destination SP calls Melhor Envio once, filters out PAC, J&T Express & errored Mini Envios,
+    // keeps ONLY SEDEX with exact Decimal custom_price 29.75 and conservative delivery_days=3!
     let quote = ship_svc
         .quote_cart_by_postal_code(&owner, "01153-000", None, now)
         .await
         .unwrap();
+    assert_eq!(quote.provider_code, "MELHOR_ENVIO");
     assert_eq!(quote.package.box_code, "BOX-P-V1");
     assert_eq!(quote.package.plant_count, 3);
+    assert_eq!(quote.package.gross_weight_grams, 575);
     assert_eq!(quote.options.len(), 1);
     assert_eq!(quote.options[0].service_code, "2");
     assert_eq!(quote.options[0].price, "29.75");
@@ -259,14 +274,14 @@ async fn superfrete_wiremock_enforces_headers_positive_eligibility_decimal_parsi
 }
 
 #[sqlx::test(migrator = "ibaretama::bootstrap::MIGRATOR")]
-async fn superfrete_provider_5xx_returns_provider_unavailable(pool: PgPool) {
+async fn melhor_envio_provider_5xx_returns_provider_unavailable(pool: PgPool) {
     let mock_server = MockServer::start().await;
 
     sqlx::query(
         "INSERT INTO shipping_eligibility_rules (
             id, provider_code, service_code, service_name, allowed_origin_state,
             allowed_destination_states, bare_root_confirmed, max_transit_days, is_active
-         ) VALUES ($1, 'SUPERFRETE', '2', 'SEDEX', 'MG', ARRAY['SP'], TRUE, 4, TRUE)",
+         ) VALUES ($1, 'MELHOR_ENVIO', '2', 'SEDEX', 'MG', ARRAY['SP'], TRUE, 4, TRUE)",
     )
     .bind(Uuid::new_v4())
     .execute(&pool)
@@ -274,7 +289,7 @@ async fn superfrete_provider_5xx_returns_provider_unavailable(pool: PgPool) {
     .unwrap();
 
     Mock::given(method("POST"))
-        .and(path("/api/v0/calculator"))
+        .and(path("/api/v2/me/shipment/calculate"))
         .respond_with(ResponseTemplate::new(503))
         .mount(&mock_server)
         .await;
@@ -285,7 +300,7 @@ async fn superfrete_provider_5xx_returns_provider_unavailable(pool: PgPool) {
     let (customer_id, _) = seed_customer_with_address(&pool, "01153000", "SP").await;
     let prod = seed_product_with_dims(
         &pool,
-        "SF-5XX-1",
+        "ME-5XX-1",
         "STANDARD",
         Decimal::new(3000, 2),
         Some(150),
@@ -310,10 +325,10 @@ async fn superfrete_provider_5xx_returns_provider_unavailable(pool: PgPool) {
         .await
         .unwrap();
 
-    let adapter = SuperFreteShippingAdapter::new(
+    let adapter = MelhorEnvioShippingAdapter::new(
         mock_server.uri(),
-        "sf-token",
-        "Ibaretama/0.1 (dev@ibaretama.example)",
+        "me-token",
+        "Ibaretama (dev@ibaretama.example)",
     )
     .unwrap();
     let ship_svc = ShippingQuoteService::new(
@@ -331,15 +346,16 @@ async fn superfrete_provider_5xx_returns_provider_unavailable(pool: PgPool) {
 }
 
 #[tokio::test]
-#[ignore = "requires live SUPERFRETE_API_TOKEN in environment for sandbox homologation"]
-async fn live_superfrete_sandbox_calculator_smoke_test() {
+#[ignore = "requires live MELHOR_ENVIO_API_TOKEN in environment for sandbox homologation"]
+async fn live_melhor_envio_sandbox_calculate_smoke_test() {
     let _ = dotenvy::dotenv();
     let cfg = ibaretama::config::ShippingConfig::from_env().expect("valid shipping config");
-    let sf = cfg
-        .superfrete
-        .expect("SUPERFRETE_API_TOKEN must be set to run live sandbox smoke test");
+    let me = cfg
+        .melhor_envio
+        .expect("MELHOR_ENVIO_API_TOKEN must be set to run live sandbox smoke test");
 
-    let adapter = SuperFreteShippingAdapter::new(sf.base_url, sf.api_token, sf.user_agent).unwrap();
+    let adapter =
+        MelhorEnvioShippingAdapter::new(me.base_url, me.api_token, me.user_agent).unwrap();
     let provider = SharedShippingProvider::new(adapter);
 
     let pkg = ibaretama::shipping::domain::packaging::PackagePlan {
@@ -370,10 +386,10 @@ async fn live_superfrete_sandbox_calculator_smoke_test() {
             },
         )
         .await
-        .expect("live SuperFrete sandbox quote should succeed");
+        .expect("live Melhor Envio sandbox calculate should succeed");
 
     assert!(
         !options.is_empty(),
-        "expected at least one shipping option from SuperFrete sandbox"
+        "expected at least one shipping option from Melhor Envio sandbox"
     );
 }

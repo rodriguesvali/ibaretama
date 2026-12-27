@@ -16,7 +16,7 @@ Escopo: loja única. Não há marketplace ou multitenancy. Métricas sugeridas: 
 | RF-02 | Navegar no catálogo e adicionar itens ao carrinho; concluir compra. | Aceito |
 | RF-03 | Cotar frete, exibir modalidades elegíveis e permitir escolha do cliente. | Aceito |
 | RF-04 | Receber pagamento via Mercado Pago Checkout Pro hospedado. | Aceito; sujeito à homologação |
-| RF-05 | Contratar frete via SuperFrete e permitir impressão da etiqueta pela gestora. | Aceito, sujeito à homologação |
+| RF-05 | Contratar frete via Melhor Envio e permitir impressão da etiqueta pela gestora. | Aceito, sujeito à homologação |
 | RF-06 | Autenticar usuários exclusivamente via Google Identity Services (GIS), com cadastro automático no primeiro login válido. | Aceito |
 | RF-07 | Controlar catálogo, estoque, pedidos e expedição em portal administrativo mobile first. | Aceito |
 | RF-08 | Disponibilizar histórico, situação do pedido e rastreamento na área autenticada do cliente. | Aceito |
@@ -238,7 +238,7 @@ Cart, Order (OrderItem, KitSnapshot, AddressSnapshot, ShippingSnapshot, Money, s
 ## Fase 4 — Logística, clientes e financeiro (aprovada)
 
 ### LOG-01 — Envio em raiz nua
-Todas as suculentas são expedidas sem terra ou substrato. Inspecionar sanidade, limpar raízes, acondicionar adequadamente à espécie, proteger individualmente folhas/raízes, identificar e fornecer instruções de replantio. Testar ventilação/resistência; não fixar secagem ou trânsito seguro universal sem validação da gestora. Fotos não devem induzir expectativa de receber vaso/substrato. Brasil, apenas rotas/modalidades comprovadamente elegíveis; sem internacional. Bloquear o restante por padrão. Confirmar por escrito com SuperFrete/transportadora aceitação de raiz nua, espécies/destinos, documentação, embalagem, cobertura e responsabilidade. Validar RENASEM, origem, trânsito vegetal/PTV quando aplicável com IMA/MAPA. Declaração de conteúdo não substitui nota fiscal obrigatória. Homologação pendente.
+Todas as suculentas são expedidas sem terra ou substrato. Inspecionar sanidade, limpar raízes, acondicionar adequadamente à espécie, proteger individualmente folhas/raízes, identificar e fornecer instruções de replantio. Testar ventilação/resistência; não fixar secagem ou trânsito seguro universal sem validação da gestora. Fotos não devem induzir expectativa de receber vaso/substrato. Brasil, apenas rotas/modalidades comprovadamente elegíveis; sem internacional. Bloquear o restante por padrão. Confirmar por escrito com Melhor Envio/transportadora aceitação de raiz nua, espécies/destinos, documentação, embalagem, cobertura e responsabilidade. Validar RENASEM, origem, trânsito vegetal/PTV quando aplicável com IMA/MAPA. Declaração de conteúdo não substitui nota fiscal obrigatória. Homologação pendente.
 
 ### LOG-02 — Embalagem
 Peso/dimensões da planta preparada sem solo; perfis de caixas (medidas internas/externas, tara, carga e proteção). Consolidar componentes sem dupla embalagem. Um volume por pedido no MVP; menor caixa homologada adequada por regras conservadoras testadas, não apenas soma de comprimentos/volume. Se não couber, impedir cotação e orientar dividir compra. Peso bruto inclui embalagem/proteção; medidas externas, arredondamentos, peso cubado e limites a homologar. Versionar regra; confirmar medidas antes de contratar, sem cobrança adicional automática.

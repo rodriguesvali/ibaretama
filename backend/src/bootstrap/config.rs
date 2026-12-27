@@ -40,7 +40,7 @@ impl fmt::Display for AppEnv {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SuperFreteConfig {
+pub struct MelhorEnvioConfig {
     pub base_url: String,
     pub api_token: String,
     pub user_agent: String,
@@ -50,7 +50,7 @@ pub struct SuperFreteConfig {
 pub struct ShippingConfig {
     pub origin_postal_code: String,
     pub origin_state: String,
-    pub superfrete: Option<SuperFreteConfig>,
+    pub melhor_envio: Option<MelhorEnvioConfig>,
 }
 
 impl Default for ShippingConfig {
@@ -58,7 +58,7 @@ impl Default for ShippingConfig {
         Self {
             origin_postal_code: "30140071".to_string(),
             origin_state: "MG".to_string(),
-            superfrete: None,
+            melhor_envio: None,
         }
     }
 }
@@ -91,21 +91,21 @@ impl ShippingConfig {
                 })?
                 .to_string();
 
-        let api_token = lookup("SUPERFRETE_API_TOKEN")
+        let api_token = lookup("MELHOR_ENVIO_API_TOKEN")
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
 
-        let superfrete = match api_token {
+        let melhor_envio = match api_token {
             Some(token) => {
-                let base_url = lookup("SUPERFRETE_BASE_URL")
+                let base_url = lookup("MELHOR_ENVIO_BASE_URL")
                     .map(|v| v.trim().trim_end_matches('/').to_string())
                     .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| "https://sandbox.superfrete.com".to_string());
-                let user_agent = lookup("SUPERFRETE_USER_AGENT")
+                    .unwrap_or_else(|| "https://sandbox.melhorenvio.com.br".to_string());
+                let user_agent = lookup("MELHOR_ENVIO_USER_AGENT")
                     .map(|v| v.trim().to_string())
                     .filter(|v| !v.is_empty())
-                    .unwrap_or_else(|| "Ibaretama/0.1 (contato@ibaretama.example)".to_string());
-                Some(SuperFreteConfig {
+                    .unwrap_or_else(|| "Ibaretama (contato@ibaretama.example)".to_string());
+                Some(MelhorEnvioConfig {
                     base_url,
                     api_token: token,
                     user_agent,
@@ -117,7 +117,7 @@ impl ShippingConfig {
         Ok(Self {
             origin_postal_code,
             origin_state,
-            superfrete,
+            melhor_envio,
         })
     }
 }
