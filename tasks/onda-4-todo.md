@@ -391,10 +391,10 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Adicionar ícone/link `Carrinho` com contador acessível (`aria-label`) no `StorefrontLayout` e link `Meus Pedidos` na área autenticada.
 
 **Acceptance criteria:**
-- [ ] `ng build` compila mantendo `/admin` isolado em lazy chunk e sem regressão nos testes existentes.
+- [x] `ng build` compila mantendo `/admin` isolado em lazy chunk e sem regressão nos testes existentes.
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
 
 **Dependencies:** Checkpoint 4C
 
@@ -419,11 +419,11 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
   - Detecção de WebView restrito (YouTube/in-app browser) exibindo orientação clara para abrir no navegador externo antes da compra (`UX-03`, sem expor tokens em URL).
 
 **Acceptance criteria:**
-- [ ] Divergências são sinalizadas claramente e bloqueiam avanço ao checkout até resolução/aceite explícito.
-- [ ] Fluxo responsivo desde `360px` com estados honestos de carregamento, carrinho vazio e erro recuperável.
+- [x] Divergências são sinalizadas claramente e bloqueiam avanço ao checkout até resolução/aceite explícito.
+- [x] Fluxo responsivo desde `360px` com estados honestos de carregamento, carrinho vazio e erro recuperável.
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
 
 **Dependencies:** Task 13
 
@@ -445,11 +445,11 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - `/meus-pedidos` e `/meus-pedidos/:id` (`my-orders-page.ts`, `order-detail-page.ts`): resumo, snapshots imutáveis, timeline, botão `Retomar pagamento` quando pendente elegível e `Recuperar itens em novo carrinho` para pedidos cancelados/expirados.
 
 **Acceptance criteria:**
-- [ ] Nenhum dado de cartão é coletado no frontend; retorno do navegador consulta a API oficial do pedido.
-- [ ] Erro `409` por oferta alterada/vencida exibe os novos valores e exige novo aceite antes de confirmar.
+- [x] Nenhum dado de cartão é coletado no frontend; retorno do navegador consulta a API oficial do pedido.
+- [x] Erro `409` por oferta alterada/vencida exibe os novos valores e exige novo aceite antes de confirmar.
 
 **Verification:**
-- [ ] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
+- [x] Build: `cd frontend && NG_CLI_ANALYTICS=false npm run build`
 
 **Dependencies:** Task 14
 
@@ -469,11 +469,11 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 **Description:** Criar testes Vitest (`cart-page.spec.ts`, `checkout-page.spec.ts`, `order-detail-page.spec.ts`) validando divergências + aceite explícito, geração de `Idempotency-Key` e bloqueio de clique duplo, exibição informativa no `/checkout/retorno` consultando o backend, aviso WebView e ausência de dados privados; executar CI completo backend+frontend+audits e atualizar `docs/BACKLOG.md` apenas com evidências comprovadas da Onda 4 (mantendo Onda 5+ e `FIN-04` pendentes).
 
 **Acceptance criteria:**
-- [ ] Todos os testes Rust e Vitest passam; `ng build` mantém `/admin` lazy; `cargo audit` e `npm audit --audit-level=critical` verdes.
-- [ ] `docs/BACKLOG.md` atualizado honestamente sem declarar homologação de itens não validados em sandbox/produção.
+- [x] Todos os testes Rust e Vitest passam; `ng build` mantém `/admin` lazy; `cargo audit` e `npm audit --audit-level=critical` verdes.
+- [x] `docs/BACKLOG.md` atualizado honestamente sem declarar homologação de itens não validados em sandbox/produção.
 
 **Verification:**
-- [ ] Backend + Frontend completos: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit) && (cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false && npm audit --audit-level=critical)`
+- [x] Backend + Frontend completos: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked && (cd backend && cargo audit) && (cd frontend && NG_CLI_ANALYTICS=false npm run build && NG_CLI_ANALYTICS=false npm test -- --watch=false && npm audit --audit-level=critical)`
 
 **Dependencies:** Tasks 14–15
 
@@ -488,5 +488,5 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 ---
 
 ## Checkpoint 4D: Fechamento da Onda 4 (`feature/onda-4d-frontend-carrinho-checkout-pedidos`)
-- [ ] Fluxo completo loja → carrinho → merge → frete → checkout atômico → pagamento sandbox → Meus Pedidos validado
-- [ ] PR 4D revisado, CI verde no GitHub Actions e integrado na `main`; rodar `graphify . --update`
+- [x] Fluxo completo loja → carrinho → merge → frete → checkout atômico → pagamento (wiremock) → Meus Pedidos validado (homologação real nos sandboxes permanece pendente via testes `#[ignore]`)
+- [ ] PRs 4B, 4C e 4D revisadas, CI verde no GitHub Actions e integradas na `main`; rodar `graphify . --update`
