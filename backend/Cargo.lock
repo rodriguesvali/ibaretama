@@ -1222,6 +1222,7 @@ dependencies = [
  "http-body-util",
  "image",
  "openidconnect",
+ "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",

@@ -40,6 +40,89 @@ impl fmt::Display for AppEnv {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuperFreteConfig {
+    pub base_url: String,
+    pub api_token: String,
+    pub user_agent: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShippingConfig {
+    pub origin_postal_code: String,
+    pub origin_state: String,
+    pub superfrete: Option<SuperFreteConfig>,
+}
+
+impl Default for ShippingConfig {
+    fn default() -> Self {
+        Self {
+            origin_postal_code: "30140071".to_string(),
+            origin_state: "MG".to_string(),
+            superfrete: None,
+        }
+    }
+}
+
+impl ShippingConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+
+    pub fn from_lookup<F>(lookup: F) -> Result<Self, ConfigError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let origin_raw = lookup("SHIPPING_ORIGIN_POSTAL_CODE")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "30140071".to_string());
+
+        let origin_postal_code = crate::shipping::domain::normalize_postal_code(&origin_raw)
+            .map_err(|err| ConfigError::InvalidVar {
+                var: "SHIPPING_ORIGIN_POSTAL_CODE",
+                reason: err.to_string(),
+            })?;
+
+        let origin_state =
+            crate::shipping::domain::infer_brazilian_state_from_postal_code(&origin_postal_code)
+                .ok_or_else(|| ConfigError::InvalidVar {
+                    var: "SHIPPING_ORIGIN_POSTAL_CODE",
+                    reason: "postal code does not map to a known Brazilian state".to_string(),
+                })?
+                .to_string();
+
+        let api_token = lookup("SUPERFRETE_API_TOKEN")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let superfrete = match api_token {
+            Some(token) => {
+                let base_url = lookup("SUPERFRETE_BASE_URL")
+                    .map(|v| v.trim().trim_end_matches('/').to_string())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| "https://sandbox.superfrete.com".to_string());
+                let user_agent = lookup("SUPERFRETE_USER_AGENT")
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or_else(|| "Ibaretama/0.1 (contato@ibaretama.example)".to_string());
+                Some(SuperFreteConfig {
+                    base_url,
+                    api_token: token,
+                    user_agent,
+                })
+            }
+            None => None,
+        };
+
+        Ok(Self {
+            origin_postal_code,
+            origin_state,
+            superfrete,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     pub app_env: AppEnv,
     pub bind_addr: SocketAddr,

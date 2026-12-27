@@ -194,11 +194,11 @@ Plano de referência: [tasks/onda-4-plan.md](file:///workspaces/ibaretama/tasks/
 - Atualizar `AppConfig` (`bootstrap/config.rs`) e `.env.example` (sem segredos) com configurações opcionais do SuperFrete (fail-closed limpo quando não configurado).
 
 **Acceptance criteria:**
-- [ ] Testes `wiremock` validam headers obrigatórios (`Authorization`, `User-Agent`), parsing decimal exato, filtragem de serviços não elegíveis, tratamento de timeout/5xx (retornando `503` sem travar banco) e expiração ≤ 10 min.
+- [x] Testes `wiremock` validam headers obrigatórios (`Authorization`, `User-Agent`), parsing decimal exato, filtragem de serviços não elegíveis, tratamento de timeout/5xx (retornando `503` sem travar banco) e expiração ≤ 10 min.
 
 **Verification:**
-- [ ] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_superfrete_wiremock`
-- [ ] Lint: `cargo clippy --all-targets -- -D warnings`
+- [x] Testes: `cargo test --manifest-path backend/Cargo.toml --test shipping_superfrete_wiremock`
+- [x] Lint: `cargo clippy --all-targets -- -D warnings`
 
 **Dependencies:** Task 6
 
