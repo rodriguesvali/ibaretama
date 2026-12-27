@@ -44,5 +44,5 @@ Plano de referência: [tasks/onda-6-plan.md](file:///workspaces/ibaretama/tasks/
 # PR 6D — Runbooks, Dossiê de Homologação `FIN-04` e Atualização Honesta da Documentação (`feature/onda-6d-runbooks-homologacao-fin04-docs`)
 
 ## Task 7: Documentação Operacional, Privacidade e Gates `FIN-04`
-- [ ] Criar `docs/PRIVACY-AND-RETENTION.md`, `docs/RUNBOOK-DEPLOY-BACKUP.md` e `docs/HOMOLOGATION-FIN-04.md`.
-- [ ] Atualizar `docs/BACKLOG.md`, `tasks/onda-6-todo.md` e `README.md` com resultados reais e pendências honestas de `FIN-04`.
+- [x] Criar `docs/PRIVACY-AND-RETENTION.md`, `docs/RUNBOOK-DEPLOY-BACKUP.md` e `docs/HOMOLOGATION-FIN-04.md`.
+- [x] Atualizar `docs/BACKLOG.md`, `tasks/onda-6-todo.md` e `README.md` com resultados reais e pendências honestas de `FIN-04`.
