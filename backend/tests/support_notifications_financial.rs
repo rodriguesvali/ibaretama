@@ -660,3 +660,41 @@ async fn log08_support_outbox_retry_schedule_and_log09_admin_only_financial_and_
         "missing cost must appear as UNKNOWN in CSV: {csv}"
     );
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn financial_summary_and_csv_include_orders_after_the_first_page(pool: PgPool) {
+    use ibaretama::payments::adapters::outbound::pg_financial_repository::PgFinancialRepository;
+
+    let actor = Uuid::new_v4();
+    sqlx::query("INSERT INTO users(id,role,is_active) VALUES ($1,'ADMIN',TRUE)")
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO orders(id, public_number, customer_id, status, currency, items_subtotal,
+         shipping_amount, total_amount, address_snapshot, shipping_snapshot, terms_version, accepted_at, paid_at)
+         SELECT gen_random_uuid(), 'IBA-' || lpad(nextval('order_public_number_seq')::text, 8, '0'),
+         $1, 'PAID'::order_status, 'BRL', 100, 20, 120, '{}'::jsonb, '{}'::jsonb, 'v1', NOW(), NOW()
+         FROM generate_series(1, 501)",
+    )
+    .bind(actor).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO payment_effects(id, order_id, provider_code, provider_payment_id,
+         effect_type, currency, amount, provider_status)
+         SELECT gen_random_uuid(), id, 'MERCADO_PAGO', id::text, 'APPLIED_TO_ORDER', 'BRL', 120, 'approved'
+         FROM orders",
+    )
+    .execute(&pool).await.unwrap();
+
+    let financial = PgFinancialRepository::new(pool);
+    let summary = financial.get_financial_summary(None, None).await.unwrap();
+    assert_eq!(summary.orders_count, 501);
+    assert_eq!(summary.paid_orders_count, 501);
+    assert_eq!(summary.captured_total, "60120.00");
+    let csv = financial
+        .export_financial_csv(None, None, actor, None)
+        .await
+        .unwrap();
+    assert_eq!(csv.lines().count(), 502);
+}

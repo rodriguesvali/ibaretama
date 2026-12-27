@@ -407,6 +407,41 @@ async fn confirm_checkout_enforces_idempotency_expired_quote_price_change_and_po
         .await
         .unwrap();
 
+    sqlx::query("UPDATE addresses SET state = 'RJ', postal_code = '20040002' WHERE id = $1")
+        .bind(addr_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let changed_address = confirm_svc
+        .confirm(ConfirmCheckoutCommand {
+            customer_id: cust_id,
+            checkout_quote_id: quote.id,
+            quote_hash: quote.quote_hash.clone(),
+            terms_version: "2026-v1".into(),
+            terms_accepted: true,
+            bare_root_acknowledged: true,
+            idempotency_key: "changed-address".into(),
+            request_id: None,
+            now,
+        })
+        .await;
+    assert!(matches!(changed_address, Err(CheckoutError::Conflict(_))));
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    sqlx::query("UPDATE addresses SET state = 'MG', postal_code = '30140071' WHERE id = $1")
+        .bind(addr_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE products SET cost_price = 10 WHERE id = $1")
+        .bind(prod_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     // 1. Expired quote must be rejected with Conflict!
     let expired_err = confirm_svc
         .confirm(ConfirmCheckoutCommand {
@@ -470,6 +505,19 @@ async fn confirm_checkout_enforces_idempotency_expired_quote_price_change_and_po
         .await
         .unwrap();
 
+    sqlx::query("UPDATE products SET cost_price = 15 WHERE id = $1")
+        .bind(prod_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let unit_cost: rust_decimal::Decimal =
+        sqlx::query_scalar("SELECT unit_cost_snapshot FROM order_items WHERE product_id = $1")
+            .bind(prod_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(unit_cost, rust_decimal::Decimal::from(10));
+
     let first_order_id = match confirmed {
         ConfirmCheckoutResult::Confirmed {
             order,
@@ -485,6 +533,21 @@ async fn confirm_checkout_enforces_idempotency_expired_quote_price_change_and_po
         }
         other => panic!("expected Confirmed, got {other:?}"),
     };
+
+    let payments =
+        ibaretama::payments::adapters::outbound::pg_payment_repository::PgPaymentRepository::new(
+            pool.clone(),
+        );
+    let payment_context = payments
+        .load_order_payment_context(first_order_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let (first_claim, second_claim) = tokio::join!(
+        payments.claim_initial_attempt(&payment_context, "claim-a", now),
+        payments.claim_initial_attempt(&payment_context, "claim-b", now)
+    );
+    assert_ne!(first_claim.unwrap(), second_claim.unwrap());
 
     // 4. Double-click with SAME Idempotency-Key is strictly idempotent (and now provider is healthy!)
     fail_provider.store(false, Ordering::SeqCst);

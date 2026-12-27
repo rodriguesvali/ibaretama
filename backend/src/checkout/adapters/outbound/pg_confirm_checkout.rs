@@ -104,6 +104,8 @@ impl PgConfirmCheckoutRepository {
                     cq.shipping_quote_id, cq.selected_service_code, cq.selected_service_name,
                     cq.selected_carrier, cq.estimated_delivery_days, cq.items_subtotal,
                     cq.shipping_amount, cq.total_amount, cq.quote_hash, cq.expires_at,
+                    cq.commercial_snapshot->'address' AS quoted_address,
+                    cq.commercial_snapshot->>'origin_state' AS origin_state,
                     sq.provider_code, sq.package_snapshot
              FROM checkout_quotes cq
              INNER JOIN shipping_quotes sq ON sq.id = cq.shipping_quote_id
@@ -199,7 +201,8 @@ impl PgConfirmCheckoutRepository {
                     a.complement, a.neighborhood, a.city, a.state
              FROM addresses a
              INNER JOIN customer_profiles cp ON cp.id = a.customer_profile_id
-             WHERE a.id = $1 AND cp.user_id = $2",
+             WHERE a.id = $1 AND cp.user_id = $2
+             FOR SHARE OF a",
         )
         .bind(address_id)
         .bind(cmd.customer_id)
@@ -223,6 +226,39 @@ impl PgConfirmCheckoutRepository {
             city: addr_row.try_get("city").map_err(TxErr::Db)?,
             state: addr_row.try_get("state").map_err(TxErr::Db)?,
         };
+
+        let quoted_address: Option<serde_json::Value> =
+            quote_row.try_get("quoted_address").map_err(TxErr::Db)?;
+        let quoted_address = quoted_address
+            .and_then(|value| serde_json::from_value::<OrderAddressSnapshot>(value).ok());
+        if quoted_address.as_ref() != Some(&address_snapshot) {
+            return Err(TxErr::Domain(CheckoutError::Conflict(
+                "O endereço mudou após a cotação. Recalcule o frete antes de confirmar.".into(),
+            )));
+        }
+
+        let origin_state: Option<String> = quote_row.try_get("origin_state").map_err(TxErr::Db)?;
+        let rule_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM shipping_eligibility_rules
+             WHERE provider_code = $1 AND service_code = $2 AND allowed_origin_state = $3
+               AND $4::text = ANY(allowed_destination_states) AND is_active AND bare_root_confirmed
+               AND $5 <= max_transit_days
+             FOR SHARE",
+        )
+        .bind(&provider_code)
+        .bind(&selected_service_code)
+        .bind(origin_state)
+        .bind(&address_snapshot.state)
+        .bind(estimated_delivery_days)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(TxErr::Db)?;
+        if rule_id.is_none() {
+            return Err(TxErr::Domain(CheckoutError::Conflict(
+                "O frete cotado não está mais disponível para este endereço. Recalcule o frete."
+                    .into(),
+            )));
+        }
 
         // Load cart items
         let cart_item_rows = sqlx::query(
@@ -475,10 +511,11 @@ impl PgConfirmCheckoutRepository {
                 "INSERT INTO order_items (
                     id, order_id, product_id, sku, product_name, modality,
                     quantity, unit_price, subtotal, promo_applied,
-                    primary_image_storage_key, origin_stand_id, kit_composition_hash, created_at
+                    primary_image_storage_key, origin_stand_id, kit_composition_hash, created_at,
+                    unit_cost_snapshot
                  ) VALUES (
                     $1, $2, $3, $4, $5, $6::product_modality,
-                    $7, $8, $9, $10, $11, $12, $13, $14
+                    $7, $8, $9, $10, $11, $12, $13, $14, $15
                  )",
             )
             .bind(order_item_id)
@@ -495,6 +532,7 @@ impl PgConfirmCheckoutRepository {
             .bind(persisted.and_then(|p| p.origin_stand_id))
             .bind(&offer.kit_composition_hash)
             .bind(cmd.now)
+            .bind(live.unit_costs[&eval_item.product_id])
             .execute(&mut *tx)
             .await
             .map_err(TxErr::Db)?;
@@ -750,6 +788,7 @@ struct KitComponentDetail {
 
 struct LiveOffersBundle {
     offers_map: HashMap<Uuid, CurrentProductOffer>,
+    unit_costs: HashMap<Uuid, Option<Decimal>>,
     single_sku_avail: HashMap<Uuid, i32>,
     kit_detail_map: HashMap<Uuid, Vec<KitComponentDetail>>,
     expanded_demands: Vec<(Uuid, i32, bool)>,
@@ -764,7 +803,7 @@ async fn load_live_offers_and_demands_in_tx(
     let prod_rows = sqlx::query(
         "SELECT p.id, p.sku, p.slug, p.commercial_name, p.modality::text AS modality,
                 p.status::text AS status, p.price_regular, p.price_promo,
-                p.promo_starts_at, p.promo_ends_at,
+                p.promo_starts_at, p.promo_ends_at, p.cost_price,
                 COALESCE(i.physical_qty - i.reserved_qty - i.sold_qty, 0)::int AS available_qty,
                 img.storage_key AS primary_image_storage_key
          FROM products p
@@ -781,6 +820,7 @@ async fn load_live_offers_and_demands_in_tx(
         "SELECT kc.kit_id, kc.component_id, kc.quantity,
                 cp.sku AS component_sku, cp.commercial_name AS component_name,
                 cp.modality::text AS component_modality, cp.status::text AS component_status,
+                cp.cost_price AS component_cost,
                 COALESCE(ci.physical_qty - ci.reserved_qty - ci.sold_qty, 0)::int AS component_available_qty
          FROM kit_components kc
          INNER JOIN products cp ON cp.id = kc.component_id
@@ -797,10 +837,16 @@ async fn load_live_offers_and_demands_in_tx(
     let mut kit_views_map: HashMap<Uuid, Vec<CartKitComponentView>> = HashMap::new();
     let mut single_sku_avail: HashMap<Uuid, i32> = HashMap::new();
 
+    let mut kit_costs = HashMap::new();
     for crow in comp_rows {
         let kit_id: Uuid = crow.try_get("kit_id").map_err(TxErr::Db)?;
         let component_id: Uuid = crow.try_get("component_id").map_err(TxErr::Db)?;
         let quantity: i32 = crow.try_get("quantity").map_err(TxErr::Db)?;
+        let component_cost: Option<Decimal> = crow.try_get("component_cost").map_err(TxErr::Db)?;
+        let total = kit_costs.entry(kit_id).or_insert(Some(Decimal::ZERO));
+        *total = total
+            .zip(component_cost)
+            .map(|(sum, cost)| sum + cost * Decimal::from(quantity));
         let component_sku: String = crow.try_get("component_sku").map_err(TxErr::Db)?;
         let component_name: String = crow.try_get("component_name").map_err(TxErr::Db)?;
         let component_modality: String = crow.try_get("component_modality").map_err(TxErr::Db)?;
@@ -837,6 +883,7 @@ async fn load_live_offers_and_demands_in_tx(
     }
 
     let mut offers_map = HashMap::with_capacity(prod_rows.len());
+    let mut unit_costs = HashMap::with_capacity(prod_rows.len());
     for prow in prod_rows {
         let id: Uuid = prow.try_get("id").map_err(TxErr::Db)?;
         let modality_str: String = prow.try_get("modality").map_err(TxErr::Db)?;
@@ -885,6 +932,11 @@ async fn load_live_offers_and_demands_in_tx(
                 (Vec::new(), None, avail, is_active)
             };
 
+        let cost_price: Option<Decimal> = prow.try_get("cost_price").map_err(TxErr::Db)?;
+        unit_costs.insert(
+            id,
+            cost_price.or_else(|| kit_costs.get(&id).copied().flatten()),
+        );
         offers_map.insert(
             id,
             CurrentProductOffer {
@@ -942,6 +994,7 @@ async fn load_live_offers_and_demands_in_tx(
 
     Ok(LiveOffersBundle {
         offers_map,
+        unit_costs,
         single_sku_avail,
         kit_detail_map,
         expanded_demands,

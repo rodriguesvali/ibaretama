@@ -124,6 +124,13 @@ describe('CheckoutPage (COM-03 / COM-06)', () => {
           price: '20.00',
           delivery_days: 3,
         },
+        {
+          service_code: '3',
+          service_name: 'PAC',
+          carrier: 'Correios',
+          price: '15.00',
+          delivery_days: 6,
+        },
       ],
       expires_at: '2026-12-27T16:10:00Z',
       created_at: '2026-12-27T16:00:00Z',
@@ -132,7 +139,7 @@ describe('CheckoutPage (COM-03 / COM-06)', () => {
     await flushAsync(fixture);
 
     const cqReq = httpMock.expectOne('/api/v1/checkout/quote');
-    cqReq.flush({
+    const originalQuote = {
       checkout_quote_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
       cart_id: '11111111-1111-1111-1111-111111111111',
       cart_version: 2,
@@ -179,7 +186,8 @@ describe('CheckoutPage (COM-03 / COM-06)', () => {
       },
       expires_at: '2026-12-27T16:10:00Z',
       created_at: '2026-12-27T16:00:00Z',
-    });
+    };
+    cqReq.flush(originalQuote);
 
     await flushAsync(fixture);
 
@@ -205,12 +213,32 @@ describe('CheckoutPage (COM-03 / COM-06)', () => {
 
     expect(confirmBtn.disabled).toBe(false);
 
+    const services = el.querySelectorAll<HTMLInputElement>('input[name="shippingService"]');
+    services[1].dispatchEvent(new Event('change'));
+    const pendingPac = httpMock.expectOne('/api/v1/checkout/quote');
+    fixture.detectChanges();
+    expect(confirmBtn.disabled).toBe(true);
+
+    services[0].dispatchEvent(new Event('change'));
+    const latestSedex = httpMock.expectOne('/api/v1/checkout/quote');
+    latestSedex.flush(originalQuote);
+    await flushAsync(fixture);
+    pendingPac.flush({
+      ...originalQuote,
+      checkout_quote_id: 'stale-pac',
+      shipping_amount: '15.00',
+      total_amount: '115.00',
+    });
+    await flushAsync(fixture);
+    expect(confirmBtn.disabled).toBe(false);
+
     // Double-click MUST fire only ONE POST /api/v1/checkout/confirm with Idempotency-Key!
     confirmBtn.click();
     confirmBtn.click();
 
     const confirmReq = httpMock.expectOne('/api/v1/checkout/confirm');
     expect(confirmReq.request.method).toBe('POST');
+    expect(confirmReq.request.body.checkout_quote_id).toBe(originalQuote.checkout_quote_id);
     const idemHeader = confirmReq.request.headers.get('Idempotency-Key');
     expect(idemHeader).toBeTruthy();
     expect(idemHeader!.length).toBeGreaterThanOrEqual(8);

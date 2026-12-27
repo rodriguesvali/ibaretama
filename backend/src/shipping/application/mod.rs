@@ -208,8 +208,7 @@ impl<R: ShippingRepository> ShippingQuoteService<R> {
                         && sq.cart_id == Some(ctx.cart_id)
                         && sq.destination_postal_code == address.postal_code
                         && sq.destination_state.as_deref() == Some(address.state.as_str())
-                        && sq.box_profile_id == current_package.box_profile_id
-                        && sq.package.gross_weight_grams == current_package.gross_weight_grams
+                        && sq.package == current_package
                 })
             }
             None => None,
@@ -281,6 +280,7 @@ impl<R: ShippingRepository> ShippingQuoteService<R> {
             "currency": "BRL",
             "bare_root_notice": BARE_ROOT_NOTICE,
             "address": address,
+            "origin_state": self.origin_state,
             "package": shipping_quote.package,
             "shipping_option": selected_option,
             "items": ctx.evaluated.items.iter().map(|item| json!({

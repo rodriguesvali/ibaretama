@@ -116,6 +116,7 @@ const CURRENT_TERMS_VERSION = '2026-v1';
                         <input
                           type="radio"
                           name="selectedAddress"
+                          [disabled]="confirming()"
                           [value]="addr.id"
                           [checked]="selectedAddressId() === addr.id"
                           (change)="selectAddress(addr.id)"
@@ -253,7 +254,7 @@ const CURRENT_TERMS_VERSION = '2026-v1';
                   <button
                     mat-stroked-button
                     type="button"
-                    [disabled]="quotingShipping()"
+                    [disabled]="quotingShipping() || confirming()"
                     (click)="quoteForAddress(addr)"
                   >
                     {{ quotingShipping() ? 'Cotando...' : 'Recotar frete' }}
@@ -287,6 +288,7 @@ const CURRENT_TERMS_VERSION = '2026-v1';
                           <input
                             type="radio"
                             name="shippingService"
+                            [disabled]="confirming()"
                             [value]="opt.service_code"
                             [checked]="selectedServiceCode() === opt.service_code"
                             (change)="selectShippingService(opt.service_code)"
@@ -476,6 +478,7 @@ export class CheckoutPage implements OnInit {
     () =>
       !this.loading() &&
       !this.confirming() &&
+      !this.quotingShipping() &&
       this.checkoutQuote() !== null &&
       this.bareRootAcknowledged() &&
       this.termsAccepted() &&
@@ -510,6 +513,7 @@ export class CheckoutPage implements OnInit {
   }
 
   protected async selectAddress(addressId: string): Promise<void> {
+    if (this.confirming()) return;
     this.selectedAddressId.set(addressId);
     const addr = this.addresses().find((a) => a.id === addressId);
     if (addr) {
@@ -548,7 +552,13 @@ export class CheckoutPage implements OnInit {
     }
   }
 
+  private shippingRequest = 0;
+  private checkoutQuoteRequest = 0;
+
   protected async quoteForAddress(addr: AddressDto): Promise<void> {
+    const request = ++this.shippingRequest;
+    ++this.checkoutQuoteRequest;
+    this.shippingQuote.set(null);
     this.quotingShipping.set(true);
     this.shippingError.set(null);
     this.checkoutQuote.set(null);
@@ -556,22 +566,27 @@ export class CheckoutPage implements OnInit {
     this.resetAttemptKey();
     try {
       const sq = await this.checkoutService.estimateShipping(addr.postal_code);
+      if (request !== this.shippingRequest) return;
       this.shippingQuote.set(sq);
       if (sq.options.length > 0) {
         await this.selectShippingService(sq.options[0].service_code);
       }
     } catch (err) {
-      this.shippingQuote.set(null);
-      this.shippingError.set(extractProblemDetail(err));
+      if (request === this.shippingRequest) {
+        this.shippingError.set(extractProblemDetail(err));
+      }
     } finally {
-      this.quotingShipping.set(false);
+      if (request === this.shippingRequest) this.quotingShipping.set(false);
     }
   }
 
   protected async selectShippingService(serviceCode: string): Promise<void> {
     const addrId = this.selectedAddressId();
-    if (!addrId) return;
+    const shippingQuoteId = this.shippingQuote()?.quote_id;
+    if (!addrId || !shippingQuoteId || this.confirming()) return;
 
+    const request = ++this.checkoutQuoteRequest;
+    this.checkoutQuote.set(null);
     this.selectedServiceCode.set(serviceCode);
     this.errorMessage.set(null);
     this.offerChangedConflict.set(false);
@@ -580,22 +595,24 @@ export class CheckoutPage implements OnInit {
       const cq = await this.checkoutService.createCheckoutQuote({
         address_id: addrId,
         selected_service_code: serviceCode,
-        shipping_quote_id: this.shippingQuote()?.quote_id ?? null,
+        shipping_quote_id: shippingQuoteId,
       });
-      this.checkoutQuote.set(cq);
+      if (request === this.checkoutQuoteRequest) this.checkoutQuote.set(cq);
     } catch (err) {
-      this.checkoutQuote.set(null);
+      if (request !== this.checkoutQuoteRequest) return;
       if (err instanceof HttpErrorResponse && err.status === 409) {
         this.offerChangedConflict.set(true);
         await this.cartService.loadCart().catch(() => undefined);
       }
-      this.errorMessage.set(extractProblemDetail(err));
+      if (request === this.checkoutQuoteRequest) {
+        this.errorMessage.set(extractProblemDetail(err));
+      }
     }
   }
 
   protected async confirmOrder(): Promise<void> {
     const quote = this.checkoutQuote();
-    if (!quote || this.confirming()) {
+    if (!quote || !this.canConfirm()) {
       return;
     }
 
