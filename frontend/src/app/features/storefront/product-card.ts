@@ -16,79 +16,84 @@ import { CartService } from '../checkout/cart.service';
   selector: 'app-product-card',
   imports: [RouterLink, MatButtonModule],
   template: `
-    <article
-      class="rounded-lg border border-black/10 bg-white overflow-hidden flex flex-col h-full transition-colors hover:border-emerald-700/40"
-    >
+    <article class="iba-card iba-card-interactive group overflow-hidden flex flex-col h-full">
       <a
         [routerLink]="['/produtos', product().slug]"
-        class="block relative aspect-square bg-neutral-100 overflow-hidden focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-700"
+        class="block relative aspect-square bg-[#EFE9DF] overflow-hidden focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#264332]"
       >
         @if (primaryImage(); as img) {
           <img
             [src]="img.url_800"
             [alt]="img.alt_text || product().commercial_name"
-            class="w-full h-full object-cover"
+            class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
           />
           <span
-            class="absolute bottom-2 left-2 rounded bg-black/75 text-white px-2 py-0.5 text-[11px]"
+            class="absolute bottom-2.5 left-2.5 rounded-full bg-[#1E2A22]/80 backdrop-blur-xs text-[#FAF7F2] px-2.5 py-0.5 text-[11px] font-medium"
           >
             {{ img.representation_kind === 'REAL' ? 'Foto real' : 'Representativa' }}
           </span>
         } @else {
-          <div class="w-full h-full flex items-center justify-center text-xs text-neutral-500">
-            Sem fotografia
+          <div
+            class="w-full h-full flex flex-col items-center justify-center gap-1 text-xs text-[#6B7A6F]"
+          >
+            <span class="material-symbols-outlined text-[28px]" aria-hidden="true">
+              potted_plant
+            </span>
+            <span>Sem fotografia</span>
           </div>
         }
       </a>
 
-      <div class="p-3 flex-1 flex flex-col justify-between gap-2">
-        <div class="space-y-1">
+      <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+        <div class="space-y-1.5">
           <div class="flex flex-wrap items-center gap-1.5">
             <span
-              class="inline-block rounded px-2 py-0.5 text-[11px] font-medium"
+              class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
               [class]="badge().cssClass"
             >
               {{ badge().label }}
             </span>
             @if (product().modality !== 'STANDARD') {
-              <span class="inline-block rounded px-2 py-0.5 text-[11px] bg-neutral-100 text-neutral-700">
+              <span
+                class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#F2ECE1] text-[#3B4B40]"
+              >
                 {{ modalityText(product().modality) }}
               </span>
             }
           </div>
 
-          <h3 class="text-base font-medium m-0 leading-snug">
+          <h3 class="font-display text-xl font-semibold m-0 leading-snug text-[#1E2A22]">
             <a
               [routerLink]="['/produtos', product().slug]"
-              class="text-inherit no-underline hover:underline"
+              class="text-inherit no-underline hover:text-[#264332] hover:underline"
             >
               {{ product().commercial_name }}
             </a>
           </h3>
 
           @if (botanicalSubtitle()) {
-            <p class="text-xs text-neutral-600 m-0 italic">{{ botanicalSubtitle() }}</p>
+            <p class="text-xs text-[#5B7260] m-0 italic">{{ botanicalSubtitle() }}</p>
           }
         </div>
 
-        <div class="pt-2 border-t border-black/5 flex items-baseline justify-between gap-2">
+        <div class="pt-3 border-t border-[#EFE8DC] flex items-baseline justify-between gap-2">
           <div>
             @if (product().price_promo) {
-              <span class="text-xs text-neutral-500 line-through mr-1.5">
+              <span class="text-xs text-[#857C71] line-through mr-1.5">
                 {{ formatPrice(product().price_regular) }}
               </span>
             }
-            <span class="text-base font-semibold text-emerald-950">
+            <span class="text-lg font-bold text-[#264332]">
               {{ formatPrice(product().effective_price) }}
             </span>
           </div>
 
           <a
             [routerLink]="['/produtos', product().slug]"
-            class="text-xs font-medium text-emerald-800 underline"
+            class="text-xs font-semibold text-[#264332] no-underline hover:underline"
           >
-            Ver detalhes
+            Ver detalhes →
           </a>
         </div>
 
@@ -97,20 +102,20 @@ import { CartService } from '../checkout/cart.service';
             <button
               mat-stroked-button
               type="button"
-              class="w-full"
+              class="w-full !rounded-full"
               [disabled]="adding()"
               (click)="quickAdd()"
             >
               {{ adding() ? 'Adicionando...' : 'Adicionar ao carrinho' }}
             </button>
             @if (addedMessage()) {
-              <p role="status" class="text-[11px] text-emerald-800 m-0">
+              <p role="status" class="text-[11px] text-[#264332] m-0">
                 {{ addedMessage() }}
-                <a routerLink="/carrinho" class="underline font-medium">Ver carrinho</a>
+                <a routerLink="/carrinho" class="underline font-semibold">Ver carrinho</a>
               </p>
             }
             @if (addError()) {
-              <p role="alert" class="text-[11px] text-red-800 m-0">{{ addError() }}</p>
+              <p role="alert" class="text-[11px] text-[#843832] m-0">{{ addError() }}</p>
             }
           </div>
         }

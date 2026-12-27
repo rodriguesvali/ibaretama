@@ -55,22 +55,22 @@ export function availabilityBadge(availability: PublicAvailability): {
     case 'UNIQUE_AVAILABLE':
       return {
         label: 'Exemplar único disponível',
-        cssClass: 'bg-amber-100 text-amber-900 border border-amber-300',
+        cssClass: 'bg-[#FAF0EE] text-[#843832] border border-[#E4C2BC]',
       };
     case 'LOW_STOCK':
       return {
         label: 'Restam poucas unidades',
-        cssClass: 'bg-orange-100 text-orange-900 border border-orange-300',
+        cssClass: 'bg-[#FCF5E8] text-[#7A4F12] border border-[#E7CFA3]',
       };
     case 'AVAILABLE':
       return {
         label: 'Disponível',
-        cssClass: 'bg-emerald-100 text-emerald-900 border border-emerald-300',
+        cssClass: 'bg-[#EAF1EA] text-[#22412E] border border-[#C2D6C3]',
       };
     case 'OUT_OF_STOCK':
       return {
         label: 'Esgotado',
-        cssClass: 'bg-neutral-200 text-neutral-800 border border-neutral-300',
+        cssClass: 'bg-[#EFECE6] text-[#5B5852] border border-[#D8D1C5]',
       };
   }
 }

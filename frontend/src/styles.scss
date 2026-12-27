@@ -1,9 +1,31 @@
-// Include theming for Angular Material with `mat.theme()`.
-// This Sass mixin will define CSS variables that are used for styling Angular Material
-// components according to the Material 3 design spec.
-// Learn more about theming and how to use it for your application's
-// custom components at https://material.angular.dev/guide/theming
+// Ibaretama — Jardim das Suculentas (Cida do Vale)
+// Angular Material M3 public theming + botanical design tokens (ADR-027 / UX-01..06).
 @use '@angular/material' as mat;
+
+:root {
+  /* Botanical Brand Palette */
+  --iba-forest: #264332;
+  --iba-forest-deep: #1b3225;
+  --iba-forest-soft: #385c47;
+  --iba-sage: #869e87;
+  --iba-sage-deep: #6b856d;
+  --iba-sage-mist: #eaf1ea;
+  --iba-cream: #faf7f2;
+  --iba-linen: #f2ece1;
+  --iba-card: #ffffff;
+  --iba-ink: #1e2a22;
+  --iba-muted: #526256;
+  --iba-border: #e2d9cb;
+  --iba-border-strong: #cdc1ae;
+  --iba-terracotta: #a5514a;
+  --iba-terracotta-soft: #faf0ee;
+  --iba-ochre: #b78332;
+  --iba-ochre-soft: #fcf5e8;
+
+  /* Typography */
+  --iba-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --iba-font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
 
 html {
   height: 100%;
@@ -11,29 +33,173 @@ html {
     (
       color: (
         primary: mat.$green-palette,
-        tertiary: mat.$cyan-palette,
+        tertiary: mat.$orange-palette,
       ),
-      typography: Roboto,
+      typography: (
+        plain-family: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+        brand-family: "'Cormorant Garamond', Georgia, serif",
+      ),
       density: 0,
+    )
+  );
+
+  /* Override M3 public system variables to align Angular Material components with Cida do Vale's botanical palette */
+  --mat-sys-primary: var(--iba-forest);
+  --mat-sys-on-primary: #faf7f2;
+  --mat-sys-primary-container: #dde8dd;
+  --mat-sys-on-primary-container: #15291d;
+  --mat-sys-secondary: #546e59;
+  --mat-sys-on-secondary: #ffffff;
+  --mat-sys-secondary-container: var(--iba-sage-mist);
+  --mat-sys-on-secondary-container: #1e2a22;
+  --mat-sys-tertiary: var(--iba-terracotta);
+  --mat-sys-on-tertiary: #ffffff;
+  --mat-sys-surface: var(--iba-cream);
+  --mat-sys-surface-dim: #ede6da;
+  --mat-sys-surface-bright: #ffffff;
+  --mat-sys-surface-container-lowest: #ffffff;
+  --mat-sys-surface-container-low: #ffffff;
+  --mat-sys-surface-container: var(--iba-linen);
+  --mat-sys-surface-container-high: #e8e0d2;
+  --mat-sys-surface-container-highest: #dfd5c5;
+  --mat-sys-on-surface: var(--iba-ink);
+  --mat-sys-on-surface-variant: var(--iba-muted);
+  --mat-sys-outline: var(--iba-border-strong);
+  --mat-sys-outline-variant: var(--iba-border);
+  --mat-sys-corner-full: 9999px;
+}
+
+body {
+  color-scheme: light;
+  background-color: var(--iba-cream);
+  color: var(--iba-ink);
+  font-family: var(--iba-font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+  height: 100%;
+}
+
+/* Editorial serif heading utility matching Cida do Vale's YouTube channel banner */
+.font-display {
+  font-family: var(--iba-font-display);
+  letter-spacing: -0.01em;
+}
+
+.iba-eyebrow {
+  font-family: var(--iba-font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+/* Signature sage botanical hero inspired directly by @Cidadovale YouTube banner */
+.iba-hero-sage {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(250, 247, 242, 0.24) 0%, rgba(250, 247, 242, 0) 46%),
+    radial-gradient(circle at 12% 90%, rgba(38, 67, 50, 0.28) 0%, rgba(38, 67, 50, 0) 52%),
+    linear-gradient(135deg, #748e76 0%, #869e87 48%, #5e7962 100%);
+  color: #faf7f2;
+  box-shadow: 0 18px 40px -24px rgba(27, 50, 37, 0.45);
+}
+
+/* Elevated warm botanical cards */
+.iba-card {
+  background-color: var(--iba-card);
+  border: 1px solid var(--iba-border);
+  border-radius: 1rem;
+  box-shadow: 0 2px 10px -4px rgba(30, 42, 34, 0.06);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.iba-card-interactive:hover {
+  border-color: var(--iba-sage);
+  box-shadow: 0 14px 28px -16px rgba(30, 42, 34, 0.18);
+  transform: translateY(-2px);
+}
+
+/* Tactile form inputs & selects */
+.iba-input {
+  background-color: #ffffff;
+  border: 1px solid var(--iba-border-strong);
+  border-radius: 0.625rem;
+  color: var(--iba-ink);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.iba-input:focus {
+  outline: none;
+  border-color: var(--iba-forest);
+  box-shadow: 0 0 0 3px rgba(38, 67, 50, 0.14);
+}
+
+/* Material Symbols alignment */
+.material-symbols-outlined {
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+/* High-visibility keyboard focus indicator (WCAG 2.2 AA / UX-05) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--iba-forest);
+  outline-offset: 2px;
+}
+
+/* Public Angular Material component tokens overrides (ADR-027 safe) */
+.iba-admin-toolbar {
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: #1f392a,
+      container-text-color: #faf7f2,
+    )
+  );
+  @include mat.button-overrides(
+    (
+      text-label-text-color: #ecf2ec,
+      outlined-label-text-color: #faf7f2,
+      outlined-outline-color: rgba(250, 247, 242, 0.45),
     )
   );
 }
 
-body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
-  color-scheme: light;
-
-  // Set a default background, font and text colors for the application using
-  // Angular Material's system-level CSS variables. Learn more about these
-  // variables at https://material.angular.dev/guide/system-variables
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-medium);
-
-  // Reset the user agent margin.
-  margin: 0;
-  height: 100%;
+.iba-storefront-toolbar {
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: transparent,
+      container-text-color: #1e2a22,
+    )
+  );
+  @include mat.button-overrides(
+    (
+      text-label-text-color: #264332,
+    )
+  );
 }
-/* You can add global styles to this file, and also import other style files */
+
+.iba-hero-sage {
+  @include mat.button-overrides(
+    (
+      filled-container-color: #faf7f2,
+      filled-label-text-color: #1f392a,
+      outlined-label-text-color: #faf7f2,
+      outlined-outline-color: rgba(250, 247, 242, 0.65),
+    )
+  );
+}

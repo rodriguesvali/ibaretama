@@ -12,9 +12,9 @@ use crate::shared::{
     rate_limit::FixedWindowRateLimiter,
 };
 
-/// DAT-05: Content-Security-Policy compatible with Google Identity Services (GIS) and Angular Material.
+/// DAT-05: Content-Security-Policy compatible with Google Identity Services (GIS), Google Fonts, and Angular Material.
 /// Disallows framing (`frame-ancestors 'none'`), objects, and untrusted script origins.
-pub const GIS_COMPATIBLE_CSP: &str = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src 'self' https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+pub const GIS_COMPATIBLE_CSP: &str = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src 'self' https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 
 pub const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), payment=()";
 pub const HSTS_VALUE: &str = "max-age=31536000; includeSubDomains";
@@ -155,6 +155,8 @@ mod tests {
     #[test]
     fn gis_csp_permits_google_identity_and_blocks_framing_and_objects() {
         assert!(GIS_COMPATIBLE_CSP.contains("https://accounts.google.com/gsi/client"));
+        assert!(GIS_COMPATIBLE_CSP.contains("https://fonts.googleapis.com"));
+        assert!(GIS_COMPATIBLE_CSP.contains("https://fonts.gstatic.com"));
         assert!(GIS_COMPATIBLE_CSP.contains("frame-ancestors 'none'"));
         assert!(GIS_COMPATIBLE_CSP.contains("object-src 'none'"));
     }

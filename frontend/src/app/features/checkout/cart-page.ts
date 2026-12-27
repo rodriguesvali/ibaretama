@@ -15,14 +15,20 @@ import { isRestrictedInAppWebView } from './webview-detect';
   imports: [RouterLink, FormsModule, MatButtonModule],
   template: `
     <section class="space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 class="text-2xl font-semibold m-0">Meu carrinho</h1>
-          <p class="text-xs text-neutral-600 m-0 mt-1">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div class="space-y-1">
+          <p class="iba-eyebrow text-[#5B7260] m-0">Sua seleção</p>
+          <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1E2A22] m-0">
+            Meu carrinho
+          </h1>
+          <p class="text-xs text-[#526256] m-0 mt-1">
             Plantas enviadas exclusivamente em raiz nua. O estoque é reservado apenas na confirmação do pedido.
           </p>
         </div>
-        <a routerLink="/catalogo" class="text-xs text-emerald-800 underline">
+        <a
+          routerLink="/catalogo"
+          class="text-xs font-semibold text-[#264332] no-underline hover:underline"
+        >
           ← Continuar explorando
         </a>
       </div>
@@ -31,7 +37,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
         <div
           role="alert"
           data-testid="webview-warning"
-          class="rounded-lg border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950 space-y-1"
+          class="rounded-2xl border border-[#E7CFA3] bg-[#FCF5E8] p-4 text-sm text-[#6B430C] space-y-1"
         >
           <p class="font-semibold m-0">
             Você está em um navegador interno de aplicativo (ex.: YouTube)
@@ -47,7 +53,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
         <div
           role="alert"
           data-testid="cart-error-banner"
-          class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 flex flex-wrap items-center justify-between gap-2"
+          class="rounded-2xl border border-[#DFB6B2] bg-[#FAF0EE] p-4 text-sm text-[#7A2B24] flex flex-wrap items-center justify-between gap-2"
         >
           <span>{{ errorMessage() }}</span>
           <button mat-stroked-button type="button" (click)="reloadCart()">Atualizar carrinho</button>
@@ -56,22 +62,32 @@ import { isRestrictedInAppWebView } from './webview-detect';
 
       @if (loading()) {
         <div role="status" aria-busy="true" class="space-y-3">
-          <div class="h-24 rounded-lg bg-neutral-200 animate-pulse"></div>
-          <div class="h-24 rounded-lg bg-neutral-200 animate-pulse"></div>
+          <div class="h-24 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
+          <div class="h-24 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
         </div>
       } @else if (items().length === 0) {
         <div
           role="status"
           data-testid="empty-cart-state"
-          class="rounded-lg border border-dashed border-neutral-300 bg-white p-8 text-center space-y-3"
+          class="rounded-2xl border border-[#DDD3C3] bg-white px-6 py-12 text-center space-y-3 shadow-xs"
         >
-          <p class="text-base font-medium m-0">Seu carrinho está vazio</p>
-          <p class="text-sm text-neutral-600 m-0">
+          <div
+            class="mx-auto w-14 h-14 rounded-full bg-[#EAF1EA] text-[#264332] flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <span class="material-symbols-outlined text-[28px]">shopping_bag</span>
+          </div>
+          <p class="font-display text-2xl font-semibold text-[#1E2A22] m-0">
+            Seu carrinho está vazio
+          </p>
+          <p class="text-sm text-[#526256] m-0 max-w-md mx-auto">
             Explore os stands ativos ou o catálogo botânico para escolher suas suculentas.
           </p>
-          <div class="flex flex-wrap justify-center gap-2">
-            <a mat-flat-button routerLink="/">Ver stands</a>
-            <a mat-stroked-button routerLink="/catalogo">Explorar catálogo</a>
+          <div class="flex flex-wrap justify-center gap-2.5 pt-2">
+            <a mat-flat-button routerLink="/" class="!rounded-full !px-6">Ver stands</a>
+            <a mat-stroked-button routerLink="/catalogo" class="!rounded-full !px-6">
+              Explorar catálogo
+            </a>
           </div>
         </div>
       } @else {
@@ -79,23 +95,23 @@ import { isRestrictedInAppWebView } from './webview-detect';
           <div
             role="alert"
             data-testid="cart-divergences-banner"
-            class="rounded-lg border border-amber-400 bg-amber-50 p-4 space-y-3"
+            class="rounded-2xl border border-[#E7CFA3] bg-[#FCF5E8] p-4 space-y-3"
           >
             <div class="space-y-1">
-              <h2 class="text-sm font-semibold text-amber-950 m-0">
+              <h2 class="text-sm font-semibold text-[#6B430C] m-0">
                 Alterações detectadas desde que você adicionou estes itens (COM-01)
               </h2>
-              <p class="text-xs text-amber-900 m-0">
+              <p class="text-xs text-[#7A4F12] m-0">
                 Nenhum item foi removido ou alterado silenciosamente. Revise as alterações abaixo antes de seguir para o checkout.
               </p>
             </div>
 
-            <ul class="list-disc pl-5 m-0 text-xs text-amber-950 space-y-1">
+            <ul class="list-disc pl-5 m-0 text-xs text-[#6B430C] space-y-1">
               @for (div of divergences(); track div.product_id + div.kind) {
                 <li>
                   {{ div.message }}
                   @if (div.previous_unit_price && div.current_unit_price) {
-                    <span class="font-medium">
+                    <span class="font-semibold">
                       ({{ formatPrice(div.previous_unit_price) }} → {{ formatPrice(div.current_unit_price) }})
                     </span>
                   }
@@ -108,6 +124,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                 mat-flat-button
                 type="button"
                 data-testid="accept-divergences-btn"
+                class="!rounded-full"
                 [disabled]="busy()"
                 (click)="acceptDivergences()"
               >
@@ -122,12 +139,12 @@ import { isRestrictedInAppWebView } from './webview-detect';
           <div class="lg:col-span-2 space-y-3">
             @for (item of items(); track item.product_id) {
               <article
-                class="rounded-lg border border-black/10 bg-white p-4 flex flex-col sm:flex-row gap-4"
+                class="iba-card p-4 flex flex-col sm:flex-row gap-4"
                 [attr.data-testid]="'cart-item-' + item.sku"
               >
                 <a
                   [routerLink]="['/produtos', item.slug]"
-                  class="w-20 h-20 shrink-0 rounded overflow-hidden bg-neutral-100 border border-black/5 block"
+                  class="w-20 h-20 shrink-0 rounded-xl overflow-hidden bg-[#EFE9DF] border border-[#E2D9CB] block"
                 >
                   @if (item.primary_image_url) {
                     <img
@@ -136,7 +153,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                       class="w-full h-full object-cover"
                     />
                   } @else {
-                    <div class="w-full h-full flex items-center justify-center text-[11px] text-neutral-500">
+                    <div class="w-full h-full flex items-center justify-center text-[11px] text-[#6B7A6F]">
                       Sem foto
                     </div>
                   }
@@ -147,28 +164,28 @@ import { isRestrictedInAppWebView } from './webview-detect';
                     <div>
                       <a
                         [routerLink]="['/produtos', item.slug]"
-                        class="text-base font-medium text-inherit no-underline hover:underline"
+                        class="font-display text-xl font-semibold text-[#1E2A22] no-underline hover:underline"
                       >
                         {{ item.commercial_name }}
                       </a>
-                      <p class="text-xs text-neutral-500 m-0">
+                      <p class="text-xs text-[#6B7A6F] m-0">
                         SKU: {{ item.sku }} · {{ modalityText(item.modality) }}
                       </p>
                     </div>
 
                     <div class="text-right">
-                      <p class="text-base font-semibold text-emerald-950 m-0">
+                      <p class="text-base font-bold text-[#264332] m-0">
                         {{ formatPrice(item.line_subtotal) }}
                       </p>
-                      <p class="text-xs text-neutral-600 m-0">
+                      <p class="text-xs text-[#526256] m-0">
                         {{ formatPrice(item.current_unit_price ?? item.seen_unit_price) }} / un.
                       </p>
                     </div>
                   </div>
 
                   @if (item.modality === 'KIT' && item.kit_components.length > 0) {
-                    <div class="rounded bg-neutral-50 border border-black/5 px-2.5 py-1.5 text-xs text-neutral-700">
-                      <span class="font-medium">Composição do kit:</span>
+                    <div class="rounded-xl bg-[#F6F1E8] border border-[#E2D9CB] px-3 py-1.5 text-xs text-[#3B4B40]">
+                      <span class="font-semibold">Composição do kit:</span>
                       @for (comp of item.kit_components; track comp.component_id; let last = $last) {
                         <span>{{ comp.quantity }}x {{ comp.commercial_name }}{{ last ? '' : ', ' }}</span>
                       }
@@ -176,7 +193,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                   }
 
                   @if (item.divergences.length > 0) {
-                    <ul class="list-disc pl-4 m-0 text-xs text-amber-900 space-y-0.5">
+                    <ul class="list-disc pl-4 m-0 text-xs text-[#7A4F12] space-y-0.5">
                       @for (div of item.divergences; track div.kind) {
                         <li>{{ div.message }}</li>
                       }
@@ -188,6 +205,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                       <button
                         mat-stroked-button
                         type="button"
+                        class="!rounded-full !min-w-9"
                         [disabled]="busy() || item.quantity <= 1"
                         [attr.aria-label]="'Diminuir quantidade de ' + item.commercial_name"
                         (click)="changeQuantity(item, item.quantity - 1)"
@@ -195,7 +213,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                         −
                       </button>
                       <span
-                        class="min-w-8 text-center text-sm font-medium"
+                        class="min-w-8 text-center text-sm font-semibold"
                         [attr.aria-label]="'Quantidade: ' + item.quantity"
                       >
                         {{ item.quantity }}
@@ -203,6 +221,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                       <button
                         mat-stroked-button
                         type="button"
+                        class="!rounded-full !min-w-9"
                         [disabled]="
                           busy() ||
                           item.modality === 'UNIQUE' ||
@@ -214,7 +233,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                         +
                       </button>
                       @if (item.modality === 'UNIQUE') {
-                        <span class="text-[11px] text-neutral-500">Limite: 1 (exemplar único)</span>
+                        <span class="text-[11px] text-[#6B7A6F]">Limite: 1 (exemplar único)</span>
                       }
                     </div>
 
@@ -245,8 +264,10 @@ import { isRestrictedInAppWebView } from './webview-detect';
 
           <!-- Resumo + Simulador de frete por CEP -->
           <aside class="space-y-4">
-            <div class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
-              <h2 class="text-base font-semibold m-0">Simular frete (raiz nua)</h2>
+            <div class="iba-card p-5 space-y-3">
+              <h2 class="font-display text-xl font-semibold text-[#1E2A22] m-0">
+                Simular frete (raiz nua)
+              </h2>
 
               <form (ngSubmit)="simulateShipping()" class="flex gap-2">
                 <label class="sr-only" for="cart-cep-input">CEP de destino</label>
@@ -259,11 +280,12 @@ import { isRestrictedInAppWebView } from './webview-detect';
                   placeholder="00000-000"
                   [ngModel]="postalCode()"
                   (ngModelChange)="postalCode.set($event)"
-                  class="flex-1 min-w-0 rounded border border-neutral-300 px-3 py-2 text-sm"
+                  class="iba-input flex-1 min-w-0 px-3 py-2 text-sm"
                 />
                 <button
                   mat-stroked-button
                   type="submit"
+                  class="!rounded-full"
                   [disabled]="shippingLoading()"
                 >
                   {{ shippingLoading() ? 'Cotando...' : 'Calcular' }}
@@ -274,7 +296,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                 <div
                   role="alert"
                   data-testid="shipping-quote-error"
-                  class="rounded border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950"
+                  class="rounded-xl border border-[#E7CFA3] bg-[#FCF5E8] p-2.5 text-xs text-[#6B430C]"
                 >
                   {{ shippingError() }}
                 </div>
@@ -282,24 +304,24 @@ import { isRestrictedInAppWebView } from './webview-detect';
 
               @if (shippingQuote(); as sq) {
                 <div data-testid="shipping-quote-result" class="space-y-2 text-xs">
-                  <p class="text-emerald-900 bg-emerald-50 border border-emerald-200 rounded p-2 m-0">
+                  <p class="text-[#1E3B2A] bg-[#EAF1EA] border border-[#C2D6C3] rounded-xl p-2.5 m-0">
                     {{ sq.bare_root_notice }}
                   </p>
-                  <p class="text-neutral-600 m-0">
+                  <p class="text-[#526256] m-0">
                     Embalagem estimada: <strong>{{ sq.package.box_name }}</strong>
                     ({{ sq.package.gross_weight_grams }} g · {{ sq.package.outer_length_cm }}×{{ sq.package.outer_width_cm }}×{{ sq.package.outer_height_cm }} cm)
                   </p>
                   <ul class="space-y-1.5 list-none p-0 m-0">
                     @for (opt of sq.options; track opt.service_code) {
-                      <li class="rounded border border-black/10 p-2 flex items-center justify-between gap-2">
+                      <li class="rounded-xl border border-[#E2D9CB] bg-[#FAF7F2] p-2.5 flex items-center justify-between gap-2">
                         <div>
-                          <span class="font-medium text-neutral-900">{{ opt.service_name }}</span>
-                          <span class="text-neutral-600"> ({{ opt.carrier }})</span>
-                          <div class="text-[11px] text-neutral-500">
+                          <span class="font-semibold text-[#1E2A22]">{{ opt.service_name }}</span>
+                          <span class="text-[#526256]"> ({{ opt.carrier }})</span>
+                          <div class="text-[11px] text-[#6B7A6F]">
                             Prazo estimado: {{ opt.delivery_days }} dia(s) útil(eis)
                           </div>
                         </div>
-                        <span class="font-semibold text-emerald-950">
+                        <span class="font-bold text-[#264332]">
                           {{ formatPrice(opt.price) }}
                         </span>
                       </li>
@@ -309,15 +331,17 @@ import { isRestrictedInAppWebView } from './webview-detect';
               }
             </div>
 
-            <div class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
-              <h2 class="text-base font-semibold m-0">Resumo do carrinho</h2>
+            <div class="iba-card p-5 space-y-3 bg-[#F6F1E8]">
+              <h2 class="font-display text-xl font-semibold text-[#1E2A22] m-0">
+                Resumo do carrinho
+              </h2>
               <div class="flex items-center justify-between text-sm">
-                <span>Subtotal ({{ cart()?.total_units ?? 0 }} un.)</span>
-                <span data-testid="cart-subtotal" class="font-semibold text-emerald-950">
+                <span class="text-[#3B4B40]">Subtotal ({{ cart()?.total_units ?? 0 }} un.)</span>
+                <span data-testid="cart-subtotal" class="text-lg font-bold text-[#264332]">
                   {{ formatPrice(cart()?.subtotal) }}
                 </span>
               </div>
-              <p class="text-xs text-neutral-500 m-0">
+              <p class="text-xs text-[#526256] m-0">
                 O valor definitivo do frete é confirmado na próxima etapa após selecionar seu endereço.
               </p>
 
@@ -325,7 +349,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                 mat-flat-button
                 type="button"
                 data-testid="proceed-checkout-btn"
-                class="w-full"
+                class="w-full !rounded-full"
                 [disabled]="busy() || cannotProceedToCheckout()"
                 (click)="goToCheckout()"
               >
@@ -333,7 +357,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
               </button>
 
               @if (cannotProceedToCheckout()) {
-                <p class="text-xs text-amber-900 m-0">
+                <p class="text-xs text-[#7A4F12] m-0">
                   Resolva ou aceite as alterações acima para continuar ao checkout.
                 </p>
               }

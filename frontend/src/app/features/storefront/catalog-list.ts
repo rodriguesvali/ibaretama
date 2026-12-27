@@ -20,37 +20,40 @@ const DEFAULT_PAGE_SIZE = 24;
   selector: 'app-catalog-list',
   imports: [FormsModule, MatButtonModule, ProductCard],
   template: `
-    <section class="space-y-5">
-      <div>
-        <h1 class="text-2xl font-semibold m-0">Catálogo de Suculentas</h1>
-        <p class="text-sm text-neutral-600 mt-1 mb-0">
+    <section class="space-y-6">
+      <div class="space-y-1">
+        <p class="iba-eyebrow text-[#5B7260] m-0">Coleção botânica</p>
+        <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1E2A22] m-0">
+          Catálogo de Suculentas
+        </h1>
+        <p class="text-sm text-[#526256] mt-1 mb-0">
           Filtre por botânica, modalidade ou disponibilidade. Todas as plantas são enviadas em
           raiz nua.
         </p>
       </div>
 
       <form
-        class="rounded-lg border border-black/10 bg-white p-3 sm:p-4 space-y-3"
+        class="iba-card p-4 sm:p-5 space-y-4 bg-white"
         (ngSubmit)="applyFilters()"
       >
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700 sm:col-span-2">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40] sm:col-span-2">
             Buscar por nome, cultivar ou SKU
             <input
               type="search"
               name="q"
               [(ngModel)]="q"
-              placeholder="Ex.: Echeveria, Lola, Kit..."
-              class="rounded border border-neutral-300 px-3 py-2 text-sm"
+              placeholder="Ex.: Echeveria, Lola, Gibiflora, Kit..."
+              class="iba-input px-3.5 py-2.5 text-sm"
             />
           </label>
 
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
             Modalidade
             <select
               name="modality"
               [(ngModel)]="modality"
-              class="rounded border border-neutral-300 px-3 py-2 text-sm bg-white"
+              class="iba-input px-3 py-2.5 text-sm"
             >
               <option value="">Todas</option>
               <option value="STANDARD">Padrão</option>
@@ -60,14 +63,14 @@ const DEFAULT_PAGE_SIZE = 24;
           </label>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
             Família
             <select
               name="family_id"
               [(ngModel)]="familyId"
               (change)="onFamilyChanged()"
-              class="rounded border border-neutral-300 px-2 py-2 text-sm bg-white"
+              class="iba-input px-3 py-2.5 text-sm"
             >
               <option value="">Todas</option>
               @for (fam of families(); track fam.id) {
@@ -76,13 +79,13 @@ const DEFAULT_PAGE_SIZE = 24;
             </select>
           </label>
 
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
             Gênero
             <select
               name="genus_id"
               [(ngModel)]="genusId"
               (change)="onGenusChanged()"
-              class="rounded border border-neutral-300 px-2 py-2 text-sm bg-white"
+              class="iba-input px-3 py-2.5 text-sm"
             >
               <option value="">Todos</option>
               @for (gen of genera(); track gen.id) {
@@ -91,12 +94,12 @@ const DEFAULT_PAGE_SIZE = 24;
             </select>
           </label>
 
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
             Espécie
             <select
               name="species_id"
               [(ngModel)]="speciesId"
-              class="rounded border border-neutral-300 px-2 py-2 text-sm bg-white"
+              class="iba-input px-3 py-2.5 text-sm"
             >
               <option value="">Todas</option>
               @for (sp of species(); track sp.id) {
@@ -106,13 +109,13 @@ const DEFAULT_PAGE_SIZE = 24;
           </label>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 items-end pt-1">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
             Variegação
             <select
               name="variegation"
               [(ngModel)]="variegation"
-              class="rounded border border-neutral-300 px-2 py-2 text-sm bg-white"
+              class="iba-input px-3 py-2.5 text-sm"
             >
               <option value="">Qualquer</option>
               <option value="YES">Sim</option>
@@ -120,12 +123,12 @@ const DEFAULT_PAGE_SIZE = 24;
             </select>
           </label>
 
-          <label class="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-[#3B4B40]">
             Cristatação
             <select
               name="cristation"
               [(ngModel)]="cristation"
-              class="rounded border border-neutral-300 px-2 py-2 text-sm bg-white"
+              class="iba-input px-3 py-2.5 text-sm"
             >
               <option value="">Qualquer</option>
               <option value="YES">Sim</option>
@@ -133,19 +136,21 @@ const DEFAULT_PAGE_SIZE = 24;
             </select>
           </label>
 
-          <label class="flex items-center gap-2 text-xs font-medium text-neutral-800 py-2">
+          <label class="flex items-center gap-2 text-xs font-semibold text-[#1E2A22] py-2.5 cursor-pointer">
             <input
               type="checkbox"
               name="available_only"
               [(ngModel)]="availableOnly"
-              class="h-4 w-4"
+              class="h-4 w-4 accent-[#264332]"
             />
             Somente disponíveis
           </label>
 
           <div class="flex gap-2 justify-end">
-            <button mat-stroked-button type="button" (click)="clearFilters()">Limpar</button>
-            <button mat-flat-button type="submit">Filtrar</button>
+            <button mat-stroked-button type="button" (click)="clearFilters()" class="!rounded-full">
+              Limpar
+            </button>
+            <button mat-flat-button type="submit" class="!rounded-full">Filtrar</button>
           </div>
         </div>
       </form>
@@ -155,16 +160,16 @@ const DEFAULT_PAGE_SIZE = 24;
           role="status"
           aria-busy="true"
           aria-label="Carregando catálogo"
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
         >
           @for (item of [1, 2, 3, 4, 5, 6]; track item) {
-            <div class="h-72 rounded-lg bg-neutral-200 animate-pulse"></div>
+            <div class="h-80 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
           }
         </div>
       } @else if (errorMessage()) {
         <div
           role="alert"
-          class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 space-y-2"
+          class="rounded-2xl border border-[#DFB6B2] bg-[#FAF0EE] p-5 text-sm text-[#7A2B24] space-y-3"
         >
           <p class="m-0">{{ errorMessage() }}</p>
           <button mat-stroked-button type="button" (click)="loadProducts()">
@@ -174,20 +179,33 @@ const DEFAULT_PAGE_SIZE = 24;
       } @else if (items().length === 0) {
         <div
           role="status"
-          class="rounded-lg border border-dashed border-neutral-300 bg-white p-8 text-center space-y-2"
+          class="rounded-2xl border border-[#DDD3C3] bg-white px-6 py-12 text-center space-y-3 shadow-xs"
         >
-          <p class="text-sm font-medium m-0">Nenhum produto encontrado para esses filtros.</p>
-          <button mat-stroked-button type="button" (click)="clearFilters()">
-            Limpar filtros
-          </button>
+          <div
+            class="mx-auto w-14 h-14 rounded-full bg-[#EAF1EA] text-[#264332] flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <span class="material-symbols-outlined text-[28px]">search_off</span>
+          </div>
+          <p class="font-display text-2xl font-semibold text-[#1E2A22] m-0">
+            Nenhum produto encontrado para esses filtros.
+          </p>
+          <p class="text-sm text-[#526256] m-0 max-w-md mx-auto">
+            Experimente limpar os filtros ou buscar por outro gênero ou cultivar.
+          </p>
+          <div class="pt-1">
+            <button mat-stroked-button type="button" (click)="clearFilters()" class="!rounded-full">
+              Limpar filtros
+            </button>
+          </div>
         </div>
       } @else {
-        <p class="text-xs text-neutral-600 m-0">
+        <p class="text-xs font-medium text-[#526256] m-0">
           Exibindo {{ items().length }} de {{ total() }} produto(s) — página {{ page() }} de
           {{ totalPages() }}
         </p>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           @for (product of items(); track product.id) {
             <app-product-card [product]="product" />
           }
@@ -196,22 +214,24 @@ const DEFAULT_PAGE_SIZE = 24;
         @if (totalPages() > 1) {
           <nav
             aria-label="Paginação do catálogo"
-            class="flex items-center justify-center gap-3 pt-2"
+            class="flex items-center justify-center gap-3 pt-3"
           >
             <button
               mat-stroked-button
               type="button"
+              class="!rounded-full"
               [disabled]="page() <= 1"
               (click)="goToPage(page() - 1)"
             >
               Anterior
             </button>
-            <span class="text-xs text-neutral-700">
+            <span class="text-xs font-medium text-[#526256]">
               Página {{ page() }} / {{ totalPages() }}
             </span>
             <button
               mat-stroked-button
               type="button"
+              class="!rounded-full"
               [disabled]="page() >= totalPages()"
               (click)="goToPage(page() + 1)"
             >

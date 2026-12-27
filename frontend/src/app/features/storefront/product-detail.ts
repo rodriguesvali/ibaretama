@@ -19,9 +19,9 @@ import { CartService } from '../checkout/cart.service';
   selector: 'app-image-zoom-dialog',
   imports: [MatDialogModule, MatButtonModule],
   template: `
-    <div class="p-3 sm:p-4 space-y-3 max-w-4xl">
+    <div class="p-4 space-y-3 max-w-4xl bg-[#FAF7F2]">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-medium text-neutral-700">
+        <span class="text-xs font-semibold text-[#3B4B40]">
           {{ repText(data.image.representation_kind) }}
         </span>
         <button mat-stroked-button type="button" mat-dialog-close aria-label="Fechar ampliação">
@@ -31,7 +31,7 @@ import { CartService } from '../checkout/cart.service';
       <img
         [src]="data.image.url_1600"
         [alt]="data.image.alt_text || data.productName"
-        class="w-full max-h-[80vh] object-contain rounded bg-neutral-100"
+        class="w-full max-h-[80vh] object-contain rounded-xl bg-[#EFE9DF]"
       />
     </div>
   `,
@@ -48,33 +48,33 @@ export class ImageZoomDialog {
   imports: [RouterLink, MatButtonModule, MatDialogModule],
   template: `
     <section class="space-y-6">
-      <a routerLink="/catalogo" class="text-xs text-emerald-800 underline">
+      <a
+        routerLink="/catalogo"
+        class="inline-flex items-center gap-1 text-xs font-semibold text-[#264332] no-underline hover:underline"
+      >
         ← Voltar para o catálogo
       </a>
 
       @if (loading()) {
         <div role="status" aria-busy="true" class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div class="aspect-square rounded-lg bg-neutral-200 animate-pulse"></div>
+          <div class="aspect-square rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
           <div class="space-y-3">
-            <div class="h-8 rounded bg-neutral-200 animate-pulse"></div>
-            <div class="h-24 rounded bg-neutral-200 animate-pulse"></div>
+            <div class="h-10 rounded-xl bg-[#EAE2D6] animate-pulse"></div>
+            <div class="h-28 rounded-xl bg-[#EAE2D6] animate-pulse"></div>
           </div>
         </div>
       } @else if (notFound()) {
-        <div
-          role="status"
-          class="rounded-lg border border-neutral-300 bg-white p-8 text-center space-y-3"
-        >
-          <h1 class="text-xl font-semibold m-0">Produto não encontrado</h1>
-          <p class="text-sm text-neutral-600 m-0">
+        <div role="status" class="iba-card p-10 text-center space-y-3">
+          <h1 class="font-display text-3xl font-semibold m-0">Produto não encontrado</h1>
+          <p class="text-sm text-[#526256] m-0">
             Este produto pode estar indisponível ou não faz mais parte do catálogo público.
           </p>
-          <a mat-flat-button routerLink="/catalogo">Ver catálogo</a>
+          <a mat-flat-button routerLink="/catalogo" class="!rounded-full">Ver catálogo</a>
         </div>
       } @else if (errorMessage()) {
         <div
           role="alert"
-          class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 space-y-2"
+          class="rounded-2xl border border-[#DFB6B2] bg-[#FAF0EE] p-5 text-sm text-[#7A2B24] space-y-3"
         >
           <p class="m-0">{{ errorMessage() }}</p>
           <button mat-stroked-button type="button" (click)="loadProduct()">
@@ -82,15 +82,15 @@ export class ImageZoomDialog {
           </button>
         </div>
       } @else if (product(); as p) {
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-7 items-start">
           <!-- Galeria 1-6 fotos + zoom acessivel -->
           <div class="space-y-3">
             @if (selectedImage(); as activeImg) {
-              <div class="rounded-lg border border-black/10 bg-white overflow-hidden">
+              <div class="iba-card overflow-hidden">
                 <button
                   type="button"
                   (click)="openZoom(activeImg, p.commercial_name)"
-                  class="block w-full p-0 border-0 bg-neutral-100 cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-700"
+                  class="block w-full p-0 border-0 bg-[#EFE9DF] cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#264332]"
                   aria-label="Ampliar fotografia do produto"
                 >
                   <img
@@ -100,9 +100,9 @@ export class ImageZoomDialog {
                   />
                 </button>
                 <div
-                  class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-neutral-50 border-t border-black/5"
+                  class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-[#F6F1E8] border-t border-[#E2D9CB]"
                 >
-                  <span data-testid="photo-representation-label" class="font-medium text-neutral-800">
+                  <span data-testid="photo-representation-label" class="font-semibold text-[#1E2A22]">
                     {{ repText(activeImg.representation_kind) }}
                   </span>
                   <button
@@ -123,8 +123,8 @@ export class ImageZoomDialog {
                       (click)="selectedIndex.set(idx)"
                       [attr.aria-current]="idx === selectedIndex() ? 'true' : null"
                       [attr.aria-label]="'Selecionar foto ' + (idx + 1)"
-                      class="p-0 rounded overflow-hidden border-2 cursor-pointer bg-neutral-100 aspect-square"
-                      [class.border-emerald-700]="idx === selectedIndex()"
+                      class="p-0 rounded-lg overflow-hidden border-2 cursor-pointer bg-[#EFE9DF] aspect-square"
+                      [class.border-[#264332]]="idx === selectedIndex()"
                       [class.border-transparent]="idx !== selectedIndex()"
                     >
                       <img
@@ -145,28 +145,32 @@ export class ImageZoomDialog {
               <div class="flex flex-wrap items-center gap-2">
                 <span
                   data-testid="product-availability-badge"
-                  class="inline-block rounded-full px-3 py-0.5 text-xs font-medium"
+                  class="inline-block rounded-full px-3 py-0.5 text-xs font-semibold"
                   [class]="badge().cssClass"
                 >
                   {{ badge().label }}
                 </span>
-                <span class="rounded-full px-2.5 py-0.5 text-xs bg-neutral-100 text-neutral-700">
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-xs font-medium bg-[#F2ECE1] text-[#3B4B40]"
+                >
                   {{ modalityText(p.modality) }}
                 </span>
               </div>
 
-              <h1 class="text-2xl font-semibold m-0">{{ p.commercial_name }}</h1>
-              <p class="text-xs text-neutral-500 m-0">SKU: {{ p.sku }}</p>
+              <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1E2A22] m-0">
+                {{ p.commercial_name }}
+              </h1>
+              <p class="text-xs text-[#6B7A6F] m-0">SKU: {{ p.sku }}</p>
             </div>
 
-            <div class="rounded-lg border border-black/10 bg-white p-4 space-y-2">
+            <div class="iba-card p-5 space-y-3">
               <div class="flex flex-wrap items-baseline gap-2">
                 @if (p.price_promo) {
-                  <span class="text-sm text-neutral-500 line-through">
+                  <span class="text-sm text-[#857C71] line-through">
                     {{ formatPrice(p.price_regular) }}
                   </span>
                 }
-                <span data-testid="product-effective-price" class="text-2xl font-bold text-emerald-950">
+                <span data-testid="product-effective-price" class="text-3xl font-bold text-[#264332]">
                   {{ formatPrice(p.effective_price) }}
                 </span>
               </div>
@@ -174,18 +178,21 @@ export class ImageZoomDialog {
               <!-- Aviso obrigatorio raiz nua (LOG-01) -->
               <div
                 data-testid="bare-root-notice"
-                class="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950 font-medium"
+                class="rounded-xl border border-[#C2D6C3] bg-[#EAF1EA] px-3.5 py-2.5 text-xs text-[#1E3B2A] font-medium flex items-start gap-2"
               >
-                {{ p.shipping_notice }}
+                <span class="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
+                  eco
+                </span>
+                <span>{{ p.shipping_notice }}</span>
               </div>
 
               <div class="pt-2 space-y-2">
                 @if (p.availability === 'OUT_OF_STOCK') {
-                  <p class="text-xs text-neutral-600 m-0">
+                  <p class="text-xs text-[#526256] m-0">
                     Produto esgotado no momento.
                   </p>
                 } @else {
-                  <div class="flex flex-wrap items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2.5">
                     @if (p.modality !== 'UNIQUE') {
                       <label class="sr-only" for="product-qty-input">Quantidade</label>
                       <input
@@ -195,13 +202,14 @@ export class ImageZoomDialog {
                         max="20"
                         [value]="quantity()"
                         (input)="onQuantityInput($event)"
-                        class="w-20 rounded border border-neutral-300 px-2.5 py-2 text-sm text-center"
+                        class="iba-input w-20 px-2.5 py-2 text-sm text-center"
                       />
                     }
                     <button
                       mat-flat-button
                       type="button"
                       data-testid="add-to-cart-btn"
+                      class="!rounded-full !px-6"
                       [disabled]="addingToCart()"
                       (click)="addToCart(p)"
                     >
@@ -213,36 +221,38 @@ export class ImageZoomDialog {
                     <div
                       role="status"
                       data-testid="add-to-cart-feedback"
-                      class="flex flex-wrap items-center gap-2 text-xs text-emerald-900"
+                      class="flex flex-wrap items-center gap-2 text-xs text-[#264332]"
                     >
                       <span>{{ cartFeedback() }}</span>
-                      <a routerLink="/carrinho" class="font-semibold underline text-emerald-900">
+                      <a routerLink="/carrinho" class="font-semibold underline text-[#264332]">
                         Ver carrinho
                       </a>
                     </div>
                   }
                   @if (cartError()) {
-                    <p role="alert" class="text-xs text-red-800 m-0">{{ cartError() }}</p>
+                    <p role="alert" class="text-xs text-[#843832] m-0">{{ cartError() }}</p>
                   }
                 }
               </div>
             </div>
 
             @if (p.description) {
-              <div class="space-y-1">
-                <h2 class="text-sm font-semibold m-0">Descrição</h2>
-                <p class="text-sm text-neutral-700 m-0 whitespace-pre-line">{{ p.description }}</p>
+              <div class="space-y-1.5">
+                <h2 class="iba-eyebrow text-[#5B7260] m-0">Descrição</h2>
+                <p class="text-sm text-[#3B4B40] m-0 whitespace-pre-line leading-relaxed">
+                  {{ p.description }}
+                </p>
               </div>
             }
 
             @if (p.modality === 'KIT' && p.kit_components.length > 0) {
-              <div class="rounded-lg border border-black/10 bg-white p-4 space-y-2">
-                <h2 class="text-sm font-semibold m-0">Composição do kit</h2>
-                <ul class="list-disc pl-5 m-0 text-sm text-neutral-700 space-y-1">
+              <div class="iba-card p-5 space-y-2">
+                <h2 class="iba-eyebrow text-[#5B7260] m-0">Composição do kit</h2>
+                <ul class="list-disc pl-5 m-0 text-sm text-[#3B4B40] space-y-1">
                   @for (comp of p.kit_components; track comp.component_id) {
                     <li>
                       {{ comp.quantity }}x {{ comp.component_name }}
-                      <span class="text-xs text-neutral-500">({{ comp.component_sku }})</span>
+                      <span class="text-xs text-[#6B7A6F]">({{ comp.component_sku }})</span>
                     </li>
                   }
                 </ul>
@@ -251,64 +261,64 @@ export class ImageZoomDialog {
 
             @if (p.modality !== 'KIT') {
               <dl
-                class="rounded-lg border border-black/10 bg-white p-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs m-0"
+                class="iba-card p-5 grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs m-0"
               >
                 @if (p.family_name) {
                   <div>
-                    <dt class="text-neutral-500">Família</dt>
-                    <dd class="m-0 font-medium text-neutral-900">{{ p.family_name }}</dd>
+                    <dt class="text-[#6B7A6F]">Família</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22]">{{ p.family_name }}</dd>
                   </div>
                 }
                 @if (p.genus_name) {
                   <div>
-                    <dt class="text-neutral-500">Gênero</dt>
-                    <dd class="m-0 font-medium text-neutral-900 italic">{{ p.genus_name }}</dd>
+                    <dt class="text-[#6B7A6F]">Gênero</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22] italic">{{ p.genus_name }}</dd>
                   </div>
                 }
                 @if (p.species_name) {
                   <div>
-                    <dt class="text-neutral-500">Espécie</dt>
-                    <dd class="m-0 font-medium text-neutral-900 italic">{{ p.species_name }}</dd>
+                    <dt class="text-[#6B7A6F]">Espécie</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22] italic">{{ p.species_name }}</dd>
                   </div>
                 }
                 @if (p.cultivar) {
                   <div>
-                    <dt class="text-neutral-500">Cultivar</dt>
-                    <dd class="m-0 font-medium text-neutral-900">'{{ p.cultivar }}'</dd>
+                    <dt class="text-[#6B7A6F]">Cultivar</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22]">'{{ p.cultivar }}'</dd>
                   </div>
                 }
                 @if (p.hybrid) {
                   <div>
-                    <dt class="text-neutral-500">Híbrido</dt>
-                    <dd class="m-0 font-medium text-neutral-900">{{ p.hybrid }}</dd>
+                    <dt class="text-[#6B7A6F]">Híbrido</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22]">{{ p.hybrid }}</dd>
                   </div>
                 }
                 @if (p.variegation !== 'UNKNOWN') {
                   <div>
-                    <dt class="text-neutral-500">Variegação</dt>
-                    <dd class="m-0 font-medium text-neutral-900">
+                    <dt class="text-[#6B7A6F]">Variegação</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22]">
                       {{ p.variegation === 'YES' ? 'Sim' : 'Não' }}
                     </dd>
                   </div>
                 }
                 @if (p.cristation !== 'UNKNOWN') {
                   <div>
-                    <dt class="text-neutral-500">Cristatação</dt>
-                    <dd class="m-0 font-medium text-neutral-900">
+                    <dt class="text-[#6B7A6F]">Cristatação</dt>
+                    <dd class="m-0 font-semibold text-[#1E2A22]">
                       {{ p.cristation === 'YES' ? 'Sim' : 'Não' }}
                     </dd>
                   </div>
                 }
                 @if (p.light_care) {
                   <div class="col-span-2">
-                    <dt class="text-neutral-500">Luminosidade</dt>
-                    <dd class="m-0 text-neutral-900">{{ p.light_care }}</dd>
+                    <dt class="text-[#6B7A6F]">Luminosidade</dt>
+                    <dd class="m-0 text-[#1E2A22]">{{ p.light_care }}</dd>
                   </div>
                 }
                 @if (p.watering_care) {
                   <div class="col-span-2">
-                    <dt class="text-neutral-500">Rega</dt>
-                    <dd class="m-0 text-neutral-900">{{ p.watering_care }}</dd>
+                    <dt class="text-[#6B7A6F]">Rega</dt>
+                    <dd class="m-0 text-[#1E2A22]">{{ p.watering_care }}</dd>
                   </div>
                 }
               </dl>

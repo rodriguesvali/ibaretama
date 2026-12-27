@@ -17,7 +17,7 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        title: 'Ibaretama — Suculentas',
+        title: 'Ibaretama — Jardim das Suculentas',
         loadComponent: () =>
           import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),
       },

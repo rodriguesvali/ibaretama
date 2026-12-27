@@ -13,35 +13,40 @@ import { StandsService } from '../stands/stands.service';
   imports: [RouterLink, MatButtonModule, ProductCard],
   template: `
     <section class="space-y-6">
-      <a routerLink="/" class="text-xs text-emerald-800 underline">← Ver todos os stands</a>
+      <a
+        routerLink="/"
+        class="inline-flex items-center gap-1 text-xs font-semibold text-[#264332] no-underline hover:underline"
+      >
+        ← Ver todos os stands
+      </a>
 
       @if (loading()) {
         <div role="status" aria-busy="true" class="space-y-4">
-          <div class="h-52 rounded-lg bg-neutral-200 animate-pulse"></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="h-56 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             @for (item of [1, 2, 3]; track item) {
-              <div class="h-72 rounded-lg bg-neutral-200 animate-pulse"></div>
+              <div class="h-80 rounded-2xl bg-[#EAE2D6] animate-pulse"></div>
             }
           </div>
         </div>
       } @else if (notFound()) {
         <div
           role="status"
-          class="rounded-lg border border-neutral-300 bg-white p-8 text-center space-y-3"
+          class="iba-card p-10 text-center space-y-3"
         >
-          <h1 class="text-xl font-semibold m-0">Stand não encontrado</h1>
-          <p class="text-sm text-neutral-600 m-0">
+          <h1 class="font-display text-3xl font-semibold m-0">Stand não encontrado</h1>
+          <p class="text-sm text-[#526256] m-0">
             Este link não corresponde a um stand público disponível.
           </p>
-          <div class="flex flex-wrap justify-center gap-2">
-            <a mat-flat-button routerLink="/">Ver stands ativos</a>
-            <a mat-stroked-button routerLink="/catalogo">Ir para o catálogo</a>
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
+            <a mat-flat-button routerLink="/" class="!rounded-full">Ver stands ativos</a>
+            <a mat-stroked-button routerLink="/catalogo" class="!rounded-full">Ir para o catálogo</a>
           </div>
         </div>
       } @else if (errorMessage()) {
         <div
           role="alert"
-          class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 space-y-2"
+          class="rounded-2xl border border-[#DFB6B2] bg-[#FAF0EE] p-5 text-sm text-[#7A2B24] space-y-3"
         >
           <p class="m-0">{{ errorMessage() }}</p>
           <button mat-stroked-button type="button" (click)="loadStand()">
@@ -49,29 +54,31 @@ import { StandsService } from '../stands/stands.service';
           </button>
         </div>
       } @else if (stand(); as s) {
-        <header class="rounded-lg border border-black/10 bg-white overflow-hidden">
+        <header class="iba-card overflow-hidden">
           @if (s.cover_url_1600 || s.cover_url_800; as cover) {
             <img
               [src]="cover"
               [alt]="'Capa do stand ' + s.title"
-              class="w-full max-h-72 object-cover"
+              class="w-full max-h-80 object-cover"
             />
           }
 
-          <div class="p-4 sm:p-6 space-y-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-2xl font-semibold m-0">{{ s.title }}</h1>
+          <div class="p-5 sm:p-7 space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h1 class="font-display text-3xl sm:text-4xl font-semibold text-[#1E2A22] m-0">
+                {{ s.title }}
+              </h1>
               @if (s.status !== 'PUBLISHED') {
                 <span
                   data-testid="stand-inactive-badge"
-                  class="rounded-full px-3 py-0.5 text-xs font-medium bg-amber-100 text-amber-950 border border-amber-300"
+                  class="rounded-full px-3 py-0.5 text-xs font-semibold bg-[#FCF5E8] text-[#7A4F12] border border-[#E7CFA3]"
                 >
                   {{ statusText(s.status) }}
                 </span>
               }
             </div>
 
-            <p class="text-sm text-neutral-700 m-0">{{ s.description }}</p>
+            <p class="text-sm text-[#526256] m-0 leading-relaxed">{{ s.description }}</p>
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
               @if (s.youtube_url; as yt) {
@@ -80,12 +87,16 @@ import { StandsService } from '../stands/stands.service';
                   [href]="yt"
                   target="_blank"
                   rel="noopener noreferrer"
+                  class="!rounded-full"
                 >
                   Assistir ao vídeo no YouTube
                 </a>
               }
-              <span class="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1">
-                Envio exclusivamente em raiz nua
+              <span
+                class="inline-flex items-center gap-1.5 text-xs font-medium text-[#22412E] bg-[#EAF1EA] border border-[#C2D6C3] rounded-full px-3 py-1"
+              >
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">eco</span>
+                <span>Envio exclusivamente em raiz nua</span>
               </span>
             </div>
           </div>
@@ -95,28 +106,29 @@ import { StandsService } from '../stands/stands.service';
           <div
             role="status"
             data-testid="stand-status-notice"
-            class="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-3"
+            class="rounded-2xl border border-[#E7CFA3] bg-[#FCF5E8] p-5 space-y-3"
           >
-            <p class="text-sm font-medium text-amber-950 m-0">
+            <p class="text-sm font-semibold text-[#7A4F12] m-0">
               {{
                 s.status_notice ??
                   'As compras por este stand estão desabilitadas no momento.'
               }}
             </p>
             <div class="flex flex-wrap gap-2">
-              <a mat-flat-button routerLink="/">Ver outros stands ativos</a>
-              <a mat-stroked-button routerLink="/catalogo">Explorar catálogo geral</a>
+              <a mat-flat-button routerLink="/" class="!rounded-full">Ver outros stands ativos</a>
+              <a mat-stroked-button routerLink="/catalogo" class="!rounded-full">
+                Explorar catálogo geral
+              </a>
             </div>
           </div>
         } @else if (s.items.length === 0) {
-          <div
-            role="status"
-            class="rounded-lg border border-dashed border-neutral-300 bg-white p-8 text-center space-y-2"
-          >
-            <p class="text-sm font-medium m-0">Nenhum produto ativo neste stand no momento.</p>
+          <div role="status" class="iba-card p-10 text-center space-y-2">
+            <p class="text-sm font-medium text-[#526256] m-0">
+              Nenhum produto ativo neste stand no momento.
+            </p>
           </div>
         } @else {
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             @for (product of s.items; track product.id) {
               <app-product-card
                 [product]="product"

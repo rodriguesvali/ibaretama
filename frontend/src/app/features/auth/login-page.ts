@@ -8,10 +8,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { BrandMark } from '../../shared/brand-mark';
 
 interface GoogleCredentialResponse {
   readonly credential: string;
@@ -54,42 +54,72 @@ function sanitizeReturnUrl(raw: string | null): string {
 
 @Component({
   selector: 'app-login-page',
-  imports: [MatCardModule, MatButtonModule, RouterLink],
+  imports: [MatButtonModule, RouterLink, BrandMark],
   template: `
-    <section class="max-w-md mx-auto py-8">
-      <mat-card appearance="outlined" class="p-4">
-        <mat-card-header>
-          <mat-card-title>
-            <h1 class="text-xl font-medium m-0">Entrar com Google</h1>
-          </mat-card-title>
-          <mat-card-subtitle>
-            Acesso exclusivo com sua conta Google — sem senha adicional.
-          </mat-card-subtitle>
-        </mat-card-header>
+    <section class="max-w-md mx-auto py-8 sm:py-12">
+      <div class="iba-card overflow-hidden">
+        <!-- Soft sage botanical header strip -->
+        <div class="iba-hero-sage px-6 py-6 text-center space-y-2">
+          <div class="flex justify-center">
+            <app-brand-mark variant="inverted" size="md" />
+          </div>
+          <p class="text-xs text-[#EAF2EA] m-0">
+            Bem-vindo(a) ao Jardim das Suculentas com Cida do Vale
+          </p>
+        </div>
 
-        <mat-card-content class="mt-4 flex flex-col gap-3">
-          @if (loading()) {
-            <p class="text-sm" role="status">Carregando autenticação Google...</p>
-          }
-
-          @if (errorMessage(); as error) {
-            <p class="text-sm font-medium text-red-700" role="alert">{{ error }}</p>
-          }
-
-          @if (unconfigured()) {
-            <p class="text-sm" role="status">
-              Login Google ainda não configurado neste ambiente (defina
-              <code>GOOGLE_CLIENT_ID</code> no servidor).
+        <div class="p-6 sm:p-7 space-y-5">
+          <div class="text-center space-y-1.5">
+            <h1 class="font-display text-3xl font-semibold text-[#1E2A22] m-0">
+              Entrar com Google
+            </h1>
+            <p class="text-xs sm:text-sm text-[#526256] m-0">
+              Acesso exclusivo com sua conta Google — sem senha adicional para lembrar.
             </p>
-          }
+          </div>
 
-          <div #googleButton class="min-h-11 flex justify-center"></div>
-        </mat-card-content>
+          <div class="flex flex-col items-center gap-3 py-1">
+            @if (loading()) {
+              <p class="text-sm text-[#526256] m-0" role="status">
+                Carregando autenticação Google...
+              </p>
+            }
 
-        <mat-card-actions class="mt-2">
-          <a mat-button routerLink="/">Voltar para a loja</a>
-        </mat-card-actions>
-      </mat-card>
+            @if (errorMessage(); as error) {
+              <p
+                class="w-full rounded-xl border border-[#DFB6B2] bg-[#FAF0EE] px-3.5 py-2.5 text-xs font-medium text-[#7A2B24] text-center m-0"
+                role="alert"
+              >
+                {{ error }}
+              </p>
+            }
+
+            @if (unconfigured()) {
+              <p
+                class="w-full rounded-xl border border-[#E7CFA3] bg-[#FCF5E8] px-3.5 py-2.5 text-xs text-[#6B430C] text-center m-0"
+                role="status"
+              >
+                Login Google ainda não configurado neste ambiente (defina
+                <code>GOOGLE_CLIENT_ID</code> no servidor).
+              </p>
+            }
+
+            <div #googleButton class="min-h-11 flex justify-center"></div>
+          </div>
+
+          <div class="pt-4 border-t border-[#EFE8DC] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <a routerLink="/" class="font-semibold text-[#264332] no-underline hover:underline">
+              ← Voltar para a loja
+            </a>
+            <a
+              routerLink="/ajuda-acesso"
+              class="text-[#526256] no-underline hover:underline"
+            >
+              Precisa de ajuda?
+            </a>
+          </div>
+        </div>
+      </div>
     </section>
   `,
 })
