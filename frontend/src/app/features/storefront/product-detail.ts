@@ -13,6 +13,7 @@ import {
 } from '../../shared/format-brl';
 import { ProductImageDto, PublicProductDto } from '../catalog/catalog.models';
 import { CatalogService } from '../catalog/catalog.service';
+import { CartService } from '../checkout/cart.service';
 
 @Component({
   selector: 'app-image-zoom-dialog',
@@ -177,6 +178,54 @@ export class ImageZoomDialog {
               >
                 {{ p.shipping_notice }}
               </div>
+
+              <div class="pt-2 space-y-2">
+                @if (p.availability === 'OUT_OF_STOCK') {
+                  <p class="text-xs text-neutral-600 m-0">
+                    Produto esgotado no momento.
+                  </p>
+                } @else {
+                  <div class="flex flex-wrap items-center gap-2">
+                    @if (p.modality !== 'UNIQUE') {
+                      <label class="sr-only" for="product-qty-input">Quantidade</label>
+                      <input
+                        id="product-qty-input"
+                        type="number"
+                        min="1"
+                        max="20"
+                        [value]="quantity()"
+                        (input)="onQuantityInput($event)"
+                        class="w-20 rounded border border-neutral-300 px-2.5 py-2 text-sm text-center"
+                      />
+                    }
+                    <button
+                      mat-flat-button
+                      type="button"
+                      data-testid="add-to-cart-btn"
+                      [disabled]="addingToCart()"
+                      (click)="addToCart(p)"
+                    >
+                      {{ addingToCart() ? 'Adicionando...' : 'Adicionar ao carrinho' }}
+                    </button>
+                  </div>
+
+                  @if (cartFeedback()) {
+                    <div
+                      role="status"
+                      data-testid="add-to-cart-feedback"
+                      class="flex flex-wrap items-center gap-2 text-xs text-emerald-900"
+                    >
+                      <span>{{ cartFeedback() }}</span>
+                      <a routerLink="/carrinho" class="font-semibold underline text-emerald-900">
+                        Ver carrinho
+                      </a>
+                    </div>
+                  }
+                  @if (cartError()) {
+                    <p role="alert" class="text-xs text-red-800 m-0">{{ cartError() }}</p>
+                  }
+                }
+              </div>
             </div>
 
             @if (p.description) {
@@ -272,6 +321,7 @@ export class ImageZoomDialog {
 })
 export class ProductDetail implements OnInit {
   private readonly catalogService = inject(CatalogService);
+  private readonly cartService = inject(CartService);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
 
@@ -280,6 +330,11 @@ export class ProductDetail implements OnInit {
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+
+  protected readonly quantity = signal(1);
+  protected readonly addingToCart = signal(false);
+  protected readonly cartFeedback = signal<string | null>(null);
+  protected readonly cartError = signal<string | null>(null);
 
   protected readonly formatPrice = formatBrl;
   protected readonly modalityText = modalityLabel;
@@ -317,6 +372,31 @@ export class ProductDetail implements OnInit {
       }
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected onQuantityInput(event: Event): void {
+    const val = Number.parseInt((event.target as HTMLInputElement).value, 10);
+    this.quantity.set(Number.isFinite(val) && val > 0 ? Math.min(val, 20) : 1);
+  }
+
+  protected async addToCart(product: PublicProductDto): Promise<void> {
+    this.addingToCart.set(true);
+    this.cartFeedback.set(null);
+    this.cartError.set(null);
+    const standId = this.route.snapshot.queryParamMap.get('stand_id');
+    const qty = product.modality === 'UNIQUE' ? 1 : this.quantity();
+    try {
+      await this.cartService.addItem({
+        product_id: product.id,
+        quantity: qty,
+        origin_stand_id: standId || null,
+      });
+      this.cartFeedback.set('Item adicionado ao carrinho.');
+    } catch (err) {
+      this.cartError.set(extractProblemDetail(err));
+    } finally {
+      this.addingToCart.set(false);
     }
   }
 

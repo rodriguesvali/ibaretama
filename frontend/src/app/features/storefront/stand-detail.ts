@@ -118,7 +118,11 @@ import { StandsService } from '../stands/stands.service';
         } @else {
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             @for (product of s.items; track product.id) {
-              <app-product-card [product]="product" />
+              <app-product-card
+                [product]="product"
+                [originStandId]="s.id"
+                [showQuickAdd]="s.purchasing_enabled"
+              />
             }
           </div>
         }

@@ -40,6 +40,42 @@ export const routes: Routes = [
           import('./features/storefront/product-detail').then((m) => m.ProductDetail),
       },
       {
+        path: 'carrinho',
+        title: 'Carrinho — Ibaretama',
+        loadComponent: () =>
+          import('./features/checkout/cart-page').then((m) => m.CartPage),
+      },
+      {
+        path: 'checkout',
+        canActivate: [authGuard],
+        title: 'Checkout — Ibaretama',
+        loadComponent: () =>
+          import('./features/checkout/checkout-page').then((m) => m.CheckoutPage),
+      },
+      {
+        path: 'checkout/retorno',
+        canActivate: [authGuard],
+        title: 'Retorno do pagamento — Ibaretama',
+        loadComponent: () =>
+          import('./features/checkout/checkout-return-page').then(
+            (m) => m.CheckoutReturnPage,
+          ),
+      },
+      {
+        path: 'meus-pedidos',
+        canActivate: [authGuard],
+        title: 'Meus pedidos — Ibaretama',
+        loadComponent: () =>
+          import('./features/orders/my-orders-page').then((m) => m.MyOrdersPage),
+      },
+      {
+        path: 'meus-pedidos/:id',
+        canActivate: [authGuard],
+        title: 'Detalhes do pedido — Ibaretama',
+        loadComponent: () =>
+          import('./features/orders/order-detail-page').then((m) => m.OrderDetailPage),
+      },
+      {
         path: 'entrar',
         title: 'Entrar — Ibaretama',
         loadComponent: () =>
@@ -47,10 +83,8 @@ export const routes: Routes = [
       },
       {
         path: 'conta',
-        canActivate: [authGuard],
-        title: 'Minha conta — Ibaretama',
-        loadComponent: () =>
-          import('./features/storefront/storefront-home').then((m) => m.StorefrontHome),
+        redirectTo: 'meus-pedidos',
+        pathMatch: 'full',
       },
     ],
   },

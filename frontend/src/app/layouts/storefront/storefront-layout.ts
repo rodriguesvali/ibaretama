@@ -4,6 +4,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { CartService } from '../../features/checkout/cart.service';
 
 @Component({
   selector: 'app-storefront-layout',
@@ -23,7 +24,7 @@ import { AuthService } from '../../core/auth/auth.service';
             Ibaretama
           </a>
 
-          <nav aria-label="Navegação principal" class="flex items-center gap-1">
+          <nav aria-label="Navegação principal" class="flex flex-wrap items-center gap-1">
             <a
               mat-button
               routerLink="/"
@@ -35,9 +36,30 @@ import { AuthService } from '../../core/auth/auth.service';
             <a mat-button routerLink="/catalogo" routerLinkActive="font-semibold">
               Catálogo
             </a>
+            <a
+              mat-button
+              routerLink="/carrinho"
+              routerLinkActive="font-semibold"
+              [attr.aria-label]="
+                cart.totalUnits() > 0
+                  ? 'Carrinho com ' + cart.totalUnits() + ' item(ns)'
+                  : 'Carrinho de compras'
+              "
+              data-testid="header-cart-link"
+            >
+              Carrinho
+              @if (cart.totalUnits() > 0) {
+                <span
+                  data-testid="header-cart-badge"
+                  class="ml-1 inline-flex items-center justify-center rounded-full bg-emerald-800 text-white px-2 py-0.5 text-xs font-semibold leading-none"
+                >
+                  {{ cart.totalUnits() }}
+                </span>
+              }
+            </a>
             @if (auth.isAuthenticated()) {
-              <a mat-button routerLink="/conta" routerLinkActive="font-semibold">
-                Conta
+              <a mat-button routerLink="/meus-pedidos" routerLinkActive="font-semibold">
+                Meus pedidos
               </a>
               @if (auth.isStaff()) {
                 <a mat-button routerLink="/admin">Admin</a>
@@ -64,10 +86,12 @@ import { AuthService } from '../../core/auth/auth.service';
 })
 export class StorefrontLayout {
   protected readonly auth = inject(AuthService);
+  protected readonly cart = inject(CartService);
   private readonly router = inject(Router);
 
   protected async logout(): Promise<void> {
     await this.auth.logout();
+    this.cart.resetLocalState();
     await this.router.navigateByUrl('/');
   }
 }

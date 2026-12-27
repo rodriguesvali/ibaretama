@@ -1,17 +1,20 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
 import {
   availabilityBadge,
+  extractProblemDetail,
   formatBrl,
   modalityLabel,
   representationLabel,
 } from '../../shared/format-brl';
 import { PublicProductDto } from '../catalog/catalog.models';
+import { CartService } from '../checkout/cart.service';
 
 @Component({
   selector: 'app-product-card',
-  imports: [RouterLink],
+  imports: [RouterLink, MatButtonModule],
   template: `
     <article
       class="rounded-lg border border-black/10 bg-white overflow-hidden flex flex-col h-full transition-colors hover:border-emerald-700/40"
@@ -88,12 +91,43 @@ import { PublicProductDto } from '../catalog/catalog.models';
             Ver detalhes
           </a>
         </div>
+
+        @if (showQuickAdd() && product().availability !== 'OUT_OF_STOCK') {
+          <div class="pt-1 space-y-1">
+            <button
+              mat-stroked-button
+              type="button"
+              class="w-full"
+              [disabled]="adding()"
+              (click)="quickAdd()"
+            >
+              {{ adding() ? 'Adicionando...' : 'Adicionar ao carrinho' }}
+            </button>
+            @if (addedMessage()) {
+              <p role="status" class="text-[11px] text-emerald-800 m-0">
+                {{ addedMessage() }}
+                <a routerLink="/carrinho" class="underline font-medium">Ver carrinho</a>
+              </p>
+            }
+            @if (addError()) {
+              <p role="alert" class="text-[11px] text-red-800 m-0">{{ addError() }}</p>
+            }
+          </div>
+        }
       </div>
     </article>
   `,
 })
 export class ProductCard {
+  private readonly cartService = inject(CartService);
+
   readonly product = input.required<PublicProductDto>();
+  readonly originStandId = input<string | null>(null);
+  readonly showQuickAdd = input(false);
+
+  protected readonly adding = signal(false);
+  protected readonly addedMessage = signal<string | null>(null);
+  protected readonly addError = signal<string | null>(null);
 
   protected readonly formatPrice = formatBrl;
   protected readonly modalityText = modalityLabel;
@@ -113,4 +147,22 @@ export class ProductCard {
     );
     return parts.join(' ');
   });
+
+  protected async quickAdd(): Promise<void> {
+    this.adding.set(true);
+    this.addedMessage.set(null);
+    this.addError.set(null);
+    try {
+      await this.cartService.addItem({
+        product_id: this.product().id,
+        quantity: 1,
+        origin_stand_id: this.originStandId(),
+      });
+      this.addedMessage.set('Adicionado!');
+    } catch (err) {
+      this.addError.set(extractProblemDetail(err));
+    } finally {
+      this.adding.set(false);
+    }
+  }
 }
