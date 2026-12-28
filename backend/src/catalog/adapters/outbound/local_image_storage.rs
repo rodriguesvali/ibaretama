@@ -33,10 +33,6 @@ impl LocalImageStorage {
         }
     }
 
-    pub fn root_dir(&self) -> &Path {
-        &self.root_dir
-    }
-
     fn item_dir(&self, storage_key: Uuid) -> PathBuf {
         self.root_dir.join(storage_key.to_string())
     }

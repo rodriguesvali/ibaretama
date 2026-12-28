@@ -144,7 +144,60 @@ async fn movements_quarantine_committed_deficit_and_reallocation_follow_dom07_an
     assert_eq!(mov_loss.balances.physical, 7);
     assert_eq!(mov_loss.movement_type, MovementType::Loss);
 
-    // 4. Simulate 2 reserved units on STANDARD and 1 reserved unit on UNIQUE, then record COMMITTED_LOSS
+    // 4. Create real ACTIVE reservations for 2 STANDARD units and 1 UNIQUE unit, then record COMMITTED_LOSS.
+    let cust_std = Uuid::new_v4();
+    let cust_unq = Uuid::new_v4();
+    let std_res_id = Uuid::new_v4();
+    let unq_res_id = Uuid::new_v4();
+    for (seq, (cid, res_id, prod_id, qty)) in [
+        (80001_u32, (cust_std, std_res_id, std_id, 2)),
+        (80002_u32, (cust_unq, unq_res_id, unq_id, 1)),
+    ] {
+        let ord_id = Uuid::new_v4();
+        sqlx::query("INSERT INTO users (id, role, is_active) VALUES ($1, 'CUSTOMER', TRUE)")
+            .bind(cid)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO orders (
+                id, public_number, customer_id, status, currency,
+                items_subtotal, shipping_amount, total_amount,
+                address_snapshot, shipping_snapshot, terms_version, accepted_at
+             ) VALUES (
+                $1, $2, $3, 'PENDING_PAYMENT'::order_status, 'BRL',
+                50.00, 15.00, 65.00,
+                '{}'::jsonb, '{}'::jsonb, 'v1', NOW()
+             )",
+        )
+        .bind(ord_id)
+        .bind(format!("IBA-{seq:08}"))
+        .bind(cid)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO stock_reservations (id, customer_id, order_id, idempotency_key, request_hash, status, expires_at)
+             VALUES ($1, $2, $3, $4, 'hash', 'ACTIVE'::reservation_status, NOW() + INTERVAL '30 minutes')",
+        )
+        .bind(res_id)
+        .bind(cid)
+        .bind(ord_id)
+        .bind(format!("key-{res_id}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO reservation_items (reservation_id, product_id, quantity, deficit_qty)
+             VALUES ($1, $2, $3, 0)",
+        )
+        .bind(res_id)
+        .bind(prod_id)
+        .bind(qty)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     sqlx::query("UPDATE inventories SET reserved_qty = 2 WHERE product_id = $1")
         .bind(std_id)
         .execute(&pool)
@@ -156,6 +209,42 @@ async fn movements_quarantine_committed_deficit_and_reallocation_follow_dom07_an
         .await
         .unwrap();
 
+    // C4 regression: RESERVED without reservation_id and SOLD without order_id MUST be rejected.
+    assert!(matches!(
+        svc.register_admin_movement(
+            actor_id,
+            Role::Manager,
+            AdminMovementCommand::CommittedLoss {
+                product_id: std_id,
+                quantity: 1,
+                pool: CommittedPool::Reserved,
+                reservation_id: None,
+                order_id: None,
+                reason: "Sem reservation_id".into(),
+            },
+            None,
+        )
+        .await,
+        Err(InventoryError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        svc.register_admin_movement(
+            actor_id,
+            Role::Manager,
+            AdminMovementCommand::CommittedLoss {
+                product_id: std_id,
+                quantity: 1,
+                pool: CommittedPool::Sold,
+                reservation_id: None,
+                order_id: None,
+                reason: "Sem order_id".into(),
+            },
+            None,
+        )
+        .await,
+        Err(InventoryError::InvalidInput(_))
+    ));
+
     // STANDARD committed loss of 1 reserved unit -> physical 7->6, reserved 2->1, reserved_deficit 0->1, available stays 5!
     let std_closs = svc
         .register_admin_movement(
@@ -165,7 +254,7 @@ async fn movements_quarantine_committed_deficit_and_reallocation_follow_dom07_an
                 product_id: std_id,
                 quantity: 1,
                 pool: CommittedPool::Reserved,
-                reservation_id: None,
+                reservation_id: Some(std_res_id),
                 order_id: None,
                 reason: "Avaria na separacao".into(),
             },
@@ -206,7 +295,7 @@ async fn movements_quarantine_committed_deficit_and_reallocation_follow_dom07_an
                 product_id: unq_id,
                 quantity: 1,
                 pool: CommittedPool::Reserved,
-                reservation_id: None,
+                reservation_id: Some(unq_res_id),
                 order_id: None,
                 reason: "Exemplar unico danificado".into(),
             },

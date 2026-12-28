@@ -55,8 +55,9 @@ impl RefundService {
     /// COM-09: Customer-initiated cancellation or post-dispatch return request.
     /// - If PENDING_PAYMENT: reconciles with Mercado Pago outside DB locks first!
     ///   - Approved -> applies payment (order becomes PAID, returns message without releasing stock!)
-    ///   - DefinitivelyFailed -> safely cancels & releases reservation
-    ///   - Pending/Uncertain -> opens blocking CANCELLATION_REQUESTED incident without releasing stock!
+    ///   - No attempt yet -> safely expires & releases reservation
+    ///   - ClosedCheckout (matching known session) -> safely cancels & releases reservation
+    ///   - DefinitivelyFailed/Pending/Uncertain -> opens blocking CANCELLATION_REQUESTED incident without releasing stock!
     /// - If PAID/PREPARING: opens blocking CANCELLATION_REQUESTED incident to halt dispatch until staff resolves.
     /// - If SHIPPED/DELIVERED: opens POST_DISPATCH_RETURN incident for reverse logistics & inspection.
     pub async fn customer_request_cancellation(
@@ -90,11 +91,45 @@ impl RefundService {
 
         if status == OrderStatus::PendingPayment {
             // Reconcile with provider strictly outside DB locks before ever releasing a reservation (COM-08 / COM-09)
-            if let Ok(verdict) = self
-                .provider
-                .query_by_external_reference(order_id, created_at, now)
-                .await
+            let maybe_ctx = self
+                .payment_repo
+                .load_order_payment_context(order_id)
+                .await?;
+            if let Some(ctx) = &maybe_ctx
+                && ctx.next_attempt_number == 1
+                && ctx.intent_status == "PENDING_INIT"
+                && self
+                    .payment_repo
+                    .expire_before_payment_attempt(order_id, now)
+                    .await?
+                    == VerdictApplyOutcome::AppliedOrderCancelledAndReleased
             {
+                return Ok(CustomerCancelRequestOutcome {
+                    order_id,
+                    order_status: OrderStatus::Cancelled,
+                    immediate_cancellation: true,
+                    incident_id: None,
+                    message: "Pedido cancelado e reserva liberada antes da abertura de tentativa de pagamento."
+                        .to_string(),
+                });
+            }
+
+            let known_order = maybe_ctx.as_ref().and_then(|ctx| {
+                (ctx.next_attempt_number == 2
+                    && ctx.provider_mode == crate::payments::domain::MercadoPagoMode::Orders)
+                    .then_some(ctx.active_attempt_provider_reference.as_deref())
+                    .flatten()
+            });
+            let verdict_res = match known_order {
+                Some(reference) => self.provider.query_by_resource("order", reference).await,
+                None => {
+                    self.provider
+                        .query_by_external_reference(order_id, created_at, now)
+                        .await
+                }
+            };
+
+            if let Ok(verdict) = verdict_res {
                 match verdict {
                     OfficialPaymentVerdict::Approved { .. } => {
                         let _ = self
@@ -126,14 +161,20 @@ impl RefundService {
                                 .to_string(),
                         });
                     }
-                    OfficialPaymentVerdict::DefinitivelyFailed { .. } => {
+                    OfficialPaymentVerdict::ClosedCheckout {
+                        ref provider_order_id,
+                        ref external_reference,
+                        ..
+                    } if known_order == Some(provider_order_id.as_str())
+                        && external_reference == &order_id.to_string() =>
+                    {
                         let outcome = self
                             .payment_repo
                             .apply_official_verdict(
                                 &verdict,
                                 None,
                                 true,
-                                &format!("Cancelamento solicitado pelo cliente apos conciliacao segura: {clean_reason}"),
+                                &format!("Cancelamento solicitado pelo cliente apos encerramento oficial da sessao: {clean_reason}"),
                                 now,
                             )
                             .await?;
@@ -143,14 +184,16 @@ impl RefundService {
                                 order_status: OrderStatus::Cancelled,
                                 immediate_cancellation: true,
                                 incident_id: None,
-                                message: "Pedido cancelado e reserva liberada apos confirmacao de ausencia de pagamento."
+                                message: "Pedido cancelado e reserva liberada apos confirmacao de encerramento da sessao de pagamento."
                                     .to_string(),
                             });
                         }
                     }
-                    OfficialPaymentVerdict::Pending { .. }
+                    OfficialPaymentVerdict::DefinitivelyFailed { .. }
                     | OfficialPaymentVerdict::ClosedCheckout { .. }
+                    | OfficialPaymentVerdict::Pending { .. }
                     | OfficialPaymentVerdict::Uncertain { .. } => {
+                        // A rejected attempt alone does NOT prove the Checkout Pro session is closed (COM-08).
                         // Fall through to open blocking CANCELLATION_REQUESTED incident WITHOUT releasing reservation!
                     }
                 }
@@ -209,10 +252,42 @@ impl RefundService {
         };
 
         if status == OrderStatus::PendingPayment {
-            let verdict = self
-                .provider
-                .query_by_external_reference(order_id, created_at, now)
+            let maybe_ctx = self
+                .payment_repo
+                .load_order_payment_context(order_id)
                 .await?;
+            if let Some(ctx) = &maybe_ctx
+                && ctx.next_attempt_number == 1
+                && ctx.intent_status == "PENDING_INIT"
+                && self
+                    .payment_repo
+                    .expire_before_payment_attempt(order_id, now)
+                    .await?
+                    == VerdictApplyOutcome::AppliedOrderCancelledAndReleased
+            {
+                return Ok(CancelOrderOutcome {
+                    order_id,
+                    order_status: OrderStatus::Cancelled,
+                    cancelled_shipment_id: None,
+                    provider_label_requires_manual_cancel: false,
+                    created_refund_request: None,
+                });
+            }
+
+            let known_order = maybe_ctx.as_ref().and_then(|ctx| {
+                (ctx.next_attempt_number == 2
+                    && ctx.provider_mode == crate::payments::domain::MercadoPagoMode::Orders)
+                    .then_some(ctx.active_attempt_provider_reference.as_deref())
+                    .flatten()
+            });
+            let verdict = match known_order {
+                Some(reference) => self.provider.query_by_resource("order", reference).await?,
+                None => {
+                    self.provider
+                        .query_by_external_reference(order_id, created_at, now)
+                        .await?
+                }
+            };
             match verdict {
                 OfficialPaymentVerdict::Approved { .. } => {
                     let _ = self
@@ -230,7 +305,13 @@ impl RefundService {
                             .into(),
                     ));
                 }
-                OfficialPaymentVerdict::DefinitivelyFailed { .. } => {
+                OfficialPaymentVerdict::ClosedCheckout {
+                    ref provider_order_id,
+                    ref external_reference,
+                    ..
+                } if known_order == Some(provider_order_id.as_str())
+                    && external_reference == &order_id.to_string() =>
+                {
                     let outcome = self
                         .payment_repo
                         .apply_official_verdict(
@@ -255,6 +336,12 @@ impl RefundService {
                     }
                     return Err(PaymentError::Conflict(
                         "Nao foi possivel cancelar e liberar reserva do pedido pendente.".into(),
+                    ));
+                }
+                OfficialPaymentVerdict::DefinitivelyFailed { .. } => {
+                    return Err(PaymentError::Conflict(
+                        "A tentativa rejeitada nao comprova o encerramento de todas as tentativas na sessao de pagamento; nao e seguro liberar estoque (COM-08)."
+                            .into(),
                     ));
                 }
                 OfficialPaymentVerdict::Pending {

@@ -628,19 +628,47 @@ impl PgShipmentRepository {
             .await
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
+        // Canonical lock order (DAT-02): read order_id without lock first, then lock
+        // orders BEFORE shipments to prevent deadlocks with cancellation/preparation.
+        let Some(order_id): Option<Uuid> =
+            sqlx::query_scalar("SELECT order_id FROM shipments WHERE id = $1")
+                .bind(shipment_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| ShippingError::Internal(e.to_string()))?
+        else {
+            return Err(ShippingError::NotFound(format!(
+                "shipment {shipment_id} not found"
+            )));
+        };
+
+        let Some(order_row) = sqlx::query(
+            "SELECT public_number, status::text AS order_status, items_subtotal, address_snapshot
+             FROM orders
+             WHERE id = $1
+             FOR UPDATE",
+        )
+        .bind(order_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?
+        else {
+            return Err(ShippingError::NotFound(format!(
+                "order {order_id} not found"
+            )));
+        };
+
         let Some(row) = sqlx::query(
-            "SELECT s.id, s.order_id, s.status::text AS ship_status, s.bare_root_inspected,
-                    s.quoted_shipping_amount, s.actual_label_cost,
-                    s.cost_divergence_approved_by, s.measured_weight_grams,
-                    s.measured_length_cm, s.measured_width_cm, s.measured_height_cm,
-                    o.public_number, o.status::text AS order_status, o.items_subtotal,
-                    o.address_snapshot
-             FROM shipments s
-             INNER JOIN orders o ON o.id = s.order_id
-             WHERE s.id = $1
+            "SELECT id, order_id, status::text AS ship_status, bare_root_inspected,
+                    quoted_shipping_amount, actual_label_cost,
+                    cost_divergence_approved_by, measured_weight_grams,
+                    measured_length_cm, measured_width_cm, measured_height_cm
+             FROM shipments
+             WHERE id = $1 AND order_id = $2
              FOR UPDATE",
         )
         .bind(shipment_id)
+        .bind(order_id)
         .fetch_optional(&mut *tx)
         .await
         .map_err(|e| ShippingError::Internal(e.to_string()))?
@@ -662,14 +690,12 @@ impl PgShipmentRepository {
             ));
         }
 
-        let order_id: Uuid = row
-            .try_get("order_id")
-            .map_err(|e| ShippingError::Internal(e.to_string()))?;
-        let order_public_number: String = row
+        let order_public_number: String = order_row
             .try_get("public_number")
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
         let order_status = OrderStatus::from_db_str(
-            row.try_get::<String, _>("order_status")
+            order_row
+                .try_get::<String, _>("order_status")
                 .map_err(|e| ShippingError::Internal(e.to_string()))?
                 .as_str(),
         )
@@ -750,11 +776,12 @@ impl PgShipmentRepository {
             .try_get::<Option<Decimal>, _>("measured_height_cm")
             .map_err(|e| ShippingError::Internal(e.to_string()))?
             .unwrap_or_else(|| Decimal::new(1200, 2));
-        let declared_value: Decimal = row
+        let declared_value: Decimal = order_row
             .try_get("items_subtotal")
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
         let destination: OrderAddressSnapshot = serde_json::from_value(
-            row.try_get("address_snapshot")
+            order_row
+                .try_get("address_snapshot")
                 .map_err(|e| ShippingError::Internal(e.to_string()))?,
         )
         .map_err(|e| ShippingError::Internal(format!("invalid address_snapshot: {e}")))?;
@@ -1306,12 +1333,34 @@ impl PgShipmentRepository {
             .await
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
-        let Some((order_id, status_str)): Option<(Uuid, String)> =
-            sqlx::query_as("SELECT order_id, status::text FROM shipments WHERE id = $1 FOR UPDATE")
+        // Canonical lock order (DAT-02): read order_id without lock first, then lock
+        // orders BEFORE shipments to prevent deadlocks with post-sale order updates.
+        let Some(order_id): Option<Uuid> =
+            sqlx::query_scalar("SELECT order_id FROM shipments WHERE id = $1")
                 .bind(shipment_id)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(|e| ShippingError::Internal(e.to_string()))?
+        else {
+            return Err(ShippingError::NotFound(format!(
+                "shipment {shipment_id} not found"
+            )));
+        };
+
+        sqlx::query("SELECT id FROM orders WHERE id = $1 FOR UPDATE")
+            .bind(order_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        let Some(status_str): Option<String> = sqlx::query_scalar(
+            "SELECT status::text FROM shipments WHERE id = $1 AND order_id = $2 FOR UPDATE",
+        )
+        .bind(shipment_id)
+        .bind(order_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?
         else {
             return Err(ShippingError::NotFound(format!(
                 "shipment {shipment_id} not found"
@@ -1424,12 +1473,34 @@ impl PgShipmentRepository {
             .await
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
-        let Some((order_id, status_str)): Option<(Uuid, String)> =
-            sqlx::query_as("SELECT order_id, status::text FROM shipments WHERE id = $1 FOR UPDATE")
+        // Canonical lock order (DAT-02): read order_id without lock first, then lock
+        // orders BEFORE shipments to prevent deadlocks with post-sale order updates.
+        let Some(order_id): Option<Uuid> =
+            sqlx::query_scalar("SELECT order_id FROM shipments WHERE id = $1")
                 .bind(shipment_id)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(|e| ShippingError::Internal(e.to_string()))?
+        else {
+            return Err(ShippingError::NotFound(format!(
+                "shipment {shipment_id} not found"
+            )));
+        };
+
+        sqlx::query("SELECT id FROM orders WHERE id = $1 FOR UPDATE")
+            .bind(order_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        let Some(status_str): Option<String> = sqlx::query_scalar(
+            "SELECT status::text FROM shipments WHERE id = $1 AND order_id = $2 FOR UPDATE",
+        )
+        .bind(shipment_id)
+        .bind(order_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?
         else {
             return Err(ShippingError::NotFound(format!(
                 "shipment {shipment_id} not found"

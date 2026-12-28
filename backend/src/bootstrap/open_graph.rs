@@ -1,3 +1,10 @@
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{Arc, RwLock},
+    time::SystemTime,
+};
+
 use axum::{
     Router,
     body::Body,
@@ -17,11 +24,118 @@ use crate::catalog::{
 };
 use crate::inventory::adapters::outbound::pg_repository::PgInventoryRepository;
 
+const DEFAULT_STOREFRONT_SHELL: &str = r#"<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ibaretama</title><base href="/"></head><body><app-root></app-root></body></html>"#;
+
+#[derive(Debug, Default)]
+struct CachedShell {
+    modified: Option<SystemTime>,
+    len: u64,
+    html: Option<String>,
+}
+
+/// Runtime loader for Angular's `index.html` shell (ADR-028 / C15).
+/// Hot-reloads automatically whenever `STOREFRONT_INDEX_PATH` changes (e.g., independent
+/// frontend deploys or rollbacks) and keeps the last valid shell on transient/corrupt reads.
+#[derive(Debug, Clone)]
+pub struct StorefrontShellLoader {
+    path: Option<PathBuf>,
+    cache: Arc<RwLock<CachedShell>>,
+}
+
+impl StorefrontShellLoader {
+    pub fn from_env() -> Self {
+        let path = std::env::var_os("STOREFRONT_INDEX_PATH")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        Self::from_path(path)
+    }
+
+    pub fn from_path(path: Option<PathBuf>) -> Self {
+        Self {
+            path,
+            cache: Arc::new(RwLock::new(CachedShell::default())),
+        }
+    }
+
+    pub fn current_html(&self) -> String {
+        let Some(path) = &self.path else {
+            return DEFAULT_STOREFRONT_SHELL.to_string();
+        };
+
+        let meta = match fs::metadata(path) {
+            Ok(m) => m,
+            Err(err) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    error = %err,
+                    "storefront index shell unavailable; keeping cached/fallback HTML"
+                );
+                return self
+                    .cache
+                    .read()
+                    .ok()
+                    .and_then(|g| g.html.clone())
+                    .unwrap_or_else(|| DEFAULT_STOREFRONT_SHELL.to_string());
+            }
+        };
+
+        let modified = meta.modified().ok();
+        let len = meta.len();
+
+        if let Ok(guard) = self.cache.read()
+            && guard.modified == modified
+            && guard.len == len
+            && let Some(html) = &guard.html
+        {
+            return html.clone();
+        }
+
+        match fs::read_to_string(path) {
+            Ok(html) if is_valid_angular_shell(&html) => {
+                if let Ok(mut guard) = self.cache.write() {
+                    guard.modified = modified;
+                    guard.len = len;
+                    guard.html = Some(html.clone());
+                }
+                html
+            }
+            Ok(_) => {
+                tracing::error!(
+                    path = %path.display(),
+                    "ignoring invalid storefront index shell missing Angular bootstrap markers"
+                );
+                self.cache
+                    .read()
+                    .ok()
+                    .and_then(|g| g.html.clone())
+                    .unwrap_or_else(|| DEFAULT_STOREFRONT_SHELL.to_string())
+            }
+            Err(err) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    error = %err,
+                    "failed to read storefront index shell; keeping cached/fallback HTML"
+                );
+                self.cache
+                    .read()
+                    .ok()
+                    .and_then(|g| g.html.clone())
+                    .unwrap_or_else(|| DEFAULT_STOREFRONT_SHELL.to_string())
+            }
+        }
+    }
+}
+
+fn is_valid_angular_shell(html: &str) -> bool {
+    html.contains("<app-root>") && html.contains("<script") && html.contains("</head>")
+}
+
 #[derive(Clone)]
 pub struct OpenGraphState {
     pub catalog_service: CatalogService<PgCatalogRepository>,
     pub stand_service: StandService<PgStandRepository, PgInventoryRepository>,
     pub public_base_url: String,
+    pub shell_loader: StorefrontShellLoader,
 }
 
 pub fn open_graph_routes(state: OpenGraphState) -> Router {
@@ -45,10 +159,10 @@ pub async fn render_stand_og_page(
 ) -> Response {
     let stand = match state.stand_service.find_public_stand_by_slug(&slug).await {
         Ok(Some(s)) => s,
-        Ok(None) => return not_found_html_response(&state.public_base_url),
+        Ok(None) => return not_found_html_response(&state),
         Err(err) => {
             tracing::error!(error = %err, "failed to load stand for Open Graph rendering");
-            return not_found_html_response(&state.public_base_url);
+            return not_found_html_response(&state);
         }
     };
 
@@ -56,7 +170,7 @@ pub async fn render_stand_og_page(
         StandStatus::Published => "",
         StandStatus::Suspended => "[Stand suspenso] ",
         StandStatus::Closed => "[Stand encerrado] ",
-        StandStatus::Draft => return not_found_html_response(&state.public_base_url),
+        StandStatus::Draft => return not_found_html_response(&state),
     };
 
     let raw_desc = if stand.description.trim().is_empty() {
@@ -78,7 +192,11 @@ pub async fn render_stand_og_page(
         image_url,
     };
 
-    html_response(StatusCode::OK, &render_og_html(&meta), true)
+    html_response(
+        StatusCode::OK,
+        &render_og_in_shell(&state.shell_loader.current_html(), &meta),
+        true,
+    )
 }
 
 pub async fn render_product_og_page(
@@ -91,10 +209,10 @@ pub async fn render_product_og_page(
         .await
     {
         Ok(Some(p)) => p,
-        Ok(None) => return not_found_html_response(&state.public_base_url),
+        Ok(None) => return not_found_html_response(&state),
         Err(err) => {
             tracing::error!(error = %err, "failed to load product for Open Graph rendering");
-            return not_found_html_response(&state.public_base_url);
+            return not_found_html_response(&state);
         }
     };
 
@@ -142,19 +260,27 @@ pub async fn render_product_og_page(
         image_url,
     };
 
-    html_response(StatusCode::OK, &render_og_html(&meta), true)
+    html_response(
+        StatusCode::OK,
+        &render_og_in_shell(&state.shell_loader.current_html(), &meta),
+        true,
+    )
 }
 
-fn not_found_html_response(public_base_url: &str) -> Response {
+fn not_found_html_response(state: &OpenGraphState) -> Response {
     let meta = OgMetadata {
         title: "Página não encontrada — Ibaretama".to_string(),
         description: "Suculentas cultivadas com cuidado e enviadas exclusivamente em raiz nua."
             .to_string(),
         og_type: "website",
-        canonical_url: public_base_url.to_string(),
+        canonical_url: state.public_base_url.clone(),
         image_url: None,
     };
-    html_response(StatusCode::NOT_FOUND, &render_og_html(&meta), false)
+    html_response(
+        StatusCode::NOT_FOUND,
+        &render_og_in_shell(&state.shell_loader.current_html(), &meta),
+        false,
+    )
 }
 
 fn html_response(status: StatusCode, body: &str, cacheable: bool) -> Response {
@@ -180,11 +306,6 @@ fn html_response(status: StatusCode, body: &str, cacheable: bool) -> Response {
         )
         .body(Body::from(body.to_string()))
         .unwrap_or_else(|_| Response::new(Body::empty()))
-}
-
-fn render_og_html(meta: &OgMetadata) -> String {
-    const INDEX: &str = include_str!(concat!(env!("OUT_DIR"), "/storefront-index.html"));
-    render_og_in_shell(INDEX, meta)
 }
 
 fn render_og_in_shell(index: &str, meta: &OgMetadata) -> String {
@@ -216,7 +337,7 @@ fn render_og_in_shell(index: &str, meta: &OgMetadata) -> String {
 "#
     );
 
-    let (head, body) = index.split_once("</head>").expect("valid Angular index");
+    let (head, body) = index.split_once("</head>").unwrap_or((index, ""));
     let mut head = head.to_owned();
     remove_element(&mut head, "<title>", "</title>");
     remove_element(&mut head, r#"<meta name="description""#, ">");
@@ -297,5 +418,31 @@ mod shell_tests {
         assert!(html.contains(r#"href="styles-HASH.css""#));
         assert!(html.contains(r#"src="main-HASH.js""#));
         assert_eq!(html.matches(r#"name="description""#).count(), 1);
+    }
+
+    #[test]
+    fn shell_loader_reloads_on_change_and_rejects_corrupt_replacement() {
+        let dir =
+            std::env::temp_dir().join(format!("ibaretama-shell-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("index.html");
+
+        let v1 = r#"<!doctype html><html><head><title>V1</title><link rel="stylesheet" href="styles-V1.css"></head><body><app-root></app-root><script src="main-V1.js" type="module"></script></body></html>"#;
+        fs::write(&file, v1).unwrap();
+
+        let loader = StorefrontShellLoader::from_path(Some(file.clone()));
+        assert!(loader.current_html().contains("main-V1.js"));
+
+        // Corrupt file must NOT replace last valid cached shell.
+        fs::write(&file, "<html>broken</html>").unwrap();
+        assert!(loader.current_html().contains("main-V1.js"));
+
+        // Valid updated release shell hot-reloads automatically.
+        let v2 = r#"<!doctype html><html><head><title>V2</title><link rel="stylesheet" href="styles-V222.css"></head><body><app-root></app-root><script src="main-V222.js" type="module"></script></body></html>"#;
+        fs::write(&file, v2).unwrap();
+        assert!(loader.current_html().contains("main-V222.js"));
+        assert!(loader.current_html().contains("styles-V222.css"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

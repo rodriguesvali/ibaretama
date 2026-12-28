@@ -1,16 +1,20 @@
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use chrono::Utc;
 use ibaretama::{
     bootstrap::{
         MIGRATOR, build_email_sender, build_payment_provider, build_payment_service,
-        build_shipping_provider,
+        build_router_with_runtime_deps, build_shipping_provider,
     },
-    build_router,
     checkout::{
         adapters::outbound::pg_cart_repository::PgCartRepository, application::CartService,
     },
     config::{AppConfig, PaymentConfig, ShippingConfig, SmtpConfig},
+    identity::adapters::{
+        inbound::http::{SharedTokenVerifier, UnconfiguredTokenVerifier},
+        outbound::google_oidc::GoogleIdTokenVerifier,
+    },
     inventory::{
         adapters::outbound::pg_reservation_repository::PgReservationRepository,
         application::{
@@ -91,7 +95,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let worker_handle = tokio::spawn(worker.run_loop(DEFAULT_WORKER_INTERVAL, shutdown_rx.clone()));
 
     // COM-07: Periodic durable payment_inbox drain (recovers pending/failed webhook deliveries across restarts).
-    let inbox_payment_service = payment_service;
+    let inbox_payment_service = payment_service.clone();
     let mut inbox_shutdown_rx = shutdown_rx.clone();
     let inbox_handle = tokio::spawn(async move {
         let mut ticker = tokio::time::interval(DEFAULT_WORKER_INTERVAL);
@@ -119,10 +123,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // LOG-05: Periodic tracking sync worker (every 30 min polls shipments due on their 6h schedule).
-    let (_, melhor_envio_adapter) =
+    // Build shipping provider ONCE so HTTP routes and background worker share the exact same
+    // OAuth refresh_lock and reqwest::Client pool (prevents refresh_token rotation races).
+    let (shipping_provider, melhor_envio_adapter) =
         build_shipping_provider(&shipping_config, PgShippingRepository::new(pool.clone()));
-    let fulfillment_provider = match melhor_envio_adapter {
-        Some(adapter) => SharedShippingFulfillmentProvider::new(adapter),
+    let fulfillment_provider = match &melhor_envio_adapter {
+        Some(adapter) => SharedShippingFulfillmentProvider::new(adapter.clone()),
         None => SharedShippingFulfillmentProvider::new(UnconfiguredShippingProvider),
     };
     let tracking_service = ShipmentService::new(
@@ -157,10 +163,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // LOG-08: Periodic selective email_outbox drain (5m -> 30m -> 2h -> FAILED_FINAL).
-    let email_support_service = SupportService::new(
-        PgSupportRepository::new(pool.clone()),
-        build_email_sender(&smtp_config),
-    );
+    let email_sender = build_email_sender(&smtp_config);
+    let email_support_service =
+        SupportService::new(PgSupportRepository::new(pool.clone()), email_sender.clone());
     let mut email_shutdown_rx = shutdown_rx.clone();
     let email_outbox_handle = tokio::spawn(async move {
         let mut ticker = tokio::time::interval(DEFAULT_WORKER_INTERVAL);
@@ -219,7 +224,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let app = build_router(pool, &config);
+    let verifier = match &config.google_client_id {
+        Some(client_id) => match GoogleIdTokenVerifier::for_google(client_id.clone()) {
+            Ok(v) => SharedTokenVerifier::new(v),
+            Err(err) => {
+                tracing::error!(error = %err, "invalid Google OIDC configuration");
+                SharedTokenVerifier::new(UnconfiguredTokenVerifier)
+            }
+        },
+        None => SharedTokenVerifier::new(UnconfiguredTokenVerifier),
+    };
+
+    let app = build_router_with_runtime_deps(
+        pool,
+        &config,
+        verifier,
+        &shipping_config,
+        shipping_provider,
+        melhor_envio_adapter,
+        payment_service,
+        email_sender,
+    );
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
 
     tracing::info!(
@@ -234,9 +259,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "ibaretama backend listening"
     );
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     let _ = shutdown_tx.send(true);
     let _ = worker_handle.await;

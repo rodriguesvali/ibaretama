@@ -1,11 +1,5 @@
-# ADR-016 / ADR-021: Multi-stage pinned production build for Ibaretama Rust backend (no `latest` tags).
-FROM node:24.14.0-alpine AS storefront
-WORKDIR /app
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --ignore-scripts
-COPY frontend/ ./
-RUN npm run build
-
+# ADR-016 / ADR-021 / ADR-028: Multi-stage pinned production build for Ibaretama Rust backend (no `latest` tags).
+# Decoupled from Angular build (C15): storefront index.html is loaded at runtime from STOREFRONT_INDEX_PATH.
 FROM rust:1.100.1-slim-trixie AS builder
 
 WORKDIR /app
@@ -15,8 +9,7 @@ COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
 COPY backend/migrations ./migrations
 COPY backend/src ./src
 
-COPY --from=storefront /app/dist/ibaretama/browser/index.html /app/storefront-index.html
-RUN IBAR_ANGULAR_INDEX=/app/storefront-index.html cargo build --release --locked --bins
+RUN cargo build --release --locked --bins
 
 FROM debian:trixie-slim AS runtime
 

@@ -262,10 +262,7 @@ async fn renders_escaped_open_graph_for_public_entities_and_hides_drafts(pool: P
     let (st, ct, html) = get_html(&app, "/produtos/echeveria-og-xss").await;
     assert_eq!(st, StatusCode::OK);
     assert!(ct.starts_with("text/html"));
-    if option_env!("IBAR_ANGULAR_INDEX").is_some() {
-        assert!(html.contains("<script src=\"main-"));
-        assert!(html.contains("href=\"styles-"));
-    }
+    assert!(html.contains("<app-root></app-root>"));
     assert!(!html.contains("<script>"));
     assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert!(html.contains(

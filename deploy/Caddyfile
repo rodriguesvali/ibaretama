@@ -1,18 +1,45 @@
-# ADR-028 / ADR-030 / ADR-031: Caddy reverse proxy & static CSR server for Ibaretama.
+# ADR-028 / ADR-030 / ADR-031 / DAT-05: Caddy reverse proxy & static CSR server for Ibaretama.
 # - Serves Angular CSR static files from /srv/www (zero Node.js in production)
-# - Proxies /api/*, /health/*, /media/* directly to Rust backend (SPA fallback NEVER masks API errors)
+# - Proxies /api/*, /health/*, /media/* directly to Rust backend (SPA fallback NEVER masks API/asset errors)
 # - Proxies dynamic Open Graph public routes (/stands/*, /produtos/*) to Rust backend
 # - Cloudflare Full (Strict) TLS terminates cleanly with valid origin certificate / ACME
+# - Mutually exclusive handle blocks guarantee no Cache-Control overwrite across routes
 
 {
 	admin off
 	servers {
-		trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+		# RFC1918 container networks + official Cloudflare edge proxy ranges (ADR-031)
+		trusted_proxies static \
+			10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 \
+			103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 104.16.0.0/13 \
+			104.24.0.0/14 108.162.192.0/18 131.0.72.0/22 141.101.64.0/18 \
+			162.158.0.0/15 172.64.0.0/13 173.245.48.0/20 188.114.96.0/20 \
+			190.93.240.0/20 197.234.240.0/22 198.41.128.0/17 \
+			2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 \
+			2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
 	}
+}
+
+# Internal-only container health listener (not published in compose.prod.yml).
+# Decouples Caddy container healthcheck from SITE_ADDRESS TLS redirects and backend /health/live.
+:8081 {
+	respond /health "ok" 200
+	respond 404
 }
 
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
+
+	# DAT-05 security headers applied conditionally (`?`) so proxied Rust responses keep theirs
+	# while Caddy-served SPA/static routes are no longer delivered without CSP/XFO/nosniff/HSTS.
+	header ?X-Content-Type-Options "nosniff"
+	header ?X-Frame-Options "DENY"
+	header ?Referrer-Policy "strict-origin-when-cross-origin"
+	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+	header ?Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src 'self' https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+
+	@https_req protocol https
+	header @https_req ?Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
 	# 1. API & Health checks -> Rust backend directly (never rewritten to /index.html!)
 	handle /api/* {
@@ -23,9 +50,10 @@
 		reverse_proxy backend:8080
 	}
 
-	# 2. Public immutable WebP product/stand images -> Rust media endpoint
+	# 2. Public WebP product/stand images -> Rust media endpoint.
+	# Rust sets `Cache-Control: public, max-age=31536000, immutable` strictly on 200 OK
+	# so 404/500 responses are NEVER cached immutably.
 	handle /media/* {
-		header Cache-Control "public, max-age=31536000, immutable"
 		reverse_proxy backend:8080
 	}
 
@@ -38,15 +66,39 @@
 		reverse_proxy backend:8080
 	}
 
-	# 4. Private authenticated routes -> strictly no-store (never cached by Cloudflare/CDN — ADR-031)
+	# 4. Content-hashed Angular JS/CSS bundles -> immutable long-lived cache (no SPA fallback -> real 404)
+	@hashed_bundles path_regexp hashed_bundle ^/(main|styles|polyfills|chunk)-[A-Za-z0-9_-]+\.(js|css)$
+	handle @hashed_bundles {
+		root * /srv/www
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# 5. Unhashed static assets (fonts including .ttf, garden images, favicons) -> short cache + SWR (no SPA fallback)
+	@static_assets path /fonts/* /garden/* /favicon.ico /favicon.svg *.ttf *.woff2 *.svg *.png *.webp *.ico
+	handle @static_assets {
+		root * /srv/www
+		header Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
+		file_server
+	}
+
+	# 6. Never mask missing JS/CSS/source-map files with 200 text/html SPA shell
+	@missing_code_assets path *.js *.css *.map
+	handle @missing_code_assets {
+		root * /srv/www
+		file_server
+	}
+
+	# 7. Private authenticated SPA routes -> strictly no-store (never cached by Cloudflare/CDN — ADR-031)
 	@private_routes path /admin* /meus-pedidos* /checkout* /carrinho* /entrar*
-	header @private_routes Cache-Control "no-store"
+	handle @private_routes {
+		root * /srv/www
+		header Cache-Control "no-store"
+		rewrite * /index.html
+		file_server
+	}
 
-	# 5. Hashed static Angular bundles -> long-lived immutable cache
-	@hashed_assets path *.js *.css *.woff2 *.svg *.png *.webp *.ico
-	header @hashed_assets Cache-Control "public, max-age=31536000, immutable"
-
-	# 6. Static Angular CSR SPA fallback (HTML shell only)
+	# 8. Static Angular CSR SPA fallback (public HTML shell only)
 	handle {
 		root * /srv/www
 		header Cache-Control "no-cache"

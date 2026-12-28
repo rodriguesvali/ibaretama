@@ -156,7 +156,7 @@ impl From<OrderItemSnapshot> for OrderItemDto {
     fn from(item: OrderItemSnapshot) -> Self {
         let primary_image_url = item
             .primary_image_storage_key
-            .map(|k| format!("/media/{k}/card.webp"));
+            .map(|k| format!("/media/images/{k}/300.webp"));
         Self {
             id: item.id,
             product_id: item.product_id,

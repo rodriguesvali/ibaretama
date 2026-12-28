@@ -1019,35 +1019,58 @@ impl CartRepository for PgCartRepository {
         &self,
         now: DateTime<Utc>,
     ) -> Result<CartMaintenanceOutcome, CheckoutError> {
-        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+        const BATCH_SIZE: i64 = 500;
 
+        // Run expiration and purge in separate bounded transactions so a purge FK failure
+        // can never roll back cart expiration updates.
+        let mut expire_tx = self.pool.begin().await.map_err(map_db_err)?;
         let expired = sqlx::query(
-            "UPDATE carts
+            "WITH due AS (
+                SELECT id FROM carts
+                WHERE status = 'ACTIVE'::cart_status
+                  AND expires_at <= $1
+                ORDER BY expires_at ASC
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+             )
+             UPDATE carts c
              SET status = 'EXPIRED'::cart_status,
                  expire_reason = 'INACTIVITY'::cart_expire_reason,
                  anonymous_token_hash = NULL,
-                 version = version + 1,
+                 version = c.version + 1,
                  updated_at = $1
-             WHERE status = 'ACTIVE'::cart_status
-               AND expires_at <= $1",
+             FROM due
+             WHERE c.id = due.id",
         )
         .bind(now)
-        .execute(&mut *tx)
+        .bind(BATCH_SIZE)
+        .execute(&mut *expire_tx)
         .await
         .map_err(map_db_err)?;
+        expire_tx.commit().await.map_err(map_db_err)?;
 
         let purge_cutoff = now - Duration::days(CART_PURGE_GRACE_DAYS);
+        let mut purge_tx = self.pool.begin().await.map_err(map_db_err)?;
         let purged = sqlx::query(
-            "DELETE FROM carts
-             WHERE status = 'EXPIRED'::cart_status
-               AND updated_at <= $1",
+            "WITH candidates AS (
+                SELECT c.id FROM carts c
+                WHERE c.status = 'EXPIRED'::cart_status
+                  AND c.updated_at <= $1
+                  AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.cart_id = c.id)
+                ORDER BY c.updated_at ASC
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+             )
+             DELETE FROM carts c
+             USING candidates
+             WHERE c.id = candidates.id",
         )
         .bind(purge_cutoff)
-        .execute(&mut *tx)
+        .bind(BATCH_SIZE)
+        .execute(&mut *purge_tx)
         .await
         .map_err(map_db_err)?;
-
-        tx.commit().await.map_err(map_db_err)?;
+        purge_tx.commit().await.map_err(map_db_err)?;
 
         Ok(CartMaintenanceOutcome {
             expired_inactive_count: expired.rows_affected(),

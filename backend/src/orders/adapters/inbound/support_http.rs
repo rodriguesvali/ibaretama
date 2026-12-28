@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Extension, Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
@@ -37,6 +37,7 @@ use crate::orders::{
 use crate::shared::{
     problem::{ProblemDetails, extract_request_id},
     rate_limit::FixedWindowRateLimiter,
+    security::{ClientIp, resolve_request_client_ip},
 };
 
 #[derive(Clone)]
@@ -187,16 +188,11 @@ pub struct EmailOutboxListResponseDto {
 pub async fn create_public_access_help_ticket(
     State(state): State<SupportHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     Json(body): Json<CreatePublicAccessHelpRequest>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
-    let ip_key = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("direct");
+    let ip_key = resolve_request_client_ip(client_ip.as_ref().map(|e| &e.0));
     if let Err(retry_after) = state
         .public_help_limiter
         .check(&format!("public_help:{ip_key}"))

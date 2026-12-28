@@ -352,9 +352,68 @@ impl PgRefundRepository {
             )
             .map_err(|e| PaymentError::Internal(e.to_string()))?;
 
-            // Open sold deficits belonging to this order's SKU are cleared first without creating fictitious available stock (LOG-06)
-            let deficit_for_order = before.sold_deficit.min(ordered_qty);
+            // Look up OPEN COMMITTED_SOLD_DEFICIT incidents belonging strictly to THIS order & SKU
+            // (after locking inventories, matching canonical order: orders -> shipments -> inventories -> stock_incidents).
+            let deficit_incidents = sqlx::query(
+                "SELECT id, remaining_qty
+                 FROM stock_incidents
+                 WHERE order_id = $1
+                   AND product_id = $2
+                   AND incident_type = 'COMMITTED_SOLD_DEFICIT'::stock_incident_type
+                   AND status = 'OPEN'::stock_incident_status
+                 ORDER BY created_at ASC, id ASC
+                 FOR UPDATE",
+            )
+            .bind(input.order_id)
+            .bind(product_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(db_err)?;
+
+            let order_open_deficit: i32 = deficit_incidents
+                .iter()
+                .map(|r| r.get::<i32, _>("remaining_qty"))
+                .sum();
+            let deficit_for_order = order_open_deficit.min(before.sold_deficit).min(ordered_qty);
             let remaining_sold_qty = ordered_qty - deficit_for_order;
+
+            // Resolve/decrement the exact deficit incidents belonging to this order in the same tx (LOG-06).
+            if deficit_for_order > 0 {
+                let mut to_clear = deficit_for_order;
+                for inc in deficit_incidents {
+                    if to_clear <= 0 {
+                        break;
+                    }
+                    let inc_id: Uuid = inc.get("id");
+                    let rem: i32 = inc.get("remaining_qty");
+                    let cleared = rem.min(to_clear);
+                    let next_rem = rem - cleared;
+                    let next_status = if next_rem == 0 { "RESOLVED" } else { "OPEN" };
+                    let next_blocking = next_rem > 0;
+                    sqlx::query(
+                        "UPDATE stock_incidents
+                         SET status = $2::stock_incident_status,
+                             remaining_qty = $3,
+                             blocking = $4,
+                             resolution_note = CASE WHEN $3 = 0 THEN $5 ELSE resolution_note END,
+                             resolved_at = CASE WHEN $3 = 0 THEN $6 ELSE resolved_at END,
+                             updated_at = $6
+                         WHERE id = $1",
+                    )
+                    .bind(inc_id)
+                    .bind(next_status)
+                    .bind(next_rem)
+                    .bind(next_blocking)
+                    .bind(format!(
+                        "Pedido cancelado pre-despacho; deficit de venda encerrado sem criar estoque ficticio: {clean_reason}"
+                    ))
+                    .bind(input.now)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db_err)?;
+                    to_clear -= cleared;
+                }
+            }
 
             let (apt_qty, loss_qty) = if let Some(dest) = dest_map.get(&product_id) {
                 if dest.apt_quantity < 0 || dest.loss_quantity < 0 {

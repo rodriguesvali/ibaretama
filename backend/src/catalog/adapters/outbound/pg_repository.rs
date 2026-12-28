@@ -917,7 +917,7 @@ impl CatalogRepository for PgCatalogRepository {
 
         tx.commit().await.map_err(map_db_err)?;
 
-        map_product_image_row(&inserted)
+        map_image_row(&inserted)
     }
 
     async fn replace_product_image(
@@ -997,7 +997,7 @@ impl CatalogRepository for PgCatalogRepository {
 
         tx.commit().await.map_err(map_db_err)?;
 
-        Ok((map_product_image_row(&updated)?, old_storage_key))
+        Ok((map_image_row(&updated)?, old_storage_key))
     }
 
     async fn reorder_product_images(
@@ -1108,7 +1108,7 @@ impl CatalogRepository for PgCatalogRepository {
 
         tx.commit().await.map_err(map_db_err)?;
 
-        rows.iter().map(map_product_image_row).collect()
+        rows.iter().map(map_image_row).collect()
     }
 
     async fn delete_product_image(
@@ -1489,7 +1489,7 @@ async fn fetch_product_in_tx(
     .map_err(map_db_err)?;
 
     let mapped_images = images
-        .into_iter()
+        .iter()
         .map(map_image_row)
         .collect::<Result<Vec<_>, _>>()?;
     let mapped_components = components
@@ -1532,7 +1532,7 @@ async fn hydrate_products_on_pool(
 
     let mut images_by_product: HashMap<Uuid, Vec<ProductImage>> = HashMap::new();
     for r in image_rows {
-        let img = map_image_row(r)?;
+        let img = map_image_row(&r)?;
         images_by_product
             .entry(img.product_id)
             .or_default()
@@ -1570,7 +1570,7 @@ async fn hydrate_products_on_pool(
         .collect()
 }
 
-fn map_image_row(row: sqlx::postgres::PgRow) -> Result<ProductImage, CatalogError> {
+fn map_image_row(row: &sqlx::postgres::PgRow) -> Result<ProductImage, CatalogError> {
     let kind_raw: String = row.try_get("representation_kind").map_err(map_db_err)?;
     Ok(ProductImage {
         id: row.try_get("id").map_err(map_db_err)?,
@@ -1593,21 +1593,6 @@ fn map_component_row(row: sqlx::postgres::PgRow) -> Result<KitComponent, Catalog
         component_name: row.try_get("component_name").map_err(map_db_err)?,
         component_modality: ProductModality::parse(&mod_raw)?,
         quantity: row.try_get("quantity").map_err(map_db_err)?,
-    })
-}
-
-fn map_product_image_row(row: &sqlx::postgres::PgRow) -> Result<ProductImage, CatalogError> {
-    let kind_raw: String = row.try_get("representation_kind").map_err(map_db_err)?;
-    Ok(ProductImage {
-        id: row.try_get("id").map_err(map_db_err)?,
-        product_id: row.try_get("product_id").map_err(map_db_err)?,
-        storage_key: row.try_get("storage_key").map_err(map_db_err)?,
-        position: row.try_get("position").map_err(map_db_err)?,
-        is_primary: row.try_get("is_primary").map_err(map_db_err)?,
-        representation_kind: ImageRepresentationKind::parse(&kind_raw)?,
-        alt_text: row.try_get("alt_text").map_err(map_db_err)?,
-        width_px: row.try_get("width_px").map_err(map_db_err)?,
-        height_px: row.try_get("height_px").map_err(map_db_err)?,
     })
 }
 

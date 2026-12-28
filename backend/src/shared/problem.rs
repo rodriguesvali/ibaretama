@@ -112,12 +112,6 @@ impl IntoResponse for ProblemDetails {
 #[derive(Debug)]
 pub struct ApiError(Box<ProblemDetails>);
 
-impl ApiError {
-    pub fn into_inner(self) -> ProblemDetails {
-        *self.0
-    }
-}
-
 impl From<ProblemDetails> for ApiError {
     fn from(problem: ProblemDetails) -> Self {
         Self(Box::new(problem))

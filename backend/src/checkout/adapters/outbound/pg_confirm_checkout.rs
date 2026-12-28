@@ -183,6 +183,29 @@ impl PgConfirmCheckoutRepository {
         let cart_status: String = cart_row.try_get("status").map_err(TxErr::Db)?;
         let cart_version: i64 = cart_row.try_get("version").map_err(TxErr::Db)?;
         let cart_expires_at: DateTime<Utc> = cart_row.try_get("expires_at").map_err(TxErr::Db)?;
+
+        // Re-check confirmation_keys after acquiring the cart lock so concurrent double-clicks
+        // replay the committed order instead of failing with 409 on the now-CONVERTED cart (COM-03).
+        if let Some((stored_hash, order_id)) =
+            fetch_confirmation_key_in_tx(&mut tx, cmd.customer_id, &cmd.idempotency_key)
+                .await
+                .map_err(TxErr::Db)?
+        {
+            if stored_hash != request_hash {
+                return Err(TxErr::Domain(CheckoutError::Conflict(
+                    "Idempotency-Key was already used with a different checkout payload".into(),
+                )));
+            }
+            let summary = load_confirmed_summary_in_tx(&mut tx, order_id)
+                .await
+                .map_err(TxErr::Domain)?;
+            tx.commit().await.map_err(TxErr::Db)?;
+            return Ok(LocalConfirmOutcome::Confirmed {
+                order: summary,
+                replayed: true,
+            });
+        }
+
         if cart_status != "ACTIVE" || cart_expires_at <= cmd.now {
             return Err(TxErr::Domain(CheckoutError::Conflict(
                 "O carrinho nao esta mais ativo para confirmacao.".into(),

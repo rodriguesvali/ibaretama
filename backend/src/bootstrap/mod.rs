@@ -24,7 +24,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::bootstrap::config::{AppConfig, PaymentConfig, ShippingConfig, SmtpConfig};
-use crate::bootstrap::open_graph::{OpenGraphState, open_graph_routes};
+use crate::bootstrap::open_graph::{OpenGraphState, StorefrontShellLoader, open_graph_routes};
 use crate::bootstrap::openapi::ApiDoc;
 use crate::bootstrap::operations_http::{OperationsHttpState, operations_routes};
 use crate::catalog::adapters::{
@@ -348,6 +348,31 @@ pub fn build_router_with_all(
     melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
     payment_service: PaymentService,
 ) -> Router {
+    let smtp_config = SmtpConfig::from_env().unwrap_or_default();
+    let email_sender = build_email_sender(&smtp_config);
+    build_router_with_runtime_deps(
+        db,
+        config,
+        verifier,
+        shipping_config,
+        shipping_provider,
+        melhor_envio_oauth,
+        payment_service,
+        email_sender,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_router_with_runtime_deps(
+    db: PgPool,
+    config: &AppConfig,
+    verifier: SharedTokenVerifier,
+    shipping_config: &ShippingConfig,
+    shipping_provider: SharedShippingProvider,
+    melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
+    payment_service: PaymentService,
+    email_sender: SharedEmailSender,
+) -> Router {
     let request_id_header = HeaderName::from_static("x-request-id");
     let session_store = PostgresStore::new(db.clone());
     let session_layer = build_session_layer(session_store, config.cookie_secure);
@@ -429,11 +454,7 @@ pub fn build_router_with_all(
         refund_service,
         config.allowed_origins.clone(),
     );
-    let smtp_config = SmtpConfig::from_env().unwrap_or_default();
-    let support_service = SupportService::new(
-        PgSupportRepository::new(db.clone()),
-        build_email_sender(&smtp_config),
-    );
+    let support_service = SupportService::new(PgSupportRepository::new(db.clone()), email_sender);
     let support_state = SupportHttpState::new(
         identity_repo.clone(),
         support_service,
@@ -455,6 +476,7 @@ pub fn build_router_with_all(
         catalog_service: catalog_state.catalog_service.clone(),
         stand_service: catalog_state.stand_service.clone(),
         public_base_url: config.public_base_url.clone(),
+        shell_loader: StorefrontShellLoader::from_env(),
     };
 
     let api_v1 = identity_routes(identity_state)
@@ -493,7 +515,9 @@ pub fn build_router_with_all(
     let security_cfg = SecurityHeadersConfig {
         enable_hsts: config.cookie_secure,
     };
-    let rate_limit_state = ApiRateLimitState::default();
+    let trust_headers_without_peer =
+        !matches!(config.app_env, crate::bootstrap::config::AppEnv::Production);
+    let rate_limit_state = ApiRateLimitState::new(trust_headers_without_peer);
 
     router
         .layer(middleware::from_fn_with_state(

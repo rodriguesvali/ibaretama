@@ -668,6 +668,29 @@ impl ShippingOAuthTokenStore for PgShippingRepository {
     ) -> Result<(), ShippingError> {
         let mut tx = self.pool.begin().await.map_err(map_db_err)?;
 
+        // Serialize OAuth token writes across processes/deploys so stale refreshes never overwrite newer pairs.
+        sqlx::query("SELECT pg_advisory_xact_lock(719283746502)")
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+        if audit_operation == "SHIPPING_OAUTH_TOKEN_REFRESHED" {
+            let existing_updated_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+                "SELECT updated_at FROM shipping_provider_oauth_tokens WHERE provider_code = $1 FOR UPDATE",
+            )
+            .bind(&token.provider_code)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+
+            if let Some(current_ts) = existing_updated_at
+                && current_ts > token.updated_at
+            {
+                tx.commit().await.map_err(map_db_err)?;
+                return Ok(());
+            }
+        }
+
         sqlx::query(
             "INSERT INTO shipping_provider_oauth_tokens (
                 provider_code, access_token, refresh_token, token_type, scopes,

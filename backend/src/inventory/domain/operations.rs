@@ -1,11 +1,10 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::inventory::domain::{InventoryError, StockBalance};
+use crate::inventory::domain::InventoryError;
 
 pub const MIN_RESERVATION_TTL_MINUTES: i32 = 5;
 pub const MAX_RESERVATION_TTL_MINUTES: i32 = 120;
-pub const DEFAULT_RESERVATION_TTL_MINUTES: i32 = 30;
 
 /// Full 5-bucket materialized inventory balance per single SKU (DOM-07 / LOG-06 / DAT-02).
 /// `available = physical - reserved - sold` (commitments in deficit are tracked explicitly outside apt balances).
@@ -57,14 +56,6 @@ impl InventoryBalances {
 
     pub fn available(self) -> i32 {
         self.physical - self.reserved - self.sold
-    }
-
-    pub fn to_stock_balance(self) -> StockBalance {
-        StockBalance {
-            physical: self.physical,
-            reserved: self.reserved,
-            sold: self.sold,
-        }
     }
 
     /// DOM-07: Restock is allowed for STANDARD products; strictly forbidden for UNIQUE products.

@@ -3,7 +3,7 @@ use std::time::Duration;
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, Query, State},
+    extract::{DefaultBodyLimit, Extension, Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::post,
@@ -27,6 +27,7 @@ use crate::payments::{application::PaymentService, domain::PaymentError};
 use crate::shared::{
     problem::{ProblemDetails, extract_request_id},
     rate_limit::FixedWindowRateLimiter,
+    security::{ClientIp, resolve_request_client_ip},
 };
 
 /// Strict 64 KiB cap on Mercado Pago webhook payloads to prevent memory/DoS abuse (DAT-05 / COM-07).
@@ -113,6 +114,7 @@ pub struct WebhookAckResponseDto {
 pub async fn receive_mercadopago_webhook(
     State(state): State<PaymentsHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     Query(query): Query<MercadoPagoWebhookQuery>,
     body: Bytes,
 ) -> Result<Response, Response> {
@@ -129,7 +131,10 @@ pub async fn receive_mercadopago_webhook(
         .into_response());
     }
 
-    let rate_key = format!("mp_webhook:ip:{}", client_ip_key(&headers));
+    let rate_key = format!(
+        "mp_webhook:ip:{}",
+        resolve_request_client_ip(client_ip.as_ref().map(|e| &e.0))
+    );
     if let Err(retry_after) = state.webhook_limiter.check(&rate_key) {
         return Err(rate_limit_response(retry_after, request_id));
     }
@@ -234,17 +239,6 @@ pub async fn retry_order_payment(
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
-}
-
-fn client_ip_key(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("direct")
-        .to_string()
 }
 
 fn rate_limit_response(retry_after: u64, request_id: Option<String>) -> Response {

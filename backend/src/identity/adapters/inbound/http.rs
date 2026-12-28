@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Extension, Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
@@ -45,6 +45,7 @@ use crate::identity::{
 use crate::shared::{
     problem::{ApiError, ProblemDetails, extract_request_id},
     rate_limit::FixedWindowRateLimiter,
+    security::{ClientIp, resolve_request_client_ip},
 };
 
 pub trait BoxedTokenVerifier: Send + Sync {
@@ -269,11 +270,15 @@ pub async fn auth_config(State(state): State<IdentityHttpState>) -> Json<AuthCon
 pub async fn login_with_google(
     State(state): State<IdentityHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Json(payload): Json<GoogleLoginRequest>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
-    let client_key = client_ip_key(&headers);
+    let client_key = format!(
+        "ip:{}",
+        resolve_request_client_ip(client_ip.as_ref().map(|e| &e.0))
+    );
     if let Err(retry_after) = state.login_limiter.check(&client_key) {
         return Err(rate_limit_response(retry_after, request_id));
     }
@@ -685,17 +690,6 @@ fn rate_limit_response(retry_after_secs: u64, request_id: Option<String>) -> Res
         response.headers_mut().insert(header::RETRY_AFTER, value);
     }
     response
-}
-
-fn client_ip_key(headers: &HeaderMap) -> String {
-    let forwarded = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|raw| raw.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    format!("ip:{}", forwarded.unwrap_or("unknown"))
 }
 
 fn parse_address_input(payload: UpsertAddressRequest) -> Result<AddressInput, IdentityError> {

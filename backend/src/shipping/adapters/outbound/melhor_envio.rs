@@ -169,13 +169,16 @@ impl MelhorEnvioShippingAdapter {
         let AuthStrategy::OAuth2 {
             credentials,
             token_store,
-            ..
+            refresh_lock,
         } = &self.auth
         else {
             return Err(ShippingError::Conflict(
                 "Melhor Envio OAuth 2.0 credentials are not configured".into(),
             ));
         };
+
+        // Serialize authorization code exchanges with in-flight token refreshes.
+        let _guard = refresh_lock.lock().await;
 
         let endpoint = format!("{}/oauth/token", self.base_url);
         let payload = json!({

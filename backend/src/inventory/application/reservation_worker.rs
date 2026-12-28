@@ -39,25 +39,6 @@ pub trait ReservationPaymentReconciler: Send + Sync {
     ) -> impl Future<Output = ReconciliationOutcome> + Send;
 }
 
-/// Safe fail-closed reconciler used until Onda 4 connects the verified payment provider adapter.
-/// Never releases stock on local timeout alone (DOM-08).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct FailClosedUnconfiguredReconciler;
-
-impl ReservationPaymentReconciler for FailClosedUnconfiguredReconciler {
-    async fn check_payment_status(
-        &self,
-        _reservation_id: Uuid,
-        _order_id: Uuid,
-    ) -> ReconciliationOutcome {
-        ReconciliationOutcome::UncertainOrPending {
-            reason: "payment provider reconciler not configured; preserving reservation safely"
-                .into(),
-            retry_after_seconds: None,
-        }
-    }
-}
-
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct WorkerTickSummary {
     pub promoted_to_reconciling: usize,
@@ -84,11 +65,6 @@ impl<R: ReservationRepository, P: ReservationPaymentReconciler>
             reconciler,
             batch_size: DEFAULT_WORKER_BATCH_SIZE,
         }
-    }
-
-    pub fn with_batch_size(mut self, batch_size: i64) -> Self {
-        self.batch_size = batch_size.max(1);
-        self
     }
 
     /// Executes one recoverable reconciliation pass against persisted PostgreSQL reservations (DOM-08 / DAT-04).

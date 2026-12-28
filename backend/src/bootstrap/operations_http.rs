@@ -180,7 +180,7 @@ pub async fn run_daily_consistency_check(
          WHERE s.status IN ('SHIPPED', 'DELIVERED')
            AND NOT EXISTS (
                SELECT 1 FROM inventory_movements im
-               WHERE im.reference_id = s.order_id AND im.movement_type = 'SHIPMENT'
+               WHERE im.correlation_id = s.order_id AND im.movement_type = 'SHIPMENT'
            )",
     )
     .fetch_one(&state.db)

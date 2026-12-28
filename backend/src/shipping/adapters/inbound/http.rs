@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{Query, State},
+    extract::{Extension, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -32,6 +32,7 @@ use crate::identity::{
 use crate::shared::{
     problem::{ApiError, ProblemDetails, extract_request_id},
     rate_limit::FixedWindowRateLimiter,
+    security::{ClientIp, resolve_request_client_ip},
 };
 use crate::shipping::{
     adapters::outbound::{
@@ -243,6 +244,7 @@ impl From<CheckoutQuoteRecord> for CheckoutQuoteResponseDto {
 pub async fn estimate_shipping_quote(
     State(state): State<ShippingHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Json(req): Json<EstimateShippingQuoteRequest>,
 ) -> Result<Response, Response> {
@@ -272,7 +274,10 @@ pub async fn estimate_shipping_quote(
                     .into_response());
             }
         }
-        let rate_key = format!("ship_quote:ip:{}", client_ip_key(&headers));
+        let rate_key = format!(
+            "ship_quote:ip:{}",
+            resolve_request_client_ip(client_ip.as_ref().map(|e| &e.0))
+        );
         if let Err(retry_after) = state.quote_limiter.check(&rate_key) {
             return Err(rate_limit_response(retry_after, request_id));
         }
@@ -586,17 +591,6 @@ fn no_store_json<T: Serialize>(body: T) -> Response {
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
-}
-
-fn client_ip_key(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("direct")
-        .to_string()
 }
 
 fn rate_limit_response(retry_after: u64, request_id: Option<String>) -> Response {

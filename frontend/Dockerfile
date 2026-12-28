@@ -13,8 +13,12 @@ FROM caddy:2.10.0-alpine AS runtime
 
 COPY --from=builder /app/dist/ibaretama/browser /srv/www
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY frontend/docker-entrypoint.sh /usr/local/bin/frontend-entrypoint.sh
+RUN chmod +x /usr/local/bin/frontend-entrypoint.sh
 
 EXPOSE 80 443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:80/health/live >/dev/null 2>&1 || exit 1
+  CMD wget -qO- http://127.0.0.1:8081/health >/dev/null 2>&1 || exit 1
+
+ENTRYPOINT ["/usr/local/bin/frontend-entrypoint.sh"]

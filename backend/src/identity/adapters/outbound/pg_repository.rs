@@ -20,10 +20,6 @@ impl PgIdentityRepository {
         Self { pool }
     }
 
-    pub fn pool(&self) -> &PgPool {
-        &self.pool
-    }
-
     /// One-shot bootstrap of the first active ADMIN outside the public HTTP flow (LOG-07 / ADR-006).
     pub async fn bootstrap_first_admin(
         &self,
@@ -376,8 +372,13 @@ impl IdentityRepository for PgIdentityRepository {
             return Ok(current_user);
         }
 
-        // Prevent demoting the sole active ADMIN so administration cannot be locked out.
+        // Prevent write-skew when two active ADMINs are demoted concurrently (same advisory lock as bootstrap_first_admin).
         if current_user.role == Role::Admin && new_role != Role::Admin {
+            sqlx::query("SELECT pg_advisory_xact_lock(719283746501)")
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+
             let other_active_admins: i64 = sqlx::query_scalar(
                 "SELECT COUNT(*)
                  FROM users

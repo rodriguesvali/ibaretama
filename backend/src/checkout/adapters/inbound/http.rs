@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Extension, Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
@@ -46,6 +46,7 @@ use crate::identity::adapters::{
 use crate::shared::{
     problem::{ApiError, ProblemDetails, extract_request_id},
     rate_limit::FixedWindowRateLimiter,
+    security::{ClientIp, resolve_request_client_ip},
 };
 
 /// COM-02 / DAT-05: Dedicated anonymous cart cookie strictly separated from the auth session cookie.
@@ -340,13 +341,21 @@ pub async fn get_cart(
 pub async fn add_cart_item(
     State(state): State<CheckoutHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Json(req): Json<AddCartItemRequest>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
     let now = Utc::now();
-    let owner =
-        resolve_owner_for_mutation(&state, &headers, &session, now, request_id.clone()).await?;
+    let owner = resolve_owner_for_mutation(
+        &state,
+        &headers,
+        client_ip.as_ref().map(|e| &e.0),
+        &session,
+        now,
+        request_id.clone(),
+    )
+    .await?;
 
     let view = state
         .cart_service
@@ -381,14 +390,22 @@ pub async fn add_cart_item(
 pub async fn update_cart_item(
     State(state): State<CheckoutHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Path(product_id): Path<Uuid>,
     Json(req): Json<UpdateCartItemRequest>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
     let now = Utc::now();
-    let owner =
-        resolve_owner_for_mutation(&state, &headers, &session, now, request_id.clone()).await?;
+    let owner = resolve_owner_for_mutation(
+        &state,
+        &headers,
+        client_ip.as_ref().map(|e| &e.0),
+        &session,
+        now,
+        request_id.clone(),
+    )
+    .await?;
 
     let view = state
         .cart_service
@@ -419,14 +436,22 @@ pub async fn update_cart_item(
 pub async fn remove_cart_item(
     State(state): State<CheckoutHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Path(product_id): Path<Uuid>,
     Query(query): Query<ExpectedVersionQuery>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
     let now = Utc::now();
-    let owner =
-        resolve_owner_for_mutation(&state, &headers, &session, now, request_id.clone()).await?;
+    let owner = resolve_owner_for_mutation(
+        &state,
+        &headers,
+        client_ip.as_ref().map(|e| &e.0),
+        &session,
+        now,
+        request_id.clone(),
+    )
+    .await?;
 
     let view = state
         .cart_service
@@ -449,13 +474,21 @@ pub async fn remove_cart_item(
 pub async fn clear_cart(
     State(state): State<CheckoutHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Query(query): Query<ExpectedVersionQuery>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
     let now = Utc::now();
-    let owner =
-        resolve_owner_for_mutation(&state, &headers, &session, now, request_id.clone()).await?;
+    let owner = resolve_owner_for_mutation(
+        &state,
+        &headers,
+        client_ip.as_ref().map(|e| &e.0),
+        &session,
+        now,
+        request_id.clone(),
+    )
+    .await?;
 
     let view = state
         .cart_service
@@ -480,13 +513,21 @@ pub async fn clear_cart(
 pub async fn accept_cart_divergences(
     State(state): State<CheckoutHttpState>,
     headers: HeaderMap,
+    client_ip: Option<Extension<ClientIp>>,
     session: Session,
     Json(req): Json<AcceptDivergencesRequest>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
     let now = Utc::now();
-    let owner =
-        resolve_owner_for_mutation(&state, &headers, &session, now, request_id.clone()).await?;
+    let owner = resolve_owner_for_mutation(
+        &state,
+        &headers,
+        client_ip.as_ref().map(|e| &e.0),
+        &session,
+        now,
+        request_id.clone(),
+    )
+    .await?;
 
     let view = state
         .cart_service
@@ -534,6 +575,7 @@ async fn resolve_owner_for_read(
 async fn resolve_owner_for_mutation(
     state: &CheckoutHttpState,
     headers: &HeaderMap,
+    client_ip: Option<&ClientIp>,
     session: &Session,
     now: DateTime<Utc>,
     request_id: Option<String>,
@@ -566,7 +608,7 @@ async fn resolve_owner_for_mutation(
         }
     }
 
-    let rate_key = format!("cart:ip:{}", client_ip_key(headers));
+    let rate_key = format!("cart:ip:{}", resolve_request_client_ip(client_ip));
     if let Err(retry_after) = state.mutation_limiter.check(&rate_key) {
         return Err(rate_limit_response(retry_after, request_id));
     }
@@ -575,17 +617,6 @@ async fn resolve_owner_for_mutation(
         Some(raw) => CartOwner::AnonymousTokenHash(hash_anonymous_token(&raw)),
         None => CartOwner::AnonymousNew,
     })
-}
-
-fn client_ip_key(headers: &HeaderMap) -> String {
-    headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("direct")
-        .to_string()
 }
 
 fn rate_limit_response(retry_after: u64, request_id: Option<String>) -> Response {

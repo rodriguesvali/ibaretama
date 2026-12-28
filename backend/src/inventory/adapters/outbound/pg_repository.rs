@@ -278,47 +278,79 @@ impl InventoryRepository for PgInventoryRepository {
                     reason,
                 } => {
                     // Canonical lock order (DAT-02): lock stock_reservations + reservation_items
-                    // BEFORE products/inventories to match consume_on_verified_payment/release_reservation
-                    // and eliminate cross-table deadlock cycles.
-                    if let Some(res_id) = reservation_id {
-                        if *pool != CommittedPool::Reserved {
-                            return Err(InventoryError::InvalidInput(
-                                "reservation_id can only be paired with RESERVED committed pool"
-                                    .into(),
-                            ));
-                        }
-                        let res_row = sqlx::query(
-                            "SELECT r.status::text AS status, ri.quantity, ri.deficit_qty
-                             FROM stock_reservations r
-                             INNER JOIN reservation_items ri ON ri.reservation_id = r.id
-                             WHERE r.id = $1 AND ri.product_id = $2
-                             FOR UPDATE",
-                        )
-                        .bind(res_id)
-                        .bind(*product_id)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(db_err)?
-                        .ok_or_else(|| {
-                            InventoryError::NotFound(
-                                "reservation item not found for product".into(),
+                    // (or orders for SOLD pool) BEFORE products/inventories to match
+                    // consume_on_verified_payment/release_reservation/cancel_paid_order_pre_dispatch.
+                    match pool {
+                        CommittedPool::Reserved => {
+                            let Some(res_id) = *reservation_id else {
+                                return Err(InventoryError::InvalidInput(
+                                    "reservation_id is required when committed_pool is RESERVED (LOG-06)"
+                                        .into(),
+                                ));
+                            };
+                            let res_row = sqlx::query(
+                                "SELECT r.status::text AS status, ri.quantity, ri.deficit_qty
+                                 FROM stock_reservations r
+                                 INNER JOIN reservation_items ri ON ri.reservation_id = r.id
+                                 WHERE r.id = $1 AND ri.product_id = $2
+                                 FOR UPDATE",
                             )
-                        })?;
+                            .bind(res_id)
+                            .bind(*product_id)
+                            .fetch_optional(&mut *tx)
+                            .await
+                            .map_err(db_err)?
+                            .ok_or_else(|| {
+                                InventoryError::NotFound(
+                                    "reservation item not found for product".into(),
+                                )
+                            })?;
 
-                        let res_status: String = res_row.try_get("status").map_err(db_err)?;
-                        if res_status != "ACTIVE" && res_status != "RECONCILING" {
-                            return Err(InventoryError::Conflict(
-                                "cannot record reserved committed loss on a finalized reservation"
-                                    .into(),
-                            ));
+                            let res_status: String = res_row.try_get("status").map_err(db_err)?;
+                            if res_status != "ACTIVE" && res_status != "RECONCILING" {
+                                return Err(InventoryError::Conflict(
+                                    "cannot record reserved committed loss on a finalized reservation"
+                                        .into(),
+                                ));
+                            }
+                            let item_qty: i32 = res_row.try_get("quantity").map_err(db_err)?;
+                            let item_deficit: i32 =
+                                res_row.try_get("deficit_qty").map_err(db_err)?;
+                            if item_qty - item_deficit < *quantity {
+                                return Err(InventoryError::Conflict(
+                                    "committed loss quantity exceeds non-deficit reserved item quantity"
+                                        .into(),
+                                ));
+                            }
                         }
-                        let item_qty: i32 = res_row.try_get("quantity").map_err(db_err)?;
-                        let item_deficit: i32 = res_row.try_get("deficit_qty").map_err(db_err)?;
-                        if item_qty - item_deficit < *quantity {
-                            return Err(InventoryError::Conflict(
-                                "committed loss quantity exceeds non-deficit reserved item quantity"
-                                    .into(),
-                            ));
+                        CommittedPool::Sold => {
+                            if reservation_id.is_some() {
+                                return Err(InventoryError::InvalidInput(
+                                    "reservation_id can only be paired with RESERVED committed pool"
+                                        .into(),
+                                ));
+                            }
+                            let Some(ord_id) = *order_id else {
+                                return Err(InventoryError::InvalidInput(
+                                    "order_id is required when committed_pool is SOLD (LOG-06)"
+                                        .into(),
+                                ));
+                            };
+                            let ord_status: Option<String> = sqlx::query_scalar(
+                                "SELECT status::text FROM orders WHERE id = $1 FOR UPDATE",
+                            )
+                            .bind(ord_id)
+                            .fetch_optional(&mut *tx)
+                            .await
+                            .map_err(db_err)?;
+                            let Some(ord_status) = ord_status else {
+                                return Err(InventoryError::NotFound("order not found".into()));
+                            };
+                            if ord_status != "PAID" && ord_status != "PREPARING" {
+                                return Err(InventoryError::Conflict(format!(
+                                    "cannot record sold committed loss for order in status {ord_status}"
+                                )));
+                            }
                         }
                     }
 

@@ -50,12 +50,6 @@ pub struct MelhorEnvioConfig {
     pub user_agent: String,
 }
 
-impl MelhorEnvioConfig {
-    pub fn has_oauth_credentials(&self) -> bool {
-        self.client_id.is_some() && self.client_secret.is_some() && self.redirect_uri.is_some()
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShippingConfig {
     pub origin_postal_code: String,

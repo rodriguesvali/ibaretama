@@ -460,14 +460,25 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
                 url_encode_minimal(&begin),
                 url_encode_minimal(&end)
             );
-            if let Ok(Some(val)) = self.fetch_json(&url).await
-                && let Some(arr) = val["data"].as_array().or_else(|| val["results"].as_array())
-                && !arr.is_empty()
-            {
-                return Ok(combine_verdicts(
-                    arr.iter().map(|o| parse_order_verdict(o, Some(&ext_ref))),
-                    &ext_ref,
-                ));
+            match self.fetch_json(&url).await {
+                Ok(Some(val)) => {
+                    if let Some(arr) = val["data"].as_array().or_else(|| val["results"].as_array())
+                        && !arr.is_empty()
+                    {
+                        return Ok(combine_verdicts(
+                            arr.iter().map(|o| parse_order_verdict(o, Some(&ext_ref))),
+                            &ext_ref,
+                        ));
+                    }
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    return Ok(OfficialPaymentVerdict::Uncertain {
+                        reason: format!(
+                            "orders lookup failed in Orders mode (refusing fallback): {err}"
+                        ),
+                    });
+                }
             }
         }
 
@@ -572,7 +583,7 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
             .or_else(|| parsed["id"].as_u64().map(|n| n.to_string()));
         let provider_status = parsed["status"]
             .as_str()
-            .unwrap_or("approved")
+            .unwrap_or("unknown")
             .trim()
             .to_ascii_lowercase();
         let amount = parse_decimal_field(&parsed["amount"])
