@@ -149,6 +149,7 @@ impl RefundService {
                         }
                     }
                     OfficialPaymentVerdict::Pending { .. }
+                    | OfficialPaymentVerdict::ClosedCheckout { .. }
                     | OfficialPaymentVerdict::Uncertain { .. } => {
                         // Fall through to open blocking CANCELLATION_REQUESTED incident WITHOUT releasing reservation!
                     }
@@ -262,6 +263,11 @@ impl RefundService {
                     return Err(PaymentError::Conflict(format!(
                         "Pagamento ainda esta em andamento no provedor ({provider_status}); nao e seguro cancelar/liberar estoque."
                     )));
+                }
+                OfficialPaymentVerdict::ClosedCheckout { .. } => {
+                    return Err(PaymentError::Conflict(
+                        "A sessão encontrada ainda precisa ser conciliada com a tentativa do pedido.".into(),
+                    ));
                 }
                 OfficialPaymentVerdict::Uncertain { reason } => {
                     return Err(PaymentError::Conflict(format!(
@@ -431,7 +437,7 @@ impl RefundService {
                         return self
                             .refund_repo
                             .mark_refund_confirmed(
-                                refund_id,
+                                claimed.execution,
                                 &matched.provider_refund_id,
                                 &matched.status,
                                 admin_actor_id,
@@ -444,7 +450,7 @@ impl RefundService {
                         return self
                             .refund_repo
                             .mark_refund_unknown(
-                                refund_id,
+                                claimed.execution,
                                 "A consulta não confirmou o resultado da tentativa anterior de estorno.",
                                 now,
                             )
@@ -455,7 +461,7 @@ impl RefundService {
                     return self
                         .refund_repo
                         .mark_refund_unknown(
-                            refund_id,
+                            claimed.execution,
                             &format!(
                                 "Falha ao conciliar estornos existentes no provedor antes de reenviar: {err}"
                             ),
@@ -487,7 +493,7 @@ impl RefundService {
             }) => {
                 self.refund_repo
                     .mark_refund_confirmed(
-                        refund_id,
+                        claimed.execution,
                         &provider_refund_id,
                         &provider_status,
                         admin_actor_id,
@@ -498,17 +504,17 @@ impl RefundService {
             }
             Ok(ProviderRefundVerdict::Failed { reason }) => {
                 self.refund_repo
-                    .mark_refund_failed(refund_id, &reason, now)
+                    .mark_refund_failed(claimed.execution, &reason, now)
                     .await
             }
             Ok(ProviderRefundVerdict::Uncertain { reason }) => {
                 self.refund_repo
-                    .mark_refund_unknown(refund_id, &reason, now)
+                    .mark_refund_unknown(claimed.execution, &reason, now)
                     .await
             }
             Err(err) => {
                 self.refund_repo
-                    .mark_refund_unknown(refund_id, &err.to_string(), now)
+                    .mark_refund_unknown(claimed.execution, &err.to_string(), now)
                     .await
             }
         }

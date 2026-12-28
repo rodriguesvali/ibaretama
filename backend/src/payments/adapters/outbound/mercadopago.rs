@@ -719,12 +719,14 @@ fn parse_payment_verdict(p: &Value) -> OfficialPaymentVerdict {
                 provider_status_detail: status_detail,
             }
         }
-        "rejected" | "cancelled" | "expired" => OfficialPaymentVerdict::DefinitivelyFailed {
-            provider_payment_id: payment_id,
-            external_reference: ext_ref,
-            provider_status: status,
-            provider_status_detail: status_detail,
-        },
+        "rejected" | "canceled" | "cancelled" | "expired" => {
+            OfficialPaymentVerdict::DefinitivelyFailed {
+                provider_payment_id: payment_id,
+                external_reference: ext_ref,
+                provider_status: status,
+                provider_status_detail: status_detail,
+            }
+        }
         other => OfficialPaymentVerdict::Uncertain {
             reason: format!("unmapped MP payment status '{other}'"),
         },
@@ -740,12 +742,49 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
         .unwrap_or_default()
         .to_string();
 
-    // If order contains nested transactions.payments[], inspect them first
-    if let Some(payments) = order["transactions"]["payments"].as_array()
+    let order_id = order["id"].as_str().map(|s| s.trim().to_string());
+    let status = order["status"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let status_detail = order["status_detail"]
+        .as_str()
+        .map(|s| s.trim().to_string());
+
+    let closed_checkout = || {
+        let provider_order_id = order_id.as_ref().filter(|id| !id.is_empty())?;
+        if ext_ref.is_empty() || !matches!(status.as_str(), "canceled" | "cancelled" | "expired") {
+            return None;
+        }
+        Some(OfficialPaymentVerdict::ClosedCheckout {
+            provider_order_id: provider_order_id.clone(),
+            external_reference: ext_ref.clone(),
+            provider_status: status.clone(),
+            provider_status_detail: status_detail.clone(),
+        })
+    };
+
+    let transactions = &order["transactions"];
+    let payments = &transactions["payments"];
+    if (!transactions.is_null() && !transactions.is_object())
+        || (!payments.is_null() && !payments.is_array())
+    {
+        return OfficialPaymentVerdict::Uncertain {
+            reason: "invalid payments in Mercado Pago order".into(),
+        };
+    }
+    if let Some(payments) = payments.as_array()
         && !payments.is_empty()
     {
         let mut mapped = Vec::with_capacity(payments.len());
         for pay in payments {
+            if !pay.is_object() {
+                mapped.push(OfficialPaymentVerdict::Uncertain {
+                    reason: "invalid payment in Mercado Pago order".into(),
+                });
+                continue;
+            }
             let mut p = pay.clone();
             if p.get("external_reference").is_none() {
                 p["external_reference"] = json!(&ext_ref);
@@ -766,18 +805,22 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
             }
             mapped.push(parse_payment_verdict(&p));
         }
-        return combine_verdicts(mapped.into_iter(), &ext_ref);
+        let verdict = combine_verdicts(mapped.into_iter(), &ext_ref);
+        return match verdict {
+            OfficialPaymentVerdict::DefinitivelyFailed { .. } => {
+                closed_checkout().unwrap_or_else(|| OfficialPaymentVerdict::Uncertain {
+                    reason:
+                        "rejected payments do not establish that the checkout session is closed"
+                            .into(),
+                })
+            }
+            verdict => verdict,
+        };
+    }
+    if let Some(closed) = closed_checkout() {
+        return closed;
     }
 
-    let order_id = order["id"].as_str().map(|s| s.trim().to_string());
-    let status = order["status"]
-        .as_str()
-        .unwrap_or_default()
-        .trim()
-        .to_ascii_lowercase();
-    let status_detail = order["status_detail"]
-        .as_str()
-        .map(|s| s.trim().to_string());
     let currency = order["currency"]
         .as_str()
         .unwrap_or("BRL")
@@ -808,14 +851,12 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
                 provider_status_detail: status_detail,
             }
         }
-        "canceled" | "cancelled" | "expired" | "failed" | "rejected" => {
-            OfficialPaymentVerdict::DefinitivelyFailed {
-                provider_payment_id: order_id,
-                external_reference: ext_ref,
-                provider_status: status,
-                provider_status_detail: status_detail,
-            }
-        }
+        "failed" | "rejected" => OfficialPaymentVerdict::DefinitivelyFailed {
+            provider_payment_id: order_id,
+            external_reference: ext_ref,
+            provider_status: status,
+            provider_status_detail: status_detail,
+        },
         other => OfficialPaymentVerdict::Uncertain {
             reason: format!("unmapped MP order status '{other}'"),
         },
@@ -823,7 +864,7 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
 }
 
 /// COM-07 / COM-08 precedence across multiple provider records for the same external_reference:
-/// Approved > Pending > Uncertain > DefinitivelyFailed (never release stock if any record is approved/pending/uncertain!).
+/// Approved, pending and uncertain records take precedence over terminal outcomes.
 fn combine_verdicts(
     verdicts: impl Iterator<Item = OfficialPaymentVerdict>,
     ext_ref: &str,
@@ -845,7 +886,8 @@ fn combine_verdicts(
                     uncertain = Some(v);
                 }
             }
-            OfficialPaymentVerdict::DefinitivelyFailed { .. } => {
+            OfficialPaymentVerdict::DefinitivelyFailed { .. }
+            | OfficialPaymentVerdict::ClosedCheckout { .. } => {
                 if failed.is_none() {
                     failed = Some(v);
                 }

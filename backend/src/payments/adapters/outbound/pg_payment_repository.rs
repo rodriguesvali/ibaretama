@@ -527,6 +527,12 @@ impl PgPaymentRepository {
                 provider_status,
                 provider_status_detail,
                 ..
+            }
+            | OfficialPaymentVerdict::ClosedCheckout {
+                external_reference,
+                provider_status,
+                provider_status_detail,
+                ..
             } => {
                 if !allow_cancel_unpaid {
                     return Ok(VerdictApplyOutcome::StillPendingNoChange);

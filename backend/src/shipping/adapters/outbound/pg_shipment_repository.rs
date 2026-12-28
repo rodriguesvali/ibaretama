@@ -809,16 +809,16 @@ impl PgShipmentRepository {
         })
     }
 
-    pub async fn claim_label_purchase(
+    pub async fn claim_provider_cart_creation(
         &self,
         shipment_id: Uuid,
         now: DateTime<Utc>,
     ) -> Result<(), ShippingError> {
         let claimed = sqlx::query(
-            "UPDATE shipments SET label_purchase_started_at = $2
+            "UPDATE shipments SET label_cart_creation_claimed_at = $2
              WHERE id = $1 AND status = 'LABEL_PENDING'
                AND provider_cart_id IS NULL
-               AND (label_purchase_started_at IS NULL OR label_purchase_started_at <= $2 - INTERVAL '5 minutes')",
+               AND (label_cart_creation_claimed_at IS NULL OR label_cart_creation_claimed_at <= $2 - INTERVAL '5 minutes')",
         )
         .bind(shipment_id)
         .bind(now)
@@ -827,21 +827,21 @@ impl PgShipmentRepository {
         .map_err(|err| ShippingError::Internal(err.to_string()))?;
         if claimed.rows_affected() != 1 {
             return Err(ShippingError::Conflict(
-                "A compra da etiqueta já foi iniciada.".into(),
+                "A criação do carrinho da etiqueta já está em andamento.".into(),
             ));
         }
         Ok(())
     }
 
-    pub async fn release_unstarted_label_purchase(
+    pub async fn release_provider_cart_creation(
         &self,
         shipment_id: Uuid,
         started_at: DateTime<Utc>,
     ) -> Result<(), ShippingError> {
         sqlx::query(
-            "UPDATE shipments SET label_purchase_started_at = NULL
+            "UPDATE shipments SET label_cart_creation_claimed_at = NULL
              WHERE id = $1 AND status = 'LABEL_PENDING' AND provider_cart_id IS NULL
-               AND label_purchase_started_at = $2",
+               AND label_cart_creation_claimed_at = $2",
         )
         .bind(shipment_id)
         .bind(started_at)
@@ -864,9 +864,10 @@ impl PgShipmentRepository {
              SET provider_cart_id = $2,
                  provider_protocol = COALESCE($3, provider_protocol),
                  actual_label_cost = COALESCE($4, actual_label_cost),
-                 updated_at = $5
+                 updated_at = $5,
+                 label_cart_creation_claimed_at = NULL
              WHERE id = $1 AND status = 'LABEL_PENDING' AND provider_cart_id IS NULL
-               AND label_purchase_started_at = $5",
+               AND label_cart_creation_claimed_at = $5",
         )
         .bind(shipment_id)
         .bind(provider_cart_id)
@@ -882,6 +883,28 @@ impl PgShipmentRepository {
             ));
         }
         Ok(())
+    }
+
+    /// A persisted cart can be checked out once. After this transition, retries reconcile it.
+    pub async fn try_start_label_purchase(
+        &self,
+        shipment_id: Uuid,
+        provider_cart_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ShippingError> {
+        let updated = sqlx::query(
+            "UPDATE shipments SET label_purchase_started_at = $3, updated_at = $3
+             WHERE id = $1 AND provider_cart_id = $2 AND status = 'LABEL_PENDING'
+               AND label_purchase_started_at IS NULL",
+        )
+        .bind(shipment_id)
+        .bind(provider_cart_id)
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .map_err(|err| ShippingError::Internal(err.to_string()))?;
+
+        Ok(updated.rows_affected() == 1)
     }
 
     #[allow(clippy::too_many_arguments)]

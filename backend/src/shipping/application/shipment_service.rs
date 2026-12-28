@@ -8,7 +8,7 @@ use crate::shipping::{
         AdminOrderListItem, PgShipmentRepository, PrepareShipmentInput, ShipmentRecord,
     },
     application::fulfillment_ports::{
-        CreateProviderLabelRequest, SharedShippingFulfillmentProvider,
+        CreateProviderLabelRequest, ProviderLabelResult, SharedShippingFulfillmentProvider,
     },
     domain::{
         ShippingError,
@@ -136,12 +136,8 @@ impl ShipmentService {
             .await
     }
 
-    /// LOG-04 / LOG-05: Idempotent label purchase / timeout reconciliation / reprint!
-    /// - If already `LABEL_READY`/`SHIPPED`/`DELIVERED`: returns existing `label_url` without buying again!
-    /// - If `CANCELLED`: strictly rejected (never print or reuse cancelled label!).
-    /// - If `LABEL_PENDING` with an existing `provider_cart_id` (e.g. previous timeout!):
-    ///   queries `GET /api/v2/me/orders/{id}` FIRST to avoid duplicate purchase; if already released,
-    ///   only fetches print URL without calling checkout again!
+    /// Reuses a persisted cart until its first purchase starts. Later requests reconcile
+    /// the remote state and print the label once the provider confirms purchase.
     pub async fn purchase_or_reprint_label(
         &self,
         shipment_id: Uuid,
@@ -159,35 +155,11 @@ impl ShipmentService {
             return Ok(prep.shipment);
         }
 
-        // 1. Ensure we have a provider_cart_id (only call POST /api/v2/me/cart once!)
         let provider_cart_id = match prep.shipment.provider_cart_id.clone() {
-            Some(existing_id) => {
-                // Reconcile prior timeout/uncertain attempt before touching wallet checkout!
-                let status = self.provider.get_order_status(&existing_id).await?;
-                if status.is_purchased_or_released {
-                    let print_url = self.provider.print_existing_label(&existing_id).await?;
-                    return self
-                        .repository
-                        .mark_label_ready(
-                            shipment_id,
-                            &existing_id,
-                            prep.shipment.provider_protocol.as_deref(),
-                            status.tracking_code.as_deref(),
-                            &print_url,
-                            status.actual_price,
-                            actor_id,
-                            request_id,
-                            now,
-                        )
-                        .await;
-                }
-                return Err(ShippingError::Conflict(
-                    "A compra da etiqueta está em conciliação com a transportadora.".into(),
-                ));
-            }
+            Some(existing_id) => existing_id,
             None => {
                 self.repository
-                    .claim_label_purchase(shipment_id, now)
+                    .claim_provider_cart_creation(shipment_id, now)
                     .await?;
                 let cart_entry = self
                     .provider
@@ -211,7 +183,7 @@ impl ShipmentService {
                     Err(error) => {
                         // The cart operation does not purchase a label.
                         self.repository
-                            .release_unstarted_label_purchase(shipment_id, now)
+                            .release_provider_cart_creation(shipment_id, now)
                             .await?;
                         return Err(error);
                     }
@@ -225,15 +197,41 @@ impl ShipmentService {
                         now,
                     )
                     .await?;
+                // Cart creation can reveal a cost change that requires approval before purchase.
+                self.repository
+                    .prepare_durable_label_intent(shipment_id, now)
+                    .await?;
                 cart_entry.provider_cart_id
             }
         };
 
-        // 2. Checkout + generate + print strictly outside DB locks
-        let label = self
-            .provider
-            .checkout_and_generate_label(&provider_cart_id)
-            .await?;
+        let label = if self
+            .repository
+            .try_start_label_purchase(shipment_id, &provider_cart_id, now)
+            .await?
+        {
+            self.provider
+                .checkout_and_generate_label(&provider_cart_id)
+                .await?
+        } else {
+            let status = self.provider.get_order_status(&provider_cart_id).await?;
+            if !status.is_purchased_or_released {
+                return Err(ShippingError::Conflict(
+                    "A compra da etiqueta está em conciliação com a transportadora.".into(),
+                ));
+            }
+            let label_url = self
+                .provider
+                .print_existing_label(&provider_cart_id)
+                .await?;
+            ProviderLabelResult {
+                provider_cart_id,
+                provider_protocol: prep.shipment.provider_protocol,
+                tracking_code: status.tracking_code,
+                label_url,
+                actual_price: status.actual_price,
+            }
+        };
 
         self.repository
             .mark_label_ready(

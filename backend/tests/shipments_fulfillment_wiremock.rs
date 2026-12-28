@@ -201,6 +201,15 @@ async fn seed_paid_order_with_sold_stock(
 async fn fulfillment_enforces_compliance_docs_log06_blocks_timeout_reconcile_reprint_single_handoff_and_tracking(
     pool: PgPool,
 ) {
+    verify_label_lifecycle(pool, false).await;
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn shipment_label_resumes_from_a_saved_unpurchased_cart(pool: PgPool) {
+    verify_label_lifecycle(pool, true).await;
+}
+
+async fn verify_label_lifecycle(pool: PgPool, resume_from_saved_cart: bool) {
     PostgresStore::new(pool.clone()).migrate().await.unwrap();
     let mock_server = MockServer::start().await;
 
@@ -362,10 +371,33 @@ async fn fulfillment_enforces_compliance_docs_log06_blocks_timeout_reconcile_rep
         .unwrap();
     assert_eq!(doc_resp.status(), StatusCode::CREATED);
 
-    // 3. LOG-04 timeout reconciliation test:
-    //    - POST /api/v2/me/cart succeeds ONCE returning me-cart-001
-    //    - POST /api/v2/me/shipment/checkout fails with 504 on first attempt (ambiguous timeout!)
-    //    - On retry, GET /api/v2/me/orders/me-cart-001 reveals it was ALREADY released -> skips checkout & only calls print!
+    if resume_from_saved_cart {
+        use ibaretama::shipping::adapters::outbound::pg_shipment_repository::PgShipmentRepository;
+        let repository = PgShipmentRepository::new(pool.clone());
+        let now = chrono::Utc::now();
+        repository
+            .prepare_durable_label_intent(shipment_id, now)
+            .await
+            .unwrap();
+        repository
+            .claim_provider_cart_creation(shipment_id, now)
+            .await
+            .unwrap();
+        repository
+            .persist_provider_cart_id(
+                shipment_id,
+                "me-cart-001",
+                Some("ORD-ME-001"),
+                Some(rust_decimal::Decimal::new(2350, 2)),
+                now,
+            )
+            .await
+            .unwrap();
+        // Simulate a restart after saving the cart and before starting the debit.
+    }
+
+    // A 504 during checkout leaves a pending purchase. A subsequent status query can
+    // time out as well. Only official confirmation lets the service reprint it.
     Mock::given(method("POST"))
         .and(path("/api/v2/me/cart"))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({
@@ -373,7 +405,7 @@ async fn fulfillment_enforces_compliance_docs_log06_blocks_timeout_reconcile_rep
             "protocol": "ORD-ME-001",
             "price": 23.50
         })))
-        .expect(1)
+        .expect(if resume_from_saved_cart { 0 } else { 1 })
         .mount(&mock_server)
         .await;
 
@@ -423,9 +455,18 @@ async fn fulfillment_enforces_compliance_docs_log06_blocks_timeout_reconcile_rep
             .body(Body::empty())
             .unwrap()
     };
-    for _ in 0..2 {
-        let response = app.clone().oneshot(label_request()).await.unwrap();
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    if resume_from_saved_cart {
+        let (first, second) = tokio::join!(
+            app.clone().oneshot(label_request()),
+            app.clone().oneshot(label_request()),
+        );
+        assert_eq!(first.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(second.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+    } else {
+        for _ in 0..2 {
+            let response = app.clone().oneshot(label_request()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
     }
 
     let recovered_label = app

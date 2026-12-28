@@ -477,18 +477,13 @@ impl ReservationPaymentReconciler for PaymentReservationReconciler {
                 }
             }
             Ok(
-                ref verdict @ OfficialPaymentVerdict::DefinitivelyFailed {
-                    provider_payment_id: Some(ref provider_id),
+                ref verdict @ OfficialPaymentVerdict::ClosedCheckout {
+                    ref provider_order_id,
                     ref external_reference,
-                    ref provider_status,
                     ..
                 },
-            ) if known_order == Some(provider_id.as_str())
-                && external_reference == &order_id.to_string()
-                && matches!(
-                    provider_status.as_str(),
-                    "canceled" | "cancelled" | "expired"
-                ) =>
+            ) if known_order == Some(provider_order_id.as_str())
+                && external_reference == &order_id.to_string() =>
             {
                 match self
                     .payment_service
@@ -524,7 +519,8 @@ impl ReservationPaymentReconciler for PaymentReservationReconciler {
                     retry_after_seconds: None,
                 }
             }
-            Ok(OfficialPaymentVerdict::DefinitivelyFailed { .. }) => {
+            Ok(OfficialPaymentVerdict::DefinitivelyFailed { .. })
+            | Ok(OfficialPaymentVerdict::ClosedCheckout { .. }) => {
                 ReconciliationOutcome::UncertainOrPending {
                     reason:
                         "A resposta não comprova o encerramento de todas as tentativas de pagamento"

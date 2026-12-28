@@ -195,6 +195,7 @@ Atualizar PRODUCT.md quando requisitos forem aprovados; ARCHITECTURE.md quando d
 ### Verificação das correções da revisão técnica
 
 - COM-08 e LOG-04. Testar timeout de criação de sessão ou compra de etiqueta, consulta indisponível e retomada após falha. Enquanto a conciliação estiver inconclusiva, manter a tentativa anterior e a reserva associada ao pagamento. Certificar os estados definitivos e o procedimento de tratamento de pendências na homologação FIN-04.
+- COM-08, COM-09 e LOG-04. Cobrir sessão Orders encerrada com transações aninhadas, aprovação tardia após liberação, retorno de execução de estorno substituída e reinício entre a criação do carrinho de frete e o débito. Se o débito já tiver sido iniciado, a retomada exige conciliação.
 - COM-03 e LOG-03. Validar alteração do endereço ou da elegibilidade após a cotação e troca do serviço de frete com respostas fora de ordem. O aceite exige uma cotação válida para o destino atual.
 - LOG-09. Conferir resumo e CSV com mais de 500 pedidos. Medir custos apenas com o valor registrado no pedido. Custos históricos ausentes permanecem desconhecidos.
 - ADR-028. Publicar as imagens de frontend e backend do mesmo release. O backend inclui o HTML produzido pelo build Angular, com os nomes dos arquivos JS e CSS daquele release. Verificar abertura direta e recarga de links públicos no Caddy.

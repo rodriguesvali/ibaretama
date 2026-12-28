@@ -85,8 +85,15 @@ pub struct OrderPostSaleSummary {
     pub disputes: Vec<PaymentDisputeRecord>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct RefundExecution {
+    refund_id: Uuid,
+    token: Uuid,
+}
+
 #[derive(Debug, Clone)]
 pub struct ClaimedRefundForExecution {
+    pub execution: RefundExecution,
     pub refund: RefundRequestRecord,
     pub requested_amount_dec: Decimal,
     pub captured_amount_dec: Decimal,
@@ -1165,7 +1172,8 @@ impl PgRefundRepository {
         Ok(record)
     }
 
-    /// Atomically transitions AUTHORIZED | UNKNOWN | FAILED -> PROCESSING so network calls happen strictly outside DB locks.
+    /// Claims a refund for execution or takes over an interrupted attempt.
+    /// Every claim replaces the token used to persist the result.
     pub async fn claim_refund_for_execution(
         &self,
         refund_id: Uuid,
@@ -1253,11 +1261,16 @@ impl PgRefundRepository {
             )?;
         }
 
+        let execution = RefundExecution {
+            refund_id,
+            token: Uuid::new_v4(),
+        };
         let updated = sqlx::query(
             "UPDATE refund_requests
              SET status = 'PROCESSING',
                  last_error = NULL,
-                 updated_at = $2
+                 updated_at = $2,
+                 execution_token = $3
              WHERE id = $1
              RETURNING id, order_id, payment_effect_id, provider_code, provider_payment_id,
                        idempotency_key, currency, requested_amount, captured_amount,
@@ -1267,6 +1280,7 @@ impl PgRefundRepository {
         )
         .bind(refund_id)
         .bind(now)
+        .bind(execution.token)
         .fetch_one(&mut *tx)
         .await
         .map_err(db_err)?;
@@ -1275,6 +1289,7 @@ impl PgRefundRepository {
         tx.commit().await.map_err(db_err)?;
 
         Ok(ClaimedRefundForExecution {
+            execution,
             refund,
             requested_amount_dec: requested_amount,
             captured_amount_dec: captured_amount,
@@ -1303,13 +1318,14 @@ impl PgRefundRepository {
     #[allow(clippy::too_many_arguments)]
     pub async fn mark_refund_confirmed(
         &self,
-        refund_id: Uuid,
+        execution: RefundExecution,
         provider_refund_id: &str,
         provider_status: &str,
         actor_id: Uuid,
         request_id: Option<String>,
         now: DateTime<Utc>,
     ) -> Result<RefundRequestRecord, PaymentError> {
+        let refund_id = execution.refund_id;
         let mut tx = self.pool.begin().await.map_err(db_err)?;
 
         let updated = sqlx::query(
@@ -1319,8 +1335,9 @@ impl PgRefundRepository {
                  provider_status = $3,
                  last_error = NULL,
                  confirmed_at = $4,
-                 updated_at = $4
-             WHERE id = $1
+                 updated_at = $4,
+                 execution_token = NULL
+             WHERE id = $1 AND status = 'PROCESSING' AND execution_token = $5
              RETURNING id, order_id, payment_effect_id, provider_code, provider_payment_id,
                        idempotency_key, currency, requested_amount, captured_amount,
                        status::text AS status, reason, requested_by, authorized_by, authorized_at,
@@ -1331,9 +1348,13 @@ impl PgRefundRepository {
         .bind(provider_refund_id)
         .bind(provider_status)
         .bind(now)
-        .fetch_one(&mut *tx)
+        .bind(execution.token)
+        .fetch_optional(&mut *tx)
         .await
-        .map_err(db_err)?;
+        .map_err(db_err)?
+        .ok_or_else(|| {
+            PaymentError::Conflict("A execução do estorno foi substituída ou já terminou.".into())
+        })?;
 
         let record = map_refund_row(&updated)?;
 
@@ -1403,16 +1424,18 @@ impl PgRefundRepository {
 
     pub async fn mark_refund_failed(
         &self,
-        refund_id: Uuid,
+        execution: RefundExecution,
         reason: &str,
         now: DateTime<Utc>,
     ) -> Result<RefundRequestRecord, PaymentError> {
+        let refund_id = execution.refund_id;
         let updated = sqlx::query(
             "UPDATE refund_requests
              SET status = 'FAILED',
                  last_error = $2,
-                 updated_at = $3
-             WHERE id = $1
+                 updated_at = $3,
+                 execution_token = NULL
+             WHERE id = $1 AND status = 'PROCESSING' AND execution_token = $4
              RETURNING id, order_id, payment_effect_id, provider_code, provider_payment_id,
                        idempotency_key, currency, requested_amount, captured_amount,
                        status::text AS status, reason, requested_by, authorized_by, authorized_at,
@@ -1422,27 +1445,33 @@ impl PgRefundRepository {
         .bind(refund_id)
         .bind(reason)
         .bind(now)
-        .fetch_one(&self.pool)
+        .bind(execution.token)
+        .fetch_optional(&self.pool)
         .await
-        .map_err(db_err)?;
+        .map_err(db_err)?
+        .ok_or_else(|| {
+            PaymentError::Conflict("A execução do estorno foi substituída ou já terminou.".into())
+        })?;
 
         map_refund_row(&updated)
     }
 
     pub async fn mark_refund_unknown(
         &self,
-        refund_id: Uuid,
+        execution: RefundExecution,
         reason: &str,
         now: DateTime<Utc>,
     ) -> Result<RefundRequestRecord, PaymentError> {
+        let refund_id = execution.refund_id;
         let mut tx = self.pool.begin().await.map_err(db_err)?;
 
         let updated = sqlx::query(
             "UPDATE refund_requests
              SET status = 'UNKNOWN',
                  last_error = $2,
-                 updated_at = $3
-             WHERE id = $1
+                 updated_at = $3,
+                 execution_token = NULL
+             WHERE id = $1 AND status = 'PROCESSING' AND execution_token = $4
              RETURNING id, order_id, payment_effect_id, provider_code, provider_payment_id,
                        idempotency_key, currency, requested_amount, captured_amount,
                        status::text AS status, reason, requested_by, authorized_by, authorized_at,
@@ -1452,9 +1481,13 @@ impl PgRefundRepository {
         .bind(refund_id)
         .bind(reason)
         .bind(now)
-        .fetch_one(&mut *tx)
+        .bind(execution.token)
+        .fetch_optional(&mut *tx)
         .await
-        .map_err(db_err)?;
+        .map_err(db_err)?
+        .ok_or_else(|| {
+            PaymentError::Conflict("A execução do estorno foi substituída ou já terminou.".into())
+        })?;
 
         let record = map_refund_row(&updated)?;
 

@@ -490,16 +490,28 @@ async fn com09_cancellations_admin_only_refunds_reconciliation_returns_and_concu
     );
     assert_eq!(unknown_body["status"], "UNKNOWN");
 
-    // Simulate a process interruption that left the attempt in PROCESSING.
-    sqlx::query(
-        "UPDATE refund_requests
-         SET status = 'PROCESSING', updated_at = NOW() - INTERVAL '6 minutes'
-         WHERE id = $1",
-    )
-    .bind(Uuid::parse_str(&refund1_id).unwrap())
-    .execute(&pool)
-    .await
-    .unwrap();
+    // Two suspended executions have expired. The older execution must lose its write authority
+    // as soon as a newer execution claims the refund, even while the refund is still PROCESSING.
+    let repository =
+        ibaretama::payments::adapters::outbound::pg_refund_repository::PgRefundRepository::new(
+            pool.clone(),
+        );
+    let refund_id = Uuid::parse_str(&refund1_id).unwrap();
+    let now = Utc::now();
+    let older = repository
+        .claim_refund_for_execution(refund_id, now - chrono::Duration::minutes(12))
+        .await
+        .unwrap();
+    let newer = repository
+        .claim_refund_for_execution(refund_id, now - chrono::Duration::minutes(6))
+        .await
+        .unwrap();
+    assert!(matches!(
+        repository
+            .mark_refund_failed(older.execution, "resultado antigo", now)
+            .await,
+        Err(ibaretama::payments::domain::PaymentError::Conflict(_))
+    ));
 
     // Now simulate that Mercado Pago actually processed the refund despite the 502!
     // Reconciliation MUST query GET /v1/payments/mp-pay-1001/refunds FIRST and confirm WITHOUT calling POST again!
@@ -524,6 +536,21 @@ async fn com09_cancellations_admin_only_refunds_reconciliation_returns_and_concu
     assert_eq!(st, StatusCode::OK, "reconciled refund: {reconciled_body}");
     assert_eq!(reconciled_body["status"], "CONFIRMED");
     assert_eq!(reconciled_body["provider_refund_id"], "990011");
+    assert!(matches!(
+        repository
+            .mark_refund_unknown(newer.execution, "timeout antigo", Utc::now())
+            .await,
+        Err(ibaretama::payments::domain::PaymentError::Conflict(_))
+    ));
+    let (persisted_status, persisted_provider_id): (String, Option<String>) = sqlx::query_as(
+        "SELECT status::text, provider_refund_id FROM refund_requests WHERE id = $1",
+    )
+    .bind(refund_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(persisted_status, "CONFIRMED");
+    assert_eq!(persisted_provider_id.as_deref(), Some("990011"));
 
     // =========================================================================
     // 2. Post-dispatch return inspection: UNIQUE same-specimen rule & LOSS never restores stock

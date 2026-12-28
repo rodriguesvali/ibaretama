@@ -79,6 +79,13 @@ pub enum OfficialPaymentVerdict {
         provider_status: String,
         provider_status_detail: Option<String>,
     },
+    /// A terminal checkout session with no approved, pending, or uncertain transactions.
+    ClosedCheckout {
+        provider_order_id: String,
+        external_reference: String,
+        provider_status: String,
+        provider_status_detail: Option<String>,
+    },
     Uncertain {
         reason: String,
     },

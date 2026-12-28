@@ -837,6 +837,198 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
     );
 }
 
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn closed_orders_session_releases_stock_and_late_approval_is_recorded_once(pool: PgPool) {
+    PostgresStore::new(pool.clone()).migrate().await.unwrap();
+    let mock_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/orders"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({
+            "id": "ORD-MP-EXPIRES",
+            "status": "created",
+            "checkout_url": "https://sandbox.mercadopago.com.br/checkout/v1/redirect?pref_id=ORD-MP-EXPIRES"
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let adapter = MercadoPagoPaymentAdapter::new(
+        mock_server.uri(),
+        "TEST-MP-ACCESS-TOKEN",
+        MercadoPagoMode::Orders,
+        true,
+    )
+    .unwrap();
+    let payment_service = PaymentService::new(
+        PgPaymentRepository::new(pool.clone()),
+        SharedPaymentProvider::new(adapter),
+        "http://localhost:4200",
+        None,
+        Some(WEBHOOK_SECRET.into()),
+    );
+    let app = build_router_with_all(
+        pool.clone(),
+        &test_config(),
+        SharedTokenVerifier::new(StubGoogleVerifier),
+        &ShippingConfig::default(),
+        SharedShippingProvider::new(StubShipping),
+        None,
+        payment_service.clone(),
+    );
+
+    let product_id = seed_store_fixtures(&pool, "MP-EXPIRES", "60.00", 2).await;
+    let (cookie, csrf, _) = login_customer(&app, "mp-expiration").await;
+    let address_id = create_customer_address(&app, &cookie, &csrf).await;
+    let checkout = run_checkout_confirm_via_http(
+        &app,
+        &cookie,
+        &csrf,
+        product_id,
+        address_id,
+        "expires-order-1",
+    )
+    .await;
+    assert_eq!(checkout["payment"]["intent_status"], "READY");
+    let order_id = Uuid::parse_str(checkout["order"]["order_id"].as_str().unwrap()).unwrap();
+
+    let reconciler = PaymentReservationReconciler::new(payment_service);
+    let worker = ReservationReconciliationWorker::new(
+        ReservationService::new(PgReservationRepository::new(pool.clone())),
+        reconciler,
+    );
+    let now = Utc::now();
+    let cases = [
+        (
+            35,
+            "created",
+            json!([{ "id": "PAY-REJECTED", "status": "rejected" }]),
+            "RECONCILING",
+        ),
+        (
+            65,
+            "expired",
+            json!([
+                { "id": "PAY-REJECTED", "status": "rejected" },
+                { "id": "PAY-PENDING", "status": "pending" }
+            ]),
+            "RECONCILING",
+        ),
+        (
+            95,
+            "expired",
+            json!([
+                { "id": "PAY-REJECTED", "status": "rejected" },
+                { "id": "PAY-UNMAPPED", "status": "unexpected" }
+            ]),
+            "RECONCILING",
+        ),
+        (
+            130,
+            "expired",
+            json!([{ "id": "PAY-REJECTED", "status": "rejected" }]),
+            "EXPIRED",
+        ),
+    ];
+    let inventory = InventoryService::new(PgInventoryRepository::new(pool.clone()));
+    for (minutes, provider_status, payments, expected_reservation_status) in cases {
+        let _mock = Mock::given(method("GET"))
+            .and(path("/v1/orders/ORD-MP-EXPIRES"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "id": "ORD-MP-EXPIRES",
+                "status": provider_status,
+                "external_reference": order_id.to_string(),
+                "transactions": { "payments": payments }
+            })))
+            .expect(1)
+            .mount_as_scoped(&mock_server)
+            .await;
+        worker
+            .run_tick(now + Duration::minutes(minutes))
+            .await
+            .unwrap();
+        let reservation_status: String =
+            sqlx::query_scalar("SELECT status::text FROM stock_reservations WHERE order_id = $1")
+                .bind(order_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(reservation_status, expected_reservation_status);
+        let balance = inventory
+            .get_single_balance(product_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            balance.reserved,
+            i32::from(reservation_status == "RECONCILING")
+        );
+    }
+
+    Mock::given(method("GET"))
+        .and(path("/v1/payments/999901"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 999901,
+            "status": "approved",
+            "currency_id": "BRL",
+            "transaction_amount": 80.00,
+            "external_reference": order_id.to_string()
+        })))
+        .expect(2)
+        .mount(&mock_server)
+        .await;
+
+    // Distinct notification IDs exercise business deduplication after the stock was released.
+    for request_id in ["late-after-release", "late-after-release-redelivery"] {
+        let signature = sign_mp_webhook("999901", request_id, "1742505800000", WEBHOOK_SECRET);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/webhooks/mercado-pago?data.id=999901&type=payment")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("x-request-id", request_id)
+                    .header("x-signature", signature)
+                    .body(Body::from(
+                        json!({ "type": "payment", "data": { "id": "999901" } }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let (order_status, reservation_status): (String, String) = sqlx::query_as(
+        "SELECT o.status::text, sr.status::text FROM orders o
+         JOIN stock_reservations sr ON sr.order_id = o.id WHERE o.id = $1",
+    )
+    .bind(order_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(order_status, "CANCELLED");
+    assert_eq!(reservation_status, "EXPIRED");
+    let incidents: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM order_incidents
+         WHERE order_id = $1 AND incident_type = 'LATE_PAYMENT_AFTER_EXPIRATION' AND status = 'OPEN'",
+    )
+    .bind(order_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(incidents, 1);
+
+    let balance = inventory
+        .get_single_balance(product_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (balance.physical, balance.reserved, balance.sold),
+        (2, 0, 0)
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires live MERCADOPAGO_ACCESS_TOKEN in environment (Sandbox POC Orders vs Preferences)"]
 async fn live_mercadopago_sandbox_orders_vs_preferences_poc() {
