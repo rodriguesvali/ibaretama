@@ -61,8 +61,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let payment_config = PaymentConfig::from_env()?;
     let smtp_config = SmtpConfig::from_env()?;
 
+    let max_connections: u32 = match std::env::var("DATABASE_MAX_CONNECTIONS") {
+        Ok(raw) if !raw.trim().is_empty() => raw
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (2..=100).contains(n))
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "DATABASE_MAX_CONNECTIONS inválido: use um inteiro entre 2 e 100",
+                )
+            })?,
+        _ => 20,
+    };
+
     let pool = PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(max_connections)
         .acquire_timeout(Duration::from_secs(5))
         .connect(&config.database_url)
         .await?;

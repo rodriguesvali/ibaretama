@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { distinctUntilChanged, map } from 'rxjs';
 
 import { ProductCard } from './product-card';
 import { extractProblemDetail, standStatusLabel } from '../../shared/format-brl';
@@ -155,33 +157,49 @@ import { StandsService } from '../stands/stands.service';
 export class StandDetail implements OnInit {
   private readonly standsService = inject(StandsService);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly stand = signal<PublicStandDetailDto | null>(null);
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  private currentSlug = '';
 
   protected readonly statusText = standStatusLabel;
 
-  async ngOnInit(): Promise<void> {
-    await this.loadStand();
+  ngOnInit(): void {
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('slug') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((slug) => {
+        this.currentSlug = slug;
+        void this.loadStand(slug);
+      });
   }
 
-  protected async loadStand(): Promise<void> {
-    const slug = this.route.snapshot.paramMap.get('slug') ?? '';
+  protected async loadStand(slug = this.currentSlug): Promise<void> {
     this.loading.set(true);
     this.notFound.set(false);
     this.errorMessage.set(null);
     try {
-      this.stand.set(await this.standsService.getPublicStandBySlug(slug));
+      const loaded = await this.standsService.getPublicStandBySlug(slug);
+      if (slug === this.currentSlug) {
+        this.stand.set(loaded);
+      }
     } catch (err) {
+      if (slug !== this.currentSlug) return;
       if (err instanceof HttpErrorResponse && err.status === 404) {
         this.notFound.set(true);
       } else {
         this.errorMessage.set(extractProblemDetail(err));
       }
     } finally {
-      this.loading.set(false);
+      if (slug === this.currentSlug) {
+        this.loading.set(false);
+      }
     }
   }
 }

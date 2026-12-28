@@ -577,22 +577,22 @@ impl PgSupportRepository {
             outbox_rec = Some(rec);
         }
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(staff_id),
-                operation: "SUPPORT_TICKET_STAFF_REPLIED".into(),
-                resource_type: "SUPPORT_TICKET".into(),
-                resource_id: ticket_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "message_id": msg_id,
-                    "enqueued_outbox_id": outbox_rec.as_ref().map(|o| o.id),
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(staff_id),
+            "SUPPORT_TICKET_STAFF_REPLIED",
+            "SUPPORT_TICKET",
+            ticket_id.to_string(),
         )
-        .await
+        .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "message_id": msg_id,
+            "enqueued_outbox_id": outbox_rec.as_ref().map(|o| o.id),
+        }))
         .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
 
@@ -655,22 +655,22 @@ impl PgSupportRepository {
         .await
         .map_err(db_err)?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(staff_id),
-                operation: "SUPPORT_TICKET_STATUS_UPDATED".into(),
-                resource_type: "SUPPORT_TICKET".into(),
-                resource_id: ticket_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "new_status": new_status.as_db_str(),
-                    "resolution_summary": clean_res,
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(staff_id),
+            "SUPPORT_TICKET_STATUS_UPDATED",
+            "SUPPORT_TICKET",
+            ticket_id.to_string(),
         )
-        .await
+        .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "new_status": new_status.as_db_str(),
+            "resolution_summary": clean_res,
+        }))
         .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         self.load_ticket_by_id(ticket_id)
@@ -687,23 +687,23 @@ impl PgSupportRepository {
         let mut tx = self.pool.begin().await.map_err(db_err)?;
         let rec = insert_outbox_in_tx(&mut tx, &input).await?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(actor_id),
-                operation: "SELECTIVE_EMAIL_ENQUEUED".into(),
-                resource_type: "EMAIL_OUTBOX".into(),
-                resource_id: rec.id.to_string(),
-                request_id,
-                metadata: json!({
-                    "dedup_key": rec.dedup_key,
-                    "trigger_type": rec.trigger_type.as_db_str(),
-                    "order_id": rec.order_id,
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(actor_id),
+            "SELECTIVE_EMAIL_ENQUEUED",
+            "EMAIL_OUTBOX",
+            rec.id.to_string(),
         )
-        .await
+        .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "dedup_key": rec.dedup_key,
+            "trigger_type": rec.trigger_type.as_db_str(),
+            "order_id": rec.order_id,
+        }))
         .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         Ok(rec)
@@ -911,22 +911,22 @@ impl PgSupportRepository {
 
         let rec = map_outbox_row(&updated)?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(staff_id),
-                operation: "EMAIL_OUTBOX_MANUAL_RESEND".into(),
-                resource_type: "EMAIL_OUTBOX".into(),
-                resource_id: outbox_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "dedup_key": rec.dedup_key,
-                    "trigger_type": rec.trigger_type.as_db_str(),
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(staff_id),
+            "EMAIL_OUTBOX_MANUAL_RESEND",
+            "EMAIL_OUTBOX",
+            outbox_id.to_string(),
         )
-        .await
+        .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "dedup_key": rec.dedup_key,
+            "trigger_type": rec.trigger_type.as_db_str(),
+        }))
         .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| OrderError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         Ok(rec)

@@ -8,13 +8,19 @@ use uuid::Uuid;
 const FORBIDDEN_METADATA_KEYS: &[&str] = &[
     "password",
     "secret",
+    "client_secret",
+    "webhook_secret",
+    "api_key",
     "token",
     "id_token",
     "access_token",
     "refresh_token",
     "cookie",
+    "session_id",
     "authorization",
     "csrf_token",
+    "cpf",
+    "tax_id",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,12 +57,12 @@ pub enum AuditError {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuditEntry {
-    pub actor: AuditActor,
-    pub operation: String,
-    pub resource_type: String,
-    pub resource_id: String,
-    pub request_id: Option<String>,
-    pub metadata: Value,
+    actor: AuditActor,
+    operation: String,
+    resource_type: String,
+    resource_id: String,
+    request_id: Option<String>,
+    metadata: Value,
 }
 
 impl AuditEntry {
@@ -201,5 +207,21 @@ mod tests {
             sensitive,
             Err(AuditError::ForbiddenMetadataKey(key)) if key == "id_token"
         ));
+
+        for forbidden in [
+            "cpf",
+            "tax_id",
+            "client_secret",
+            "api_key",
+            "webhook_secret",
+            "session_id",
+        ] {
+            let e = AuditEntry::new(AuditActor::System, "OP", "res", "1").expect("valid entry");
+            let res = e.with_metadata(json!({ forbidden: "x" }));
+            assert!(matches!(
+                res,
+                Err(AuditError::ForbiddenMetadataKey(ref key)) if key == forbidden
+            ));
+        }
     }
 }

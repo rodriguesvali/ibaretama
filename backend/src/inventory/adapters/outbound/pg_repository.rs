@@ -1122,18 +1122,22 @@ impl InventoryRepository for PgInventoryRepository {
         .await
         .map_err(db_err)?;
 
-        record_inventory_audit_in_tx(
-            &mut tx,
-            actor_id,
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(actor_id),
             "INVENTORY_SETTINGS_UPDATED",
-            actor_id,
-            request_id,
-            json!({
-                "previous_reservation_ttl_minutes": prev_ttl,
-                "new_reservation_ttl_minutes": reservation_ttl_minutes,
-            }),
+            "inventory_settings",
+            "global",
         )
-        .await?;
+        .map_err(|e| InventoryError::Internal(e.to_string()))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "previous_reservation_ttl_minutes": prev_ttl,
+            "new_reservation_ttl_minutes": reservation_ttl_minutes,
+        }))
+        .map_err(|e| InventoryError::Internal(e.to_string()))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| InventoryError::Internal(e.to_string()))?;
 
         tx.commit().await.map_err(db_err)?;
 

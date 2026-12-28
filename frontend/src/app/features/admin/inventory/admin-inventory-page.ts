@@ -188,11 +188,15 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
         role="tablist"
         aria-label="Seções da gestão de estoque"
         class="flex flex-wrap gap-2 border-b border-black/10 pb-2"
+        (keydown)="onTabKeydown($event)"
       >
         <button
+          id="inv-tab-operations"
           type="button"
           role="tab"
+          aria-controls="inv-panel-operations"
           [attr.aria-selected]="activeTab() === 'operations'"
+          [attr.tabindex]="activeTab() === 'operations' ? 0 : -1"
           class="min-h-11 rounded-md px-4 py-2 text-sm font-medium transition-colors"
           [class]="
             activeTab() === 'operations'
@@ -205,9 +209,12 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
         </button>
 
         <button
+          id="inv-tab-incidents"
           type="button"
           role="tab"
+          aria-controls="inv-panel-incidents"
           [attr.aria-selected]="activeTab() === 'incidents'"
+          [attr.tabindex]="activeTab() === 'incidents' ? 0 : -1"
           class="min-h-11 rounded-md px-4 py-2 text-sm font-medium transition-colors"
           [class]="
             activeTab() === 'incidents'
@@ -220,9 +227,12 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
         </button>
 
         <button
+          id="inv-tab-history"
           type="button"
           role="tab"
+          aria-controls="inv-panel-history"
           [attr.aria-selected]="activeTab() === 'history'"
+          [attr.tabindex]="activeTab() === 'history' ? 0 : -1"
           class="min-h-11 rounded-md px-4 py-2 text-sm font-medium transition-colors"
           [class]="
             activeTab() === 'history'
@@ -237,7 +247,12 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
 
       @if (activeTab() === 'operations') {
         <!-- Operational Forms: Movement + SKU Transfer -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div
+          id="inv-panel-operations"
+          role="tabpanel"
+          aria-labelledby="inv-tab-operations"
+          class="grid grid-cols-1 lg:grid-cols-2 gap-4"
+        >
           <!-- Register Movement Form -->
           <section
             aria-labelledby="movement-form-heading"
@@ -665,18 +680,22 @@ export type InventoryTab = 'operations' | 'incidents' | 'history';
       }
 
       @if (activeTab() === 'incidents') {
-        <app-admin-inventory-incidents
-          [balances]="balances()"
-          [refreshToken]="childRefreshToken()"
-          (incidentResolved)="onIncidentResolved()"
-        />
+        <div id="inv-panel-incidents" role="tabpanel" aria-labelledby="inv-tab-incidents">
+          <app-admin-inventory-incidents
+            [balances]="balances()"
+            [refreshToken]="childRefreshToken()"
+            (incidentResolved)="onIncidentResolved()"
+          />
+        </div>
       }
 
       @if (activeTab() === 'history') {
-        <app-admin-inventory-history
-          [products]="balances()"
-          [refreshToken]="childRefreshToken()"
-        />
+        <div id="inv-panel-history" role="tabpanel" aria-labelledby="inv-tab-history">
+          <app-admin-inventory-history
+            [products]="balances()"
+            [refreshToken]="childRefreshToken()"
+          />
+        </div>
       }
     </section>
   `,
@@ -691,6 +710,22 @@ export class AdminInventoryPage implements OnInit {
 
   protected readonly activeTab = signal<InventoryTab>('operations');
   protected readonly childRefreshToken = signal(0);
+
+  protected onTabKeydown(event: KeyboardEvent): void {
+    const order: InventoryTab[] = ['operations', 'incidents', 'history'];
+    const idx = order.indexOf(this.activeTab());
+    let nextIdx = -1;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % order.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + order.length) % order.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = order.length - 1;
+    if (nextIdx === -1) return;
+    event.preventDefault();
+    const nextTab = order[nextIdx];
+    this.activeTab.set(nextTab);
+    const btn = document.getElementById(`inv-tab-${nextTab}`);
+    btn?.focus();
+  }
 
   protected readonly settings = signal<InventorySettingsDto | null>(null);
   protected readonly loadingSettings = signal(false);

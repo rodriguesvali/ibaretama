@@ -8,7 +8,7 @@ use openidconnect::{
     core::{CoreIdToken, CoreIdTokenClaims, CoreIdTokenVerifier, CoreJsonWebKeySet},
     reqwest,
 };
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::identity::application::ports::IdentityTokenVerifier;
 use crate::identity::domain::{ExternalIdentity, IdentityError, VerifiedGoogleClaims};
@@ -16,11 +16,13 @@ use crate::identity::domain::{ExternalIdentity, IdentityError, VerifiedGoogleCla
 pub const GOOGLE_ISSUER_URL: &str = "https://accounts.google.com";
 pub const GOOGLE_JWKS_URL: &str = "https://www.googleapis.com/oauth2/v3/certs";
 const JWKS_CACHE_TTL: Duration = Duration::from_secs(3600);
+const JWKS_REFRESH_COOLDOWN: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 struct CachedJwks {
     jwks: CoreJsonWebKeySet,
     fetched_at: Instant,
+    last_forced_refresh_at: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -30,6 +32,7 @@ pub struct GoogleIdTokenVerifier {
     jwks_url: JsonWebKeySetUrl,
     http_client: reqwest::Client,
     cache: Arc<RwLock<Option<CachedJwks>>>,
+    refresh_lock: Arc<Mutex<()>>,
 }
 
 impl GoogleIdTokenVerifier {
@@ -66,16 +69,43 @@ impl GoogleIdTokenVerifier {
             jwks_url,
             http_client,
             cache: Arc::new(RwLock::new(None)),
+            refresh_lock: Arc::new(Mutex::new(())),
         })
     }
 
     async fn get_jwks(&self, force_refresh: bool) -> Result<CoreJsonWebKeySet, IdentityError> {
-        if !force_refresh {
+        {
             let guard = self.cache.read().await;
-            if let Some(cached) = guard.as_ref()
-                && cached.fetched_at.elapsed() < JWKS_CACHE_TTL
-            {
-                return Ok(cached.jwks.clone());
+            if let Some(cached) = guard.as_ref() {
+                if !force_refresh && cached.fetched_at.elapsed() < JWKS_CACHE_TTL {
+                    return Ok(cached.jwks.clone());
+                }
+                if force_refresh
+                    && cached
+                        .last_forced_refresh_at
+                        .is_some_and(|t| t.elapsed() < JWKS_REFRESH_COOLDOWN)
+                {
+                    return Ok(cached.jwks.clone());
+                }
+            }
+        }
+
+        // Singleflight + cooldown prevents forged `kid` JWTs from amplifying requests to Google JWKS
+        // while still allowing the first unknown `kid` after a real key rotation to refresh immediately.
+        let _refresh_guard = self.refresh_lock.lock().await;
+        {
+            let guard = self.cache.read().await;
+            if let Some(cached) = guard.as_ref() {
+                if !force_refresh && cached.fetched_at.elapsed() < JWKS_CACHE_TTL {
+                    return Ok(cached.jwks.clone());
+                }
+                if force_refresh
+                    && cached
+                        .last_forced_refresh_at
+                        .is_some_and(|t| t.elapsed() < JWKS_REFRESH_COOLDOWN)
+                {
+                    return Ok(cached.jwks.clone());
+                }
             }
         }
 
@@ -83,10 +113,17 @@ impl GoogleIdTokenVerifier {
             .await
             .map_err(|e| IdentityError::Internal(format!("failed to fetch JWKS: {e}")))?;
 
+        let now = Instant::now();
         let mut guard = self.cache.write().await;
+        let last_forced_refresh_at = if force_refresh {
+            Some(now)
+        } else {
+            guard.as_ref().and_then(|c| c.last_forced_refresh_at)
+        };
         *guard = Some(CachedJwks {
             jwks: jwks.clone(),
-            fetched_at: Instant::now(),
+            fetched_at: now,
+            last_forced_refresh_at,
         });
 
         Ok(jwks)

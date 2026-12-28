@@ -1,8 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { distinctUntilChanged, map } from 'rxjs';
 
 import {
   availabilityBadge,
@@ -16,36 +26,8 @@ import { CatalogService } from '../catalog/catalog.service';
 import { CartService } from '../checkout/cart.service';
 
 @Component({
-  selector: 'app-image-zoom-dialog',
-  imports: [MatDialogModule, MatButtonModule],
-  template: `
-    <div class="p-4 space-y-3 max-w-4xl bg-[#FAF7F2]">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-semibold text-[#3B4B40]">
-          {{ repText(data.image.representation_kind) }}
-        </span>
-        <button mat-stroked-button type="button" mat-dialog-close aria-label="Fechar ampliação">
-          Fechar
-        </button>
-      </div>
-      <img
-        [src]="data.image.url_1600"
-        [alt]="data.image.alt_text || data.productName"
-        class="w-full max-h-[80vh] object-contain rounded-xl bg-[#EFE9DF]"
-      />
-    </div>
-  `,
-})
-export class ImageZoomDialog {
-  protected readonly data = inject<{ image: ProductImageDto; productName: string }>(
-    MAT_DIALOG_DATA,
-  );
-  protected readonly repText = representationLabel;
-}
-
-@Component({
   selector: 'app-product-detail',
-  imports: [RouterLink, MatButtonModule, MatDialogModule],
+  imports: [RouterLink, MatButtonModule],
   template: `
     <section class="space-y-6">
       <a
@@ -122,27 +104,29 @@ export class ImageZoomDialog {
               </div>
 
               @if (p.images.length > 1) {
-                <div class="grid grid-cols-6 gap-2" role="list" aria-label="Miniaturas das fotos">
+                <ul class="grid grid-cols-6 gap-2 list-none p-0 m-0" aria-label="Miniaturas das fotos">
                   @for (img of p.images; track img.id; let idx = $index) {
-                    <button
-                      type="button"
-                      (click)="selectedIndex.set(idx)"
-                      [attr.aria-current]="idx === selectedIndex() ? 'true' : null"
-                      [attr.aria-label]="'Selecionar foto ' + (idx + 1)"
-                      class="p-0 rounded-lg overflow-hidden border-2 cursor-pointer bg-[#EFE9DF] aspect-square"
-                      [class.border-[#264332]]="idx === selectedIndex()"
-                      [class.border-transparent]="idx !== selectedIndex()"
-                    >
-                      <img
-                        [src]="img.url_300"
-                        [alt]="img.alt_text || p.commercial_name"
-                        loading="lazy"
-                        decoding="async"
-                        class="w-full h-full object-cover block"
-                      />
-                    </button>
+                    <li class="m-0">
+                      <button
+                        type="button"
+                        (click)="selectedIndex.set(idx)"
+                        [attr.aria-current]="idx === selectedIndex() ? 'true' : null"
+                        [attr.aria-label]="'Selecionar foto ' + (idx + 1)"
+                        class="block w-full p-0 rounded-lg overflow-hidden border-2 cursor-pointer bg-[#EFE9DF] aspect-square"
+                        [class.border-[#264332]]="idx === selectedIndex()"
+                        [class.border-transparent]="idx !== selectedIndex()"
+                      >
+                        <img
+                          [src]="img.url_300"
+                          [alt]="img.alt_text || p.commercial_name"
+                          loading="lazy"
+                          decoding="async"
+                          class="w-full h-full object-cover block"
+                        />
+                      </button>
+                    </li>
                   }
-                </div>
+                </ul>
               }
             }
           </div>
@@ -346,19 +330,55 @@ export class ImageZoomDialog {
         </div>
       }
     </section>
+
+    <dialog
+      #zoomDialog
+      aria-label="Ampliação da fotografia do produto"
+      class="m-auto p-0 border-0 rounded-2xl shadow-2xl bg-[#FAF7F2] max-w-4xl w-[95vw] backdrop:bg-black/60"
+      (click)="onZoomBackdropClick($event)"
+      (close)="zoomState.set(null)"
+    >
+      @if (zoomState(); as z) {
+        <div class="p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[#3B4B40]">
+              {{ repText(z.image.representation_kind) }}
+            </span>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="closeZoom()"
+              aria-label="Fechar ampliação"
+            >
+              Fechar
+            </button>
+          </div>
+          <img
+            [src]="z.image.url_1600"
+            [alt]="z.image.alt_text || z.productName"
+            class="w-full max-h-[80vh] object-contain rounded-xl bg-[#EFE9DF]"
+          />
+        </div>
+      }
+    </dialog>
   `,
 })
 export class ProductDetail implements OnInit {
   private readonly catalogService = inject(CatalogService);
   private readonly cartService = inject(CartService);
   private readonly route = inject(ActivatedRoute);
-  private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly zoomDialog = viewChild<ElementRef<HTMLDialogElement>>('zoomDialog');
 
   protected readonly product = signal<PublicProductDto | null>(null);
   protected readonly selectedIndex = signal(0);
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly zoomState = signal<{ image: ProductImageDto; productName: string } | null>(
+    null,
+  );
+  private currentSlug = '';
 
   protected readonly quantity = signal<number | null>(1);
   protected readonly addingToCart = signal(false);
@@ -379,28 +399,42 @@ export class ProductDetail implements OnInit {
     return availabilityBadge(p?.availability ?? 'OUT_OF_STOCK');
   });
 
-  async ngOnInit(): Promise<void> {
-    await this.loadProduct();
+  ngOnInit(): void {
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('slug') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((slug) => {
+        this.currentSlug = slug;
+        void this.loadProduct(slug);
+      });
   }
 
-  protected async loadProduct(): Promise<void> {
-    const slug = this.route.snapshot.paramMap.get('slug') ?? '';
+  protected async loadProduct(slug = this.currentSlug): Promise<void> {
     this.loading.set(true);
     this.notFound.set(false);
     this.errorMessage.set(null);
+    this.cartFeedback.set(null);
+    this.cartError.set(null);
     try {
       const loaded = await this.catalogService.getPublicProductBySlug(slug);
+      if (slug !== this.currentSlug) return;
       this.product.set(loaded);
       const primaryIdx = loaded.images.findIndex((img) => img.is_primary);
       this.selectedIndex.set(primaryIdx >= 0 ? primaryIdx : 0);
     } catch (err) {
+      if (slug !== this.currentSlug) return;
       if (err instanceof HttpErrorResponse && err.status === 404) {
         this.notFound.set(true);
       } else {
         this.errorMessage.set(extractProblemDetail(err));
       }
     } finally {
-      this.loading.set(false);
+      if (slug === this.currentSlug) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -433,9 +467,25 @@ export class ProductDetail implements OnInit {
   }
 
   protected openZoom(image: ProductImageDto, productName: string): void {
-    this.dialog.open(ImageZoomDialog, {
-      data: { image, productName },
-      maxWidth: '95vw',
-    });
+    this.zoomState.set({ image, productName });
+    const el = this.zoomDialog()?.nativeElement;
+    if (el && !el.open) {
+      el.showModal();
+    }
+  }
+
+  protected closeZoom(): void {
+    const el = this.zoomDialog()?.nativeElement;
+    if (el?.open) {
+      el.close();
+    }
+    this.zoomState.set(null);
+  }
+
+  protected onZoomBackdropClick(event: MouseEvent): void {
+    const el = this.zoomDialog()?.nativeElement;
+    if (el && event.target === el) {
+      this.closeZoom();
+    }
   }
 }

@@ -163,9 +163,14 @@ export class LoginPage implements AfterViewInit {
     if (existing) {
       return new Promise((resolve, reject) => {
         existing.addEventListener('load', () => resolve(), { once: true });
-        existing.addEventListener('error', () => reject(new Error('GIS load failed')), {
-          once: true,
-        });
+        existing.addEventListener(
+          'error',
+          () => {
+            existing.remove();
+            reject(new Error('GIS load failed'));
+          },
+          { once: true },
+        );
       });
     }
 
@@ -176,7 +181,10 @@ export class LoginPage implements AfterViewInit {
       script.async = true;
       script.defer = true;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('GIS load failed'));
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('GIS load failed'));
+      };
       this.document.head.appendChild(script);
     });
   }

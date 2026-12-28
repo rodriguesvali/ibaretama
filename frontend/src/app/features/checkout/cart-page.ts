@@ -205,7 +205,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                       <button
                         mat-stroked-button
                         type="button"
-                        class="!rounded-full !min-w-9"
+                        class="!rounded-full !min-w-11 !min-h-11"
                         [disabled]="busy() || item.quantity <= 1"
                         [attr.aria-label]="'Diminuir quantidade de ' + item.commercial_name"
                         (click)="changeQuantity(item, item.quantity - 1)"
@@ -221,7 +221,7 @@ import { isRestrictedInAppWebView } from './webview-detect';
                       <button
                         mat-stroked-button
                         type="button"
-                        class="!rounded-full !min-w-9"
+                        class="!rounded-full !min-w-11 !min-h-11"
                         [disabled]="
                           busy() ||
                           item.modality === 'UNIQUE' ||

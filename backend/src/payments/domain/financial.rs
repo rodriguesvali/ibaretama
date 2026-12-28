@@ -111,12 +111,14 @@ pub fn calculate_order_financials(input: OrderFinancialCalcInput) -> OrderFinanc
 
 /// RFC 4180 CSV escaping with CSV formula-injection protection (prefixes `=`, `+`, `-`, `@`, `\t`, `\r`).
 pub fn escape_csv_cell(raw: &str) -> String {
+    let starts_with_control = raw.chars().next().is_some_and(|c| matches!(c, '\t' | '\r'));
     let trimmed_start = raw.trim_start();
-    let needs_formula_guard = trimmed_start
+    let starts_with_formula = trimmed_start
         .chars()
         .next()
-        .is_some_and(|c| matches!(c, '=' | '+' | '-' | '@' | '\t' | '\r'))
-        && raw.parse::<Decimal>().is_err();
+        .is_some_and(|c| matches!(c, '=' | '+' | '-' | '@'));
+    let needs_formula_guard =
+        (starts_with_control || starts_with_formula) && raw.parse::<Decimal>().is_err();
 
     let safe = if needs_formula_guard {
         format!("'{raw}")
@@ -173,6 +175,8 @@ mod tests {
     fn csv_escaping_blocks_spreadsheet_formula_injection_while_keeping_negative_decimals() {
         assert_eq!(escape_csv_cell("=CMD|'/C calc'!A0"), "'=CMD|'/C calc'!A0");
         assert_eq!(escape_csv_cell("+1+1"), "'+1+1");
+        assert_eq!(escape_csv_cell("\t=1+1"), "'\t=1+1");
+        assert_eq!(escape_csv_cell("\r=1+1"), "\"'\r=1+1\"");
         assert_eq!(escape_csv_cell("-3.50"), "-3.50");
         assert_eq!(
             escape_csv_cell("Nota, \"oficial\""),

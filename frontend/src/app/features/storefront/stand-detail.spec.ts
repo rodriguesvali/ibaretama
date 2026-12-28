@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
 import { StandDetail } from './stand-detail';
 import { PublicStandDetailDto } from '../stands/stands.models';
@@ -19,6 +20,7 @@ describe('StandDetail — PUBLISHED, SUSPENDED, and CLOSED URL preservation (DOM
         {
           provide: ActivatedRoute,
           useValue: {
+            paramMap: of(convertToParamMap({ slug: 'stand-domingo' })),
             snapshot: { paramMap: convertToParamMap({ slug: 'stand-domingo' }) },
           },
         },

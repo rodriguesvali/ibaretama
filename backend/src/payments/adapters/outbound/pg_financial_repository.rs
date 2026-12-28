@@ -238,24 +238,24 @@ impl PgFinancialRepository {
         .await
         .map_err(db_err)?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(admin_actor_id),
-                operation: "FINANCIAL_ORDER_RECONCILED".into(),
-                resource_type: "ORDER".into(),
-                resource_id: order_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "gateway_fee_amount": format!("{:.2}", gateway_fee_amount),
-                    "gateway_fee_confirmed": gateway_fee_confirmed,
-                    "settlement_status": settlement_status,
-                    "reconciliation_reference": clean_ref,
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(admin_actor_id),
+            "FINANCIAL_ORDER_RECONCILED",
+            "ORDER",
+            order_id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "gateway_fee_amount": format!("{:.2}", gateway_fee_amount),
+            "gateway_fee_confirmed": gateway_fee_confirmed,
+            "settlement_status": settlement_status,
+            "reconciliation_reference": clean_ref,
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         Ok(())
@@ -316,19 +316,19 @@ impl PgFinancialRepository {
 
         drop(rows);
         let mut tx = self.pool.begin().await.map_err(db_err)?;
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(admin_actor_id),
-                operation: "FINANCIAL_CSV_EXPORTED".into(),
-                resource_type: "FINANCIAL_REPORT".into(),
-                resource_id: "operational_csv".into(),
-                request_id,
-                metadata: json!({ "rows_exported": rows_exported }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(admin_actor_id),
+            "FINANCIAL_CSV_EXPORTED",
+            "FINANCIAL_REPORT",
+            "operational_csv",
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({ "rows_exported": rows_exported }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
         tx.commit().await.map_err(db_err)?;
 
         Ok(csv)

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
 import { ProductDetail } from './product-detail';
 import { formatBrl } from '../../shared/format-brl';
@@ -20,6 +21,7 @@ describe('ProductDetail & BRL formatting (DOM-03 / DOM-09 / LOG-01)', () => {
         {
           provide: ActivatedRoute,
           useValue: {
+            paramMap: of(convertToParamMap({ slug: 'echeveria-laui-matriz' })),
             snapshot: { paramMap: convertToParamMap({ slug: 'echeveria-laui-matriz' }) },
           },
         },

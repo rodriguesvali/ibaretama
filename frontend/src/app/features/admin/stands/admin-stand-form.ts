@@ -164,7 +164,7 @@ import { StandsService } from '../../stands/stands.service';
             @if (s.status !== 'CLOSED') {
               <div class="flex flex-wrap gap-2">
                 <label
-                  class="inline-flex items-center justify-center rounded-full bg-emerald-700 text-white px-4 py-2 text-xs font-medium cursor-pointer hover:bg-emerald-800"
+                  class="inline-flex items-center justify-center rounded-full bg-emerald-700 text-white px-4 py-2 text-xs font-medium cursor-pointer hover:bg-emerald-800 focus-within:ring-2 focus-within:ring-emerald-600"
                 >
                   <span>{{ saving() ? 'Enviando...' : 'Tirar foto de capa' }}</span>
                   <input
@@ -178,7 +178,7 @@ import { StandsService } from '../../stands/stands.service';
                 </label>
 
                 <label
-                  class="inline-flex items-center justify-center rounded-full border border-emerald-700 text-emerald-800 px-4 py-2 text-xs font-medium cursor-pointer hover:bg-emerald-50"
+                  class="inline-flex items-center justify-center rounded-full border border-emerald-700 text-emerald-800 px-4 py-2 text-xs font-medium cursor-pointer hover:bg-emerald-50 focus-within:ring-2 focus-within:ring-emerald-600"
                 >
                   <span>Escolher capa da galeria</span>
                   <input

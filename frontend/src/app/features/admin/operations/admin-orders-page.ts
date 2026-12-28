@@ -163,6 +163,7 @@ import { AdminOperationsService } from './admin-operations.service';
                   </select>
                   <input
                     type="text"
+                    aria-label="Código ou chave de referência do documento"
                     placeholder="Código / chave de referência"
                     class="rounded border border-black/20 px-2.5 py-1.5 text-xs"
                     [(ngModel)]="docRefCode"
@@ -221,12 +222,14 @@ import { AdminOperationsService } from './admin-operations.service';
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <input
                         type="text"
+                        aria-label="Código de rastreio"
                         placeholder="Código de rastreio"
                         class="rounded border border-black/20 px-2.5 py-1.5 text-xs"
                         [(ngModel)]="handoffTracking"
                       />
                       <input
                         type="text"
+                        aria-label="Evidência de postagem"
                         placeholder="Evidência de postagem (obrigatória)"
                         class="rounded border border-black/20 px-2.5 py-1.5 text-xs"
                         [(ngModel)]="handoffEvidence"
@@ -246,6 +249,7 @@ import { AdminOperationsService } from './admin-operations.service';
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <input
                         type="text"
+                        aria-label="Evidência confiável de entrega"
                         placeholder="Evidência confiável de entrega"
                         class="sm:col-span-2 rounded border border-black/20 px-2.5 py-1.5 text-xs"
                         [(ngModel)]="deliveryEvidence"
@@ -314,6 +318,7 @@ import { AdminOperationsService } from './admin-operations.service';
                   <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <input
                       type="text"
+                      aria-label="Motivo do cancelamento pré-despacho"
                       placeholder="Motivo do cancelamento pré-despacho"
                       class="sm:col-span-2 rounded border border-black/20 px-2.5 py-1.5 text-xs"
                       [(ngModel)]="cancelReason"

@@ -383,7 +383,6 @@ export class AdminInventoryIncidents {
           ? `Quarentena resolvida: ${draft.quantity} un. retornada(s) ao estoque apto.`
           : `Quarentena resolvida: ${draft.quantity} un. declarada(s) como perda definitiva.`,
       );
-      await this.loadIncidents();
       this.incidentResolved.emit();
     } catch (error) {
       this.actionError.set(
@@ -414,7 +413,6 @@ export class AdminInventoryIncidents {
       this.feedbackMessage.set(
         `Realocação concluída: ${draft.quantity} un. disponível(is) aplicada(s) ao déficit de ${inc.product_sku}.`,
       );
-      await this.loadIncidents();
       this.incidentResolved.emit();
     } catch (error) {
       this.actionError.set(

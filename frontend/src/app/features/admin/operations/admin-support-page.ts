@@ -98,6 +98,7 @@ import { AdminOperationsService } from './admin-operations.service';
               <div class="space-y-2 border-t border-black/10 pt-3">
                 <textarea
                   rows="3"
+                  aria-label="Resposta ao cliente"
                   placeholder="Responder ao cliente..."
                   class="w-full rounded border border-black/20 p-2 text-xs"
                   [(ngModel)]="replyBody"
@@ -131,6 +132,7 @@ import { AdminOperationsService } from './admin-operations.service';
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-black/10 pt-3">
                   <input
                     type="text"
+                    aria-label="Resumo obrigatório da resolução"
                     placeholder="Resumo obrigatório da resolução"
                     class="sm:col-span-2 rounded border border-black/20 px-2.5 py-1.5 text-xs"
                     [(ngModel)]="resolutionSummary"

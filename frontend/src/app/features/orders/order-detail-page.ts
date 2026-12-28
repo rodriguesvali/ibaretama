@@ -1,8 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, map } from 'rxjs';
 
 import { extractProblemDetail, formatBrl } from '../../shared/format-brl';
 import { CartService } from '../checkout/cart.service';
@@ -354,6 +356,7 @@ import { OrdersService } from './orders.service';
 export class OrderDetailPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly ordersService = inject(OrdersService);
   private readonly cartService = inject(CartService);
   private readonly redirectExternal = inject(EXTERNAL_REDIRECTOR);
@@ -367,6 +370,7 @@ export class OrderDetailPage implements OnInit {
   protected readonly showCancelForm = signal(false);
   protected readonly showSupportPanel = signal(false);
   protected readonly tickets = signal<CustomerSupportTicketDto[]>([]);
+  private currentOrderId = '';
 
   protected cancelReason = '';
   protected ticketCategory = 'DELIVERY_ISSUE';
@@ -379,25 +383,43 @@ export class OrderDetailPage implements OnInit {
     orderStatusLabel(this.order()?.status ?? 'PENDING_PAYMENT'),
   );
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     if (this.route.snapshot.queryParamMap.get('open_reservation') === '1') {
       this.actionMessage.set(
         'Você já possui uma reserva em aberto para este pedido. Conclua o pagamento abaixo antes de iniciar uma nova compra.',
       );
     }
-    await this.loadOrder();
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('id') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((id) => {
+        this.currentOrderId = id;
+        void this.loadOrder(id);
+      });
   }
 
-  protected async loadOrder(): Promise<void> {
-    const id = this.route.snapshot.paramMap.get('id') ?? '';
+  protected async loadOrder(id = this.currentOrderId): Promise<void> {
     this.loading.set(true);
     this.errorMessage.set(null);
+    this.showCancelForm.set(false);
+    this.showSupportPanel.set(false);
+    this.tickets.set([]);
     try {
-      this.order.set(await this.ordersService.getMyOrder(id));
+      const loaded = await this.ordersService.getMyOrder(id);
+      if (id === this.currentOrderId) {
+        this.order.set(loaded);
+      }
     } catch (err) {
-      this.errorMessage.set(extractProblemDetail(err));
+      if (id === this.currentOrderId) {
+        this.errorMessage.set(extractProblemDetail(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (id === this.currentOrderId) {
+        this.loading.set(false);
+      }
     }
   }
 

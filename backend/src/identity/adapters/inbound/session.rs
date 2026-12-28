@@ -97,6 +97,15 @@ pub async fn establish_session(
         csrf_token: csrf_token.clone(),
     };
 
+    let inactivity_secs = if user.role.is_staff() {
+        STAFF_INACTIVITY_SECS
+    } else {
+        CUSTOMER_INACTIVITY_SECS
+    };
+    session.set_expiry(Some(Expiry::OnInactivity(CookieDuration::seconds(
+        inactivity_secs,
+    ))));
+
     session
         .insert(AUTH_SESSION_KEY, stored)
         .await
@@ -160,6 +169,9 @@ pub async fn validate_and_touch_session<R: IdentityRepository>(
         Role::Customer => 300,
     };
     if idle_secs >= touch_interval_secs {
+        session.set_expiry(Some(Expiry::OnInactivity(CookieDuration::seconds(
+            inactivity_limit,
+        ))));
         stored.last_seen_at_unix = now_unix;
         session
             .insert(AUTH_SESSION_KEY, &stored)

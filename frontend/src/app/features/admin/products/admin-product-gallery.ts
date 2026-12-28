@@ -166,7 +166,7 @@ import { CatalogService } from '../../catalog/catalog.service';
                     ↓
                   </button>
                   <label
-                    class="inline-flex items-center rounded border border-neutral-300 px-2.5 py-1 text-xs cursor-pointer hover:bg-neutral-50"
+                    class="inline-flex items-center rounded border border-neutral-300 px-2.5 py-1 text-xs cursor-pointer hover:bg-neutral-50 focus-within:ring-2 focus-within:ring-emerald-600"
                   >
                     Substituir
                     <input

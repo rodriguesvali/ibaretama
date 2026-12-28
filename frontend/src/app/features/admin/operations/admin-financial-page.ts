@@ -136,17 +136,23 @@ import { AdminOperationsService } from './admin-operations.service';
               <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 bg-neutral-50 p-3 rounded border border-black/10">
                 <input
                   type="text"
+                  aria-label="Taxa do gateway"
                   placeholder="Taxa gateway (ex: 5.00)"
                   class="rounded border border-black/20 px-2 py-1"
                   [(ngModel)]="recFee"
                 />
-                <select class="rounded border border-black/20 px-2 py-1 bg-white" [(ngModel)]="recStatus">
+                <select
+                  aria-label="Status de liquidação"
+                  class="rounded border border-black/20 px-2 py-1 bg-white"
+                  [(ngModel)]="recStatus"
+                >
                   <option value="RECEIVABLE">RECEIVABLE</option>
                   <option value="CONFIRMED_SETTLED">CONFIRMED_SETTLED</option>
                   <option value="RECONCILED">RECONCILED</option>
                 </select>
                 <input
                   type="text"
+                  aria-label="Referência do extrato"
                   placeholder="Referência extrato"
                   class="rounded border border-black/20 px-2 py-1"
                   [(ngModel)]="recRef"

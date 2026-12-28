@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
 import { EXTERNAL_REDIRECTOR } from '../checkout/external-redirector';
 import { OrderDetailDto } from './orders.models';
@@ -125,6 +126,7 @@ describe('OrderDetailPage (COM-04 / COM-05 / retry-payment / recover-cart)', () 
         {
           provide: ActivatedRoute,
           useValue: {
+            paramMap: of(convertToParamMap({ id: '99999999-9999-9999-9999-999999999999' })),
             snapshot: {
               paramMap: convertToParamMap({ id: '99999999-9999-9999-9999-999999999999' }),
               queryParamMap: convertToParamMap({}),

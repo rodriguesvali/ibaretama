@@ -413,6 +413,7 @@ impl MelhorEnvioShippingAdapter {
 
 fn build_http_client() -> Result<Client, ShippingError> {
     Client::builder()
+        .connect_timeout(Duration::from_secs(5))
         .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(|e| ShippingError::Internal(format!("failed to build HTTP client: {e}")))
@@ -895,11 +896,18 @@ impl ShippingFulfillmentProvider for MelhorEnvioShippingAdapter {
         let mut events = Vec::new();
         if let Some(arr) = body["tracking_events"].as_array() {
             for ev in arr {
-                let occurred = ev["occurred_at"]
+                // Require valid RFC 3339 timestamp; falling back to `Utc::now()` breaks deduplication.
+                let Some(occurred) = ev["occurred_at"]
                     .as_str()
                     .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                     .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or_else(Utc::now);
+                else {
+                    tracing::warn!(
+                        provider_cart_id,
+                        "ignorado evento de rastreio Melhor Envio sem occurred_at RFC3339 valido"
+                    );
+                    continue;
+                };
                 events.push(ProviderTrackingEvent {
                     status_code: ev["status_code"]
                         .as_str()

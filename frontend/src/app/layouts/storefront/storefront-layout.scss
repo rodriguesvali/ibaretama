@@ -91,7 +91,8 @@ main:not(:has(app-storefront-home)) {
   }
   .bar .toggle {
     display: flex;
-    min-width: 40px;
+    min-width: 44px;
+    min-height: 44px;
     margin-left: -0.6rem;
   }
   #store-nav {
@@ -126,7 +127,8 @@ main:not(:has(app-storefront-home)) {
 }
 @media (max-width: 359px) {
   .actions a {
-    min-width: 2.2rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
   .bar {
     gap: 0;

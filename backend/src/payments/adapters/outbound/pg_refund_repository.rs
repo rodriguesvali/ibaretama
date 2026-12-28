@@ -611,24 +611,24 @@ impl PgRefundRepository {
             None
         };
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(input.actor_id),
-                operation: "ORDER_CANCELLED_PRE_DISPATCH".into(),
-                resource_type: "ORDER".into(),
-                resource_id: input.order_id.to_string(),
-                request_id: input.request_id,
-                metadata: json!({
-                    "previous_status": order_status.as_db_str(),
-                    "reason": clean_reason,
-                    "cancelled_shipment_id": cancelled_shipment_id,
-                    "refund_request_id": created_refund_request.as_ref().map(|r| r.id),
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(input.actor_id),
+            "ORDER_CANCELLED_PRE_DISPATCH",
+            "ORDER",
+            input.order_id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(input.request_id)
+        .with_metadata(json!({
+            "previous_status": order_status.as_db_str(),
+            "reason": clean_reason,
+            "cancelled_shipment_id": cancelled_shipment_id,
+            "refund_request_id": created_refund_request.as_ref().map(|r| r.id),
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
 
@@ -865,25 +865,25 @@ impl PgRefundRepository {
             None
         };
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(input.actor_id),
-                operation: "RETURN_INSPECTION_RECORDED".into(),
-                resource_type: "ORDER".into(),
-                resource_id: input.order_id.to_string(),
-                request_id: input.request_id,
-                metadata: json!({
-                    "inspection_id": inspection_id,
-                    "product_id": input.product_id,
-                    "disposition": input.disposition.as_db_str(),
-                    "quantity": input.quantity,
-                    "refund_request_id": created_refund_request.as_ref().map(|r| r.id),
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(input.actor_id),
+            "RETURN_INSPECTION_RECORDED",
+            "ORDER",
+            input.order_id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(input.request_id)
+        .with_metadata(json!({
+            "inspection_id": inspection_id,
+            "product_id": input.product_id,
+            "disposition": input.disposition.as_db_str(),
+            "quantity": input.quantity,
+            "refund_request_id": created_refund_request.as_ref().map(|r| r.id),
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
 
@@ -994,23 +994,23 @@ impl PgRefundRepository {
         .await
         .map_err(db_err)?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(actor_id),
-                operation: "PAYMENT_DISPUTE_RECORDED".into(),
-                resource_type: "PAYMENT_DISPUTE".into(),
-                resource_id: dispute_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "order_id": order_id,
-                    "provider_dispute_id": clean_dispute_id,
-                    "disputed_amount": format!("{:.2}", disputed_amount),
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(actor_id),
+            "PAYMENT_DISPUTE_RECORDED",
+            "PAYMENT_DISPUTE",
+            dispute_id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "order_id": order_id,
+            "provider_dispute_id": clean_dispute_id,
+            "disputed_amount": format!("{:.2}", disputed_amount),
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
 
@@ -1088,23 +1088,23 @@ impl PgRefundRepository {
         )
         .await?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(actor_id),
-                operation: "REFUND_REQUESTED".into(),
-                resource_type: "REFUND_REQUEST".into(),
-                resource_id: rec.id.to_string(),
-                request_id,
-                metadata: json!({
-                    "order_id": order_id,
-                    "requested_amount": rec.requested_amount,
-                    "reason": clean_reason,
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(actor_id),
+            "REFUND_REQUESTED",
+            "REFUND_REQUEST",
+            rec.id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "order_id": order_id,
+            "requested_amount": rec.requested_amount,
+            "reason": clean_reason,
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         Ok(rec)
@@ -1209,23 +1209,23 @@ impl PgRefundRepository {
 
         let record = map_refund_row(&updated)?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(admin_actor_id),
-                operation: "REFUND_AUTHORIZED".into(),
-                resource_type: "REFUND_REQUEST".into(),
-                resource_id: refund_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "order_id": order_id,
-                    "requested_amount": record.requested_amount,
-                    "authorization_note": note_opt,
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(admin_actor_id),
+            "REFUND_AUTHORIZED",
+            "REFUND_REQUEST",
+            refund_id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "order_id": order_id,
+            "requested_amount": record.requested_amount,
+            "authorization_note": note_opt,
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         Ok(record)
@@ -1417,7 +1417,7 @@ impl PgRefundRepository {
 
         let record = map_refund_row(&updated)?;
 
-        // Resolve any open REFUND_RECONCILIATION_REQUIRED incident for this order
+        // Resolve only the open REFUND_RECONCILIATION_REQUIRED incident belonging to this refund.
         sqlx::query(
             "UPDATE order_incidents
              SET status = 'RESOLVED',
@@ -1426,7 +1426,8 @@ impl PgRefundRepository {
                  resolved_at = $4
              WHERE order_id = $1
                AND status = 'OPEN'
-               AND incident_type = 'REFUND_RECONCILIATION_REQUIRED'",
+               AND incident_type = 'REFUND_RECONCILIATION_REQUIRED'
+               AND metadata->>'refund_id' = $5",
         )
         .bind(record.order_id)
         .bind(actor_id)
@@ -1434,6 +1435,7 @@ impl PgRefundRepository {
             "Estorno {provider_refund_id} confirmado no provedor"
         ))
         .bind(now)
+        .bind(refund_id.to_string())
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
@@ -1459,23 +1461,23 @@ impl PgRefundRepository {
         .await
         .map_err(db_err)?;
 
-        PgBusinessAuditWriter::record_in_tx(
-            &mut tx,
-            &AuditEntry {
-                actor: AuditActor::User(actor_id),
-                operation: "REFUND_CONFIRMED".into(),
-                resource_type: "REFUND_REQUEST".into(),
-                resource_id: refund_id.to_string(),
-                request_id,
-                metadata: json!({
-                    "order_id": record.order_id,
-                    "provider_refund_id": provider_refund_id,
-                    "requested_amount": record.requested_amount,
-                }),
-            },
+        let audit_entry = AuditEntry::new(
+            AuditActor::User(actor_id),
+            "REFUND_CONFIRMED",
+            "REFUND_REQUEST",
+            refund_id.to_string(),
         )
-        .await
+        .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?
+        .with_request_id(request_id)
+        .with_metadata(json!({
+            "order_id": record.order_id,
+            "provider_refund_id": provider_refund_id,
+            "requested_amount": record.requested_amount,
+        }))
         .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
+        PgBusinessAuditWriter::record_in_tx(&mut tx, &audit_entry)
+            .await
+            .map_err(|e| PaymentError::Internal(format!("audit error: {e}")))?;
 
         tx.commit().await.map_err(db_err)?;
         Ok(record)
