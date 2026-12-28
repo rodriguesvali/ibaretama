@@ -281,6 +281,7 @@ async fn com09_cancellations_admin_only_refunds_reconciliation_returns_and_concu
             base_url: mp_mock.uri(),
             access_token: Some("TEST-MP-TOKEN-5B".into()),
             webhook_secret: Some("secret-5b".into()),
+            collector_id: None,
             mode: MercadoPagoMode::Orders,
             use_sandbox_init_point: true,
             notification_url: None,
@@ -802,6 +803,176 @@ async fn com09_cancellations_admin_only_refunds_reconciliation_returns_and_concu
         assert_eq!(race_inv.get::<i32, _>("physical_qty"), 0);
         assert_eq!(race_inv.get::<i32, _>("sold_qty"), 0);
     }
+
+    mp_mock.verify().await;
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn orders_api_refund_and_reconciliation_wiremock(pool: PgPool) {
+    PostgresStore::new(pool.clone()).migrate().await.unwrap();
+    let mp_mock = MockServer::start().await;
+
+    let config = test_config();
+    let mp_adapter = MercadoPagoPaymentAdapter::new(
+        mp_mock.uri(),
+        "TEST-MP-TOKEN-ORD-REF",
+        MercadoPagoMode::Orders,
+        true,
+    )
+    .unwrap();
+    let payment_config = PaymentConfig {
+        mercado_pago: MercadoPagoConfig {
+            base_url: mp_mock.uri(),
+            access_token: Some("TEST-MP-TOKEN-ORD-REF".into()),
+            webhook_secret: Some("secret-ord-ref".into()),
+            collector_id: Some("3972722994".into()),
+            mode: MercadoPagoMode::Orders,
+            use_sandbox_init_point: true,
+            notification_url: None,
+        },
+    };
+    let payment_service = build_payment_service(
+        pool.clone(),
+        &config,
+        &payment_config,
+        SharedPaymentProvider::new(mp_adapter),
+    );
+    let app = build_router_with_all(
+        pool.clone(),
+        &config,
+        SharedTokenVerifier::new(StubGoogleVerifier),
+        &ShippingConfig::default(),
+        SharedShippingProvider::new(UnconfiguredShippingProvider),
+        None,
+        payment_service,
+    );
+
+    let (admin_cookie, admin_csrf, admin_id) = login(&app, "sub-admin-ord-ref").await;
+    let (_, _, customer_id) = login(&app, "sub-cust-ord-ref").await;
+    sqlx::query("UPDATE users SET role = 'ADMIN' WHERE id = $1")
+        .bind(admin_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let prod_id = seed_product(&pool, "ORD-REF-01", "STANDARD", 2, 1).await;
+    let order_id = seed_paid_order(
+        &pool,
+        customer_id,
+        prod_id,
+        "ORD-REF-01",
+        "STANDARD",
+        1,
+        Decimal::new(12000, 2),
+        "PAID",
+        "PAY01ORD999",
+    )
+    .await;
+
+    // Seed Orders API payment_intent + payment_attempt with ORD reference
+    let intent_id = Uuid::new_v4();
+    let attempt_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO payment_intents (
+            id, order_id, customer_id, provider_code, provider_mode, expected_amount, status
+         ) VALUES ($1, $2, $3, 'MERCADO_PAGO', 'orders', 120.00, 'APPROVED')",
+    )
+    .bind(intent_id)
+    .bind(order_id)
+    .bind(customer_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payment_attempts (
+            id, payment_intent_id, order_id, attempt_number, idempotency_key,
+            provider_code, provider_mode, provider_reference, status
+         ) VALUES (
+            $1, $2, $3, 1, 'att-ord-ref-1', 'MERCADO_PAGO', 'orders', 'ORD01TESTREFUND', 'APPROVED'
+         )",
+    )
+    .bind(attempt_id)
+    .bind(intent_id)
+    .bind(order_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, created_ref) = authed_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/admin/orders/{order_id}/refunds"),
+        &admin_cookie,
+        &admin_csrf,
+        Some(json!({
+            "requested_amount": "50.00",
+            "reason": "Estorno parcial via Orders API"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let refund_id = created_ref["id"].as_str().unwrap().to_string();
+
+    let (st, _) = authed_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/admin/refunds/{refund_id}/authorize"),
+        &admin_cookie,
+        &admin_csrf,
+        Some(json!({ "authorization_note": "Aprovado ADMIN" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 1. Transient 503 on POST /v1/orders/ORD01TESTREFUND/refund -> UNKNOWN
+    Mock::given(method("POST"))
+        .and(path("/v1/orders/ORD01TESTREFUND/refund"))
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&mp_mock)
+        .await;
+
+    let (st, unknown_res) = authed_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/admin/refunds/{refund_id}/execute"),
+        &admin_cookie,
+        &admin_csrf,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(unknown_res["status"], "UNKNOWN");
+
+    // 2. Retry reconciles via GET /v1/orders/ORD01TESTREFUND and confirms WITHOUT posting again
+    Mock::given(method("GET"))
+        .and(path("/v1/orders/ORD01TESTREFUND"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "ORD01TESTREFUND",
+            "status": "processed",
+            "transactions": {
+                "refunds": [
+                    { "id": "REF01ORD50", "amount": "50.00", "status": "refunded" }
+                ]
+            }
+        })))
+        .expect(1)
+        .mount(&mp_mock)
+        .await;
+
+    let (st, confirmed_res) = authed_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/admin/refunds/{refund_id}/execute"),
+        &admin_cookie,
+        &admin_csrf,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(confirmed_res["status"], "CONFIRMED");
+    assert_eq!(confirmed_res["provider_refund_id"], "REF01ORD50");
 
     mp_mock.verify().await;
 }

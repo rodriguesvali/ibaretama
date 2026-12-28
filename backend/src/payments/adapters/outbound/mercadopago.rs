@@ -71,6 +71,16 @@ impl PaymentProvider for UnconfiguredPaymentProvider {
         })
     }
 
+    async fn cancel_checkout_session(
+        &self,
+        _provider_reference: &str,
+        _idempotency_key: &str,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        Ok(OfficialPaymentVerdict::Uncertain {
+            reason: "Mercado Pago access token is not configured".into(),
+        })
+    }
+
     async fn create_refund(
         &self,
         _req: &CreateProviderRefundRequest,
@@ -83,6 +93,7 @@ impl PaymentProvider for UnconfiguredPaymentProvider {
     async fn list_refunds(
         &self,
         _provider_payment_id: &str,
+        _provider_order_id: Option<&str>,
     ) -> Result<Vec<ProviderRefundRecord>, PaymentError> {
         Err(PaymentError::ProviderUnavailable(
             "Mercado Pago access token is not configured".into(),
@@ -165,20 +176,35 @@ impl MercadoPagoPaymentAdapter {
             }));
         }
 
+        let is_https_return = req
+            .return_base_url
+            .trim()
+            .to_ascii_lowercase()
+            .starts_with("https://");
+        let exp_minutes = (((req.expires_at - Utc::now()).num_seconds() + 59) / 60).clamp(1, 30);
+
+        let mut online_cfg = json!({
+            "success_url": format!("{return_url}&status=success"),
+            "failure_url": format!("{return_url}&status=failure"),
+            "pending_url": format!("{return_url}&status=pending"),
+        });
+        if is_https_return {
+            online_cfg["auto_return"] = json!("approved");
+        }
+
         let mut payload = json!({
             "type": "online",
-            "processing_mode": "automatic",
+            "processing_mode": "manual",
+            "expiration_time": format!("PT{exp_minutes}M"),
             "external_reference": req.order_id.to_string(),
             "total_amount": format!("{:.2}", req.total_amount),
             "description": format!("Pedido Ibaretama {}", req.public_number),
             "items": items_json,
             "config": {
-                "online": {
-                    "success_url": format!("{return_url}&status=success"),
-                    "failure_url": format!("{return_url}&status=failure"),
-                    "pending_url": format!("{return_url}&status=pending"),
-                    "auto_return": "approved",
+                "online": online_cfg,
+                "payment_method": {
                     "max_installments": MAX_CARD_INSTALLMENTS,
+                    "not_allowed_types": ["ticket"],
                 }
             }
         });
@@ -280,10 +306,19 @@ impl MercadoPagoPaymentAdapter {
             }));
         }
 
+        let is_https_return = req
+            .return_base_url
+            .trim()
+            .to_ascii_lowercase()
+            .starts_with("https://");
+
         let mut payload = json!({
             "items": items_json,
             "external_reference": req.order_id.to_string(),
             "payment_methods": {
+                "excluded_payment_types": [
+                    { "id": "ticket" }
+                ],
                 "installments": MAX_CARD_INSTALLMENTS,
             },
             "back_urls": {
@@ -291,10 +326,13 @@ impl MercadoPagoPaymentAdapter {
                 "failure": format!("{return_url}&status=failure"),
                 "pending": format!("{return_url}&status=pending"),
             },
-            "auto_return": "approved",
             "expires": true,
             "expiration_date_to": req.expires_at.to_rfc3339(),
         });
+
+        if is_https_return {
+            payload["auto_return"] = json!("approved");
+        }
 
         if let Some(email) = req.payer_email.as_deref().filter(|s| !s.trim().is_empty()) {
             payload["payer"] = json!({ "email": email.trim() });
@@ -358,6 +396,117 @@ impl MercadoPagoPaymentAdapter {
             provider_reference: provider_ref,
             checkout_url,
             expires_at: req.expires_at,
+        })
+    }
+
+    async fn create_order_refund(
+        &self,
+        order_ref: &str,
+        payment_id: &str,
+        req: &CreateProviderRefundRequest,
+    ) -> Result<ProviderRefundVerdict, PaymentError> {
+        let url = format!("{}/v1/orders/{order_ref}/refund", self.base_url);
+        let mut builder = self
+            .client
+            .post(&url)
+            .bearer_auth(&self.access_token)
+            .header("Accept", "application/json")
+            .header("X-Idempotency-Key", &req.idempotency_key);
+
+        if let Some(amt) = req.amount {
+            builder = builder.json(&json!({
+                "transactions": [
+                    {
+                        "id": payment_id,
+                        "amount": format!("{:.2}", amt),
+                    }
+                ]
+            }));
+        }
+
+        let response = match builder.send().await {
+            Ok(resp) => resp,
+            Err(err) => {
+                return Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP order refund HTTP transport error: {err}"),
+                });
+            }
+        };
+
+        let status = response.status();
+        let body_bytes = match response.bytes().await {
+            Ok(b) => b,
+            Err(err) => {
+                return Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP order refund body read error: {err}"),
+                });
+            }
+        };
+
+        if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Ok(ProviderRefundVerdict::Uncertain {
+                reason: format!("MP order refund transient HTTP {}", status.as_u16()),
+            });
+        }
+        if !status.is_success() {
+            let msg = serde_json::from_slice::<Value>(&body_bytes)
+                .ok()
+                .and_then(|v| {
+                    v["message"]
+                        .as_str()
+                        .or_else(|| v["errors"][0]["message"].as_str())
+                        .map(ToString::to_string)
+                })
+                .unwrap_or_else(|| {
+                    format!("MP order refund rejected with HTTP {}", status.as_u16())
+                });
+            return Ok(ProviderRefundVerdict::Failed { reason: msg });
+        }
+
+        let parsed: Value = match serde_json::from_slice(&body_bytes) {
+            Ok(v) => v,
+            Err(err) => {
+                return Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP order refund invalid JSON: {err}"),
+                });
+            }
+        };
+
+        let records = extract_order_refund_records(&parsed);
+        let picked = match req.amount {
+            Some(target) => records
+                .iter()
+                .rev()
+                .find(|r| r.amount.normalize() == target.normalize())
+                .or_else(|| records.last()),
+            None => records.last(),
+        };
+
+        if let Some(rec) = picked {
+            let amount = if rec.amount > Decimal::ZERO {
+                rec.amount
+            } else {
+                req.amount.unwrap_or(Decimal::ZERO)
+            };
+            return match rec.status.as_str() {
+                "refunded" | "approved" | "processed" => Ok(ProviderRefundVerdict::Confirmed {
+                    provider_refund_id: rec.provider_refund_id.clone(),
+                    amount,
+                    provider_status: rec.status.clone(),
+                }),
+                "rejected" | "cancelled" | "canceled" | "failed" => {
+                    Ok(ProviderRefundVerdict::Failed {
+                        reason: format!("MP order refund returned status '{}'", rec.status),
+                    })
+                }
+                other => Ok(ProviderRefundVerdict::Uncertain {
+                    reason: format!("MP order refund returned ambiguous status '{other}'"),
+                }),
+            };
+        }
+
+        Ok(ProviderRefundVerdict::Uncertain {
+            reason: "MP order refund response missing refund transaction record".into(),
         })
     }
 
@@ -505,6 +654,64 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
         ))
     }
 
+    async fn cancel_checkout_session(
+        &self,
+        provider_reference: &str,
+        idempotency_key: &str,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        let clean_ref = provider_reference.trim();
+        if self.mode != MercadoPagoMode::Orders || clean_ref.is_empty() {
+            return Ok(OfficialPaymentVerdict::Uncertain {
+                reason: "session cancellation is only supported in Mercado Pago Orders mode".into(),
+            });
+        }
+
+        let url = format!("{}/v1/orders/{clean_ref}/cancel", self.base_url);
+        let response = match self
+            .client
+            .post(&url)
+            .bearer_auth(&self.access_token)
+            .header("Accept", "application/json")
+            .header("X-Idempotency-Key", idempotency_key)
+            .send()
+            .await
+        {
+            Ok(resp) => resp,
+            Err(err) => {
+                return Ok(OfficialPaymentVerdict::Uncertain {
+                    reason: format!("MP order cancel HTTP error: {err}"),
+                });
+            }
+        };
+
+        let status = response.status();
+        let body_bytes = match response.bytes().await {
+            Ok(b) => b,
+            Err(err) => {
+                return Ok(OfficialPaymentVerdict::Uncertain {
+                    reason: format!("MP order cancel read error: {err}"),
+                });
+            }
+        };
+
+        if !status.is_success() {
+            return Ok(OfficialPaymentVerdict::Uncertain {
+                reason: format!("MP order cancel returned HTTP {}", status.as_u16()),
+            });
+        }
+
+        let parsed: Value = match serde_json::from_slice(&body_bytes) {
+            Ok(v) => v,
+            Err(err) => {
+                return Ok(OfficialPaymentVerdict::Uncertain {
+                    reason: format!("invalid MP order cancel JSON: {err}"),
+                });
+            }
+        };
+
+        Ok(parse_order_verdict(&parsed, None))
+    }
+
     async fn create_refund(
         &self,
         req: &CreateProviderRefundRequest,
@@ -514,6 +721,18 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
             return Err(PaymentError::InvalidInput(
                 "provider_payment_id must not be empty for refund".into(),
             ));
+        }
+
+        if self.mode == MercadoPagoMode::Orders
+            && let Some(order_ref) = req
+                .provider_order_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        {
+            return self
+                .create_order_refund(order_ref, clean_payment_id, req)
+                .await;
         }
 
         let url = format!("{}/v1/payments/{clean_payment_id}/refunds", self.base_url);
@@ -576,11 +795,7 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
             }
         };
 
-        let refund_id = parsed["id"]
-            .as_str()
-            .map(ToString::to_string)
-            .or_else(|| parsed["id"].as_i64().map(|n| n.to_string()))
-            .or_else(|| parsed["id"].as_u64().map(|n| n.to_string()));
+        let refund_id = parse_id_field(&parsed["id"]);
         let provider_status = parsed["status"]
             .as_str()
             .unwrap_or("unknown")
@@ -591,14 +806,18 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
             .unwrap_or(Decimal::ZERO);
 
         match (refund_id, provider_status.as_str()) {
-            (Some(rid), "approved") => Ok(ProviderRefundVerdict::Confirmed {
-                provider_refund_id: rid,
-                amount,
-                provider_status,
-            }),
-            (Some(_), "rejected" | "cancelled") => Ok(ProviderRefundVerdict::Failed {
-                reason: format!("MP refund returned status '{provider_status}'"),
-            }),
+            (Some(rid), "approved" | "refunded" | "processed") => {
+                Ok(ProviderRefundVerdict::Confirmed {
+                    provider_refund_id: rid,
+                    amount,
+                    provider_status,
+                })
+            }
+            (Some(_), "rejected" | "cancelled" | "canceled" | "failed") => {
+                Ok(ProviderRefundVerdict::Failed {
+                    reason: format!("MP refund returned status '{provider_status}'"),
+                })
+            }
             _ => Ok(ProviderRefundVerdict::Uncertain {
                 reason: format!("MP refund returned ambiguous status '{provider_status}'"),
             }),
@@ -608,7 +827,18 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
     async fn list_refunds(
         &self,
         provider_payment_id: &str,
+        provider_order_id: Option<&str>,
     ) -> Result<Vec<ProviderRefundRecord>, PaymentError> {
+        if self.mode == MercadoPagoMode::Orders
+            && let Some(order_ref) = provider_order_id.map(str::trim).filter(|s| !s.is_empty())
+        {
+            let url = format!("{}/v1/orders/{order_ref}", self.base_url);
+            let Some(body) = self.fetch_json(&url).await? else {
+                return Ok(Vec::new());
+            };
+            return Ok(extract_order_refund_records(&body));
+        }
+
         let clean_payment_id = provider_payment_id.trim();
         if clean_payment_id.is_empty() {
             return Ok(Vec::new());
@@ -625,12 +855,7 @@ impl PaymentProvider for MercadoPagoPaymentAdapter {
 
         let mut out = Vec::with_capacity(arr.len());
         for item in arr {
-            let refund_id = item["id"]
-                .as_str()
-                .map(ToString::to_string)
-                .or_else(|| item["id"].as_i64().map(|n| n.to_string()))
-                .or_else(|| item["id"].as_u64().map(|n| n.to_string()));
-            let Some(provider_refund_id) = refund_id else {
+            let Some(provider_refund_id) = parse_id_field(&item["id"]) else {
                 continue;
             };
             let amount = parse_decimal_field(&item["amount"]).unwrap_or(Decimal::ZERO);
@@ -684,17 +909,59 @@ fn parse_decimal_field(val: &Value) -> Option<Decimal> {
     }
 }
 
+fn parse_id_field(val: &Value) -> Option<String> {
+    val.as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| val.as_i64().map(|n| n.to_string()))
+        .or_else(|| val.as_u64().map(|n| n.to_string()))
+}
+
+fn extract_order_refund_records(order: &Value) -> Vec<ProviderRefundRecord> {
+    let mut raw_items: Vec<&Value> = Vec::new();
+    if let Some(arr) = order["transactions"]["refunds"].as_array() {
+        raw_items.extend(arr.iter());
+    }
+    if let Some(txs) = order["transactions"].as_array() {
+        for tx in txs {
+            if let Some(arr) = tx["refunds"].as_array() {
+                raw_items.extend(arr.iter());
+            }
+        }
+    }
+    if let Some(arr) = order["refunds"].as_array() {
+        raw_items.extend(arr.iter());
+    }
+
+    let mut out = Vec::with_capacity(raw_items.len());
+    for item in raw_items {
+        let Some(provider_refund_id) = parse_id_field(&item["id"]) else {
+            continue;
+        };
+        let amount = parse_decimal_field(&item["amount"]).unwrap_or(Decimal::ZERO);
+        let status = item["status"]
+            .as_str()
+            .unwrap_or("unknown")
+            .trim()
+            .to_ascii_lowercase();
+        out.push(ProviderRefundRecord {
+            provider_refund_id,
+            amount,
+            status,
+        });
+    }
+    out
+}
+
 fn parse_payment_verdict(p: &Value) -> OfficialPaymentVerdict {
     let ext_ref = p["external_reference"]
         .as_str()
         .unwrap_or_default()
         .trim()
         .to_string();
-    let payment_id = p["id"]
-        .as_str()
-        .map(ToString::to_string)
-        .or_else(|| p["id"].as_i64().map(|n| n.to_string()))
-        .or_else(|| p["id"].as_u64().map(|n| n.to_string()));
+    let payment_id = parse_id_field(&p["id"]);
+    let collector_id = parse_id_field(&p["collector_id"]).or_else(|| parse_id_field(&p["user_id"]));
     let status = p["status"]
         .as_str()
         .unwrap_or_default()
@@ -713,6 +980,7 @@ fn parse_payment_verdict(p: &Value) -> OfficialPaymentVerdict {
             (Some(pid), Some(amt)) => OfficialPaymentVerdict::Approved {
                 provider_payment_id: pid,
                 external_reference: ext_ref,
+                collector_id,
                 currency,
                 amount: amt,
                 provider_status: status,
@@ -754,6 +1022,8 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
         .to_string();
 
     let order_id = order["id"].as_str().map(|s| s.trim().to_string());
+    let order_collector_id =
+        parse_id_field(&order["user_id"]).or_else(|| parse_id_field(&order["collector_id"]));
     let status = order["status"]
         .as_str()
         .unwrap_or_default()
@@ -814,6 +1084,12 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
                     .cloned()
                     .unwrap_or_else(|| json!("BRL"));
             }
+            if p.get("collector_id").is_none()
+                && p.get("user_id").is_none()
+                && let Some(cid) = order_collector_id.as_deref()
+            {
+                p["collector_id"] = json!(cid);
+            }
             mapped.push(parse_payment_verdict(&p));
         }
         let verdict = combine_verdicts(mapped.into_iter(), &ext_ref);
@@ -845,6 +1121,7 @@ fn parse_order_verdict(order: &Value, fallback_ext_ref: Option<&str>) -> Officia
             (Some(pid), Some(amt)) => OfficialPaymentVerdict::Approved {
                 provider_payment_id: pid,
                 external_reference: ext_ref,
+                collector_id: order_collector_id,
                 currency,
                 amount: amt,
                 provider_status: status,

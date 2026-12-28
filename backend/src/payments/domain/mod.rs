@@ -62,6 +62,7 @@ pub enum OfficialPaymentVerdict {
     Approved {
         provider_payment_id: String,
         external_reference: String,
+        collector_id: Option<String>,
         currency: String,
         amount: Decimal,
         provider_status: String,
@@ -191,12 +192,16 @@ pub fn verify_mercadopago_signature(
     Ok(())
 }
 
-/// Validates monetary integrity, currency (BRL), and external_reference against the local Order (COM-07).
+/// Validates monetary integrity, currency (BRL), collector account (COM-06),
+/// and external_reference against the local Order (COM-07).
+#[allow(clippy::too_many_arguments)]
 pub fn validate_approved_payment_integrity(
     expected_order_id: Uuid,
     expected_currency: &str,
     expected_amount: Decimal,
+    expected_collector_id: Option<&str>,
     external_reference: &str,
+    received_collector_id: Option<&str>,
     currency: &str,
     amount: Decimal,
 ) -> Result<(), String> {
@@ -204,6 +209,20 @@ pub fn validate_approved_payment_integrity(
         return Err(format!(
             "external_reference mismatch: expected '{expected_order_id}', got '{external_reference}'"
         ));
+    }
+    if let Some(expected_collector) = expected_collector_id
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        let received = received_collector_id
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| format!("collector_id missing: expected '{expected_collector}'"))?;
+        if received != expected_collector {
+            return Err(format!(
+                "collector_id mismatch: expected '{expected_collector}', got '{received}'"
+            ));
+        }
     }
     if !currency
         .trim()
@@ -265,14 +284,16 @@ mod tests {
     }
 
     #[test]
-    fn approved_payment_integrity_rejects_amount_currency_or_reference_mismatch() {
+    fn approved_payment_integrity_rejects_amount_currency_collector_or_reference_mismatch() {
         let order_id = Uuid::new_v4();
         assert!(
             validate_approved_payment_integrity(
                 order_id,
                 "BRL",
                 Decimal::new(11200, 2),
+                Some("3972722994"),
                 &order_id.to_string(),
+                Some("3972722994"),
                 "BRL",
                 Decimal::new(11200, 2),
             )
@@ -283,7 +304,35 @@ mod tests {
                 order_id,
                 "BRL",
                 Decimal::new(11200, 2),
+                Some("3972722994"),
                 &order_id.to_string(),
+                Some("9999999999"),
+                "BRL",
+                Decimal::new(11200, 2),
+            )
+            .is_err()
+        );
+        assert!(
+            validate_approved_payment_integrity(
+                order_id,
+                "BRL",
+                Decimal::new(11200, 2),
+                Some("3972722994"),
+                &order_id.to_string(),
+                None,
+                "BRL",
+                Decimal::new(11200, 2),
+            )
+            .is_err()
+        );
+        assert!(
+            validate_approved_payment_integrity(
+                order_id,
+                "BRL",
+                Decimal::new(11200, 2),
+                None,
+                &order_id.to_string(),
+                None,
                 "USD",
                 Decimal::new(11200, 2),
             )
@@ -294,7 +343,9 @@ mod tests {
                 order_id,
                 "BRL",
                 Decimal::new(11200, 2),
+                None,
                 &order_id.to_string(),
+                None,
                 "BRL",
                 Decimal::new(11199, 2),
             )
@@ -305,7 +356,9 @@ mod tests {
                 order_id,
                 "BRL",
                 Decimal::new(11200, 2),
+                None,
                 &Uuid::new_v4().to_string(),
+                None,
                 "BRL",
                 Decimal::new(11200, 2),
             )

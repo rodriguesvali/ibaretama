@@ -215,7 +215,8 @@ pub fn build_payment_service(
     provider: SharedPaymentProvider,
 ) -> PaymentService {
     PaymentService::new(
-        PgPaymentRepository::new(db),
+        PgPaymentRepository::new(db)
+            .with_expected_collector_id(payment_config.mercado_pago.collector_id.clone()),
         provider,
         config.public_base_url.clone(),
         payment_config.mercado_pago.notification_url.clone(),

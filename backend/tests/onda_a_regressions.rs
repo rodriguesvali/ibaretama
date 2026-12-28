@@ -404,6 +404,7 @@ async fn c9_mercadopago_refund_missing_status_fails_closed_as_uncertain() {
     let verdict = adapter
         .create_refund(&CreateProviderRefundRequest {
             provider_payment_id: "12345".into(),
+            provider_order_id: None,
             idempotency_key: "key-1".into(),
             amount: Some(Decimal::new(5000, 2)),
         })

@@ -57,6 +57,7 @@ services:
       MELHOR_ENVIO_USER_AGENT: ${MELHOR_ENVIO_USER_AGENT:-Ibaretama (contato@ibaretama.example)}
       MERCADOPAGO_BASE_URL: ${MERCADOPAGO_BASE_URL:-https://api.mercadopago.com}
       MERCADOPAGO_MODE: ${MERCADOPAGO_MODE:-orders}
+      MERCADOPAGO_COLLECTOR_ID: ${MERCADOPAGO_COLLECTOR_ID:?Set Mercado Pago seller user_id/collector_id}
       MERCADOPAGO_NOTIFICATION_URL: ${MERCADOPAGO_NOTIFICATION_URL:-}
       MERCADOPAGO_USE_SANDBOX_INIT_POINT: "false"
       SMTP_HOST: ${SMTP_HOST:-}

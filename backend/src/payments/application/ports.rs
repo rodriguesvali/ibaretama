@@ -11,6 +11,7 @@ use crate::payments::domain::{MercadoPagoMode, OfficialPaymentVerdict, PaymentEr
 #[derive(Debug, Clone)]
 pub struct CreateProviderRefundRequest {
     pub provider_payment_id: String,
+    pub provider_order_id: Option<String>,
     pub idempotency_key: String,
     pub amount: Option<Decimal>,
 }
@@ -90,6 +91,12 @@ pub trait PaymentProvider: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<OfficialPaymentVerdict, PaymentError>> + Send;
 
+    fn cancel_checkout_session(
+        &self,
+        provider_reference: &str,
+        idempotency_key: &str,
+    ) -> impl Future<Output = Result<OfficialPaymentVerdict, PaymentError>> + Send;
+
     fn create_refund(
         &self,
         req: &CreateProviderRefundRequest,
@@ -98,6 +105,7 @@ pub trait PaymentProvider: Send + Sync {
     fn list_refunds(
         &self,
         provider_payment_id: &str,
+        provider_order_id: Option<&str>,
     ) -> impl Future<Output = Result<Vec<ProviderRefundRecord>, PaymentError>> + Send;
 }
 
@@ -125,11 +133,20 @@ trait DynPaymentProvider: Send + Sync {
         order_created_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> BoxVerdictFuture<'a>;
+    fn cancel_session_boxed<'a>(
+        &'a self,
+        provider_reference: &'a str,
+        idempotency_key: &'a str,
+    ) -> BoxVerdictFuture<'a>;
     fn create_refund_boxed<'a>(
         &'a self,
         req: &'a CreateProviderRefundRequest,
     ) -> BoxRefundFuture<'a>;
-    fn list_refunds_boxed<'a>(&'a self, provider_payment_id: &'a str) -> BoxListRefundsFuture<'a>;
+    fn list_refunds_boxed<'a>(
+        &'a self,
+        provider_payment_id: &'a str,
+        provider_order_id: Option<&'a str>,
+    ) -> BoxListRefundsFuture<'a>;
 }
 
 impl<T: PaymentProvider> DynPaymentProvider for T {
@@ -162,6 +179,14 @@ impl<T: PaymentProvider> DynPaymentProvider for T {
         Box::pin(self.query_by_external_reference(order_id, order_created_at, now))
     }
 
+    fn cancel_session_boxed<'a>(
+        &'a self,
+        provider_reference: &'a str,
+        idempotency_key: &'a str,
+    ) -> BoxVerdictFuture<'a> {
+        Box::pin(self.cancel_checkout_session(provider_reference, idempotency_key))
+    }
+
     fn create_refund_boxed<'a>(
         &'a self,
         req: &'a CreateProviderRefundRequest,
@@ -169,8 +194,12 @@ impl<T: PaymentProvider> DynPaymentProvider for T {
         Box::pin(self.create_refund(req))
     }
 
-    fn list_refunds_boxed<'a>(&'a self, provider_payment_id: &'a str) -> BoxListRefundsFuture<'a> {
-        Box::pin(self.list_refunds(provider_payment_id))
+    fn list_refunds_boxed<'a>(
+        &'a self,
+        provider_payment_id: &'a str,
+        provider_order_id: Option<&'a str>,
+    ) -> BoxListRefundsFuture<'a> {
+        Box::pin(self.list_refunds(provider_payment_id, provider_order_id))
     }
 }
 
@@ -222,6 +251,16 @@ impl SharedPaymentProvider {
             .await
     }
 
+    pub async fn cancel_checkout_session(
+        &self,
+        provider_reference: &str,
+        idempotency_key: &str,
+    ) -> Result<OfficialPaymentVerdict, PaymentError> {
+        self.inner
+            .cancel_session_boxed(provider_reference, idempotency_key)
+            .await
+    }
+
     pub async fn create_refund(
         &self,
         req: &CreateProviderRefundRequest,
@@ -232,7 +271,10 @@ impl SharedPaymentProvider {
     pub async fn list_refunds(
         &self,
         provider_payment_id: &str,
+        provider_order_id: Option<&str>,
     ) -> Result<Vec<ProviderRefundRecord>, PaymentError> {
-        self.inner.list_refunds_boxed(provider_payment_id).await
+        self.inner
+            .list_refunds_boxed(provider_payment_id, provider_order_id)
+            .await
     }
 }

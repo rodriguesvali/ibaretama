@@ -157,6 +157,7 @@ pub struct MercadoPagoConfig {
     pub base_url: String,
     pub access_token: Option<String>,
     pub webhook_secret: Option<String>,
+    pub collector_id: Option<String>,
     pub mode: crate::payments::domain::MercadoPagoMode,
     pub notification_url: Option<String>,
     pub use_sandbox_init_point: bool,
@@ -176,6 +177,7 @@ impl Default for PaymentConfig {
                         .to_string(),
                 access_token: None,
                 webhook_secret: None,
+                collector_id: None,
                 mode: crate::payments::domain::MercadoPagoMode::Orders,
                 notification_url: None,
                 use_sandbox_init_point: true,
@@ -219,6 +221,9 @@ impl PaymentConfig {
         let webhook_secret = lookup("MERCADOPAGO_WEBHOOK_SECRET")
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
+        let collector_id = lookup("MERCADOPAGO_COLLECTOR_ID")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
         let notification_url = lookup("MERCADOPAGO_NOTIFICATION_URL")
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
@@ -235,11 +240,36 @@ impl PaymentConfig {
                 base_url,
                 access_token,
                 webhook_secret,
+                collector_id,
                 mode,
                 notification_url,
                 use_sandbox_init_point,
             },
         })
+    }
+
+    /// ADR-025 / COM-06: Fail fast at startup when running in production without
+    /// mandatory Mercado Pago credentials, webhook secret, collector_id, or with sandbox enabled.
+    pub fn validate_for_env(&self, app_env: AppEnv) -> Result<(), ConfigError> {
+        if !matches!(app_env, AppEnv::Production) {
+            return Ok(());
+        }
+        if self.mercado_pago.access_token.is_none() {
+            return Err(ConfigError::MissingVar("MERCADOPAGO_ACCESS_TOKEN"));
+        }
+        if self.mercado_pago.webhook_secret.is_none() {
+            return Err(ConfigError::MissingVar("MERCADOPAGO_WEBHOOK_SECRET"));
+        }
+        if self.mercado_pago.collector_id.is_none() {
+            return Err(ConfigError::MissingVar("MERCADOPAGO_COLLECTOR_ID"));
+        }
+        if self.mercado_pago.use_sandbox_init_point {
+            return Err(ConfigError::InvalidVar {
+                var: "MERCADOPAGO_USE_SANDBOX_INIT_POINT",
+                reason: "must be false in production".to_string(),
+            });
+        }
+        Ok(())
     }
 }
 
@@ -441,7 +471,7 @@ fn parse_bool(raw: &str, var: &'static str) -> Result<bool, ConfigError> {
 mod tests {
     use std::collections::HashMap;
 
-    use super::{AppConfig, AppEnv, ConfigError};
+    use super::{AppConfig, AppEnv, ConfigError, PaymentConfig};
 
     fn valid_vars() -> HashMap<&'static str, &'static str> {
         HashMap::from([
@@ -542,5 +572,35 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn production_payment_config_requires_credentials_collector_and_disables_sandbox() {
+        let empty = PaymentConfig::default();
+        assert!(empty.validate_for_env(AppEnv::Development).is_ok());
+        assert_eq!(
+            empty.validate_for_env(AppEnv::Production),
+            Err(ConfigError::MissingVar("MERCADOPAGO_ACCESS_TOKEN"))
+        );
+
+        let mut vars = HashMap::from([
+            ("MERCADOPAGO_ACCESS_TOKEN", "prod-token"),
+            ("MERCADOPAGO_WEBHOOK_SECRET", "prod-secret"),
+            ("MERCADOPAGO_COLLECTOR_ID", "3972722994"),
+            ("MERCADOPAGO_USE_SANDBOX_INIT_POINT", "true"),
+        ]);
+        let cfg_sandbox =
+            PaymentConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string())).unwrap();
+        assert!(matches!(
+            cfg_sandbox.validate_for_env(AppEnv::Production),
+            Err(ConfigError::InvalidVar {
+                var: "MERCADOPAGO_USE_SANDBOX_INIT_POINT",
+                ..
+            })
+        ));
+
+        vars.insert("MERCADOPAGO_USE_SANDBOX_INIT_POINT", "false");
+        let cfg_ok = PaymentConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string())).unwrap();
+        assert!(cfg_ok.validate_for_env(AppEnv::Production).is_ok());
     }
 }

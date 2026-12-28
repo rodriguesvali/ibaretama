@@ -1029,6 +1029,152 @@ async fn closed_orders_session_releases_stock_and_late_approval_is_recorded_once
     );
 }
 
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn orders_api_schema_cancel_and_collector_id_validation_wiremock(pool: PgPool) {
+    PostgresStore::new(pool.clone()).migrate().await.unwrap();
+    let mock_server = MockServer::start().await;
+
+    // 1. Assert Orders API request uses official schema (manual mode, PT30M, config.payment_method, no auto_return on http://localhost)
+    Mock::given(method("POST"))
+        .and(path("/v1/orders"))
+        .and(wiremock::matchers::body_partial_json(json!({
+            "type": "online",
+            "processing_mode": "manual",
+            "config": {
+                "payment_method": {
+                    "max_installments": 3,
+                    "not_allowed_types": ["ticket"]
+                }
+            }
+        })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({
+            "id": "ORD-COLLECTOR-1",
+            "status": "created",
+            "user_id": "3972722994",
+            "checkout_url": "https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORD-COLLECTOR-1"
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let adapter = MercadoPagoPaymentAdapter::new(
+        mock_server.uri(),
+        "TEST-TOKEN-COLLECTOR",
+        MercadoPagoMode::Orders,
+        true,
+    )
+    .unwrap();
+    let payment_service = PaymentService::new(
+        PgPaymentRepository::new(pool.clone())
+            .with_expected_collector_id(Some("3972722994".to_string())),
+        SharedPaymentProvider::new(adapter.clone()),
+        "http://localhost:4200",
+        None,
+        Some(WEBHOOK_SECRET.to_string()),
+    );
+    let app = build_router_with_all(
+        pool.clone(),
+        &test_config(),
+        SharedTokenVerifier::new(StubGoogleVerifier),
+        &ShippingConfig::default(),
+        SharedShippingProvider::new(StubShipping),
+        None,
+        payment_service,
+    );
+
+    let prod_id = seed_store_fixtures(&pool, "MP-COL-01", "60.00", 2).await;
+    let (cookie, csrf, _) = login_customer(&app, "google-sub-collector").await;
+    let addr_id = create_customer_address(&app, &cookie, &csrf).await;
+    let confirm =
+        run_checkout_confirm_via_http(&app, &cookie, &csrf, prod_id, addr_id, "idem-collector-1")
+            .await;
+    let order_id = Uuid::parse_str(confirm["order"]["order_id"].as_str().unwrap()).unwrap();
+
+    // 2. Webhook approval returning WRONG user_id/collector_id MUST be rejected (COM-06)
+    Mock::given(method("GET"))
+        .and(path("/v1/orders/ORD-COLLECTOR-WRONG"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "ORD-COLLECTOR-WRONG",
+            "status": "processed",
+            "user_id": "9999999999",
+            "external_reference": order_id.to_string(),
+            "currency": "BRL",
+            "total_amount": "80.00"
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let wrong_sig = sign_mp_webhook(
+        "ORD-COLLECTOR-WRONG",
+        "req-col-wrong",
+        "1742505900",
+        WEBHOOK_SECRET,
+    );
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/webhooks/mercado-pago?type=order&data.id=ORD-COLLECTOR-WRONG")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-request-id", "req-col-wrong")
+                .header("x-signature", wrong_sig)
+                .body(Body::from(
+                    json!({ "type": "order", "data": { "id": "ORD-COLLECTOR-WRONG" } }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let status_after_wrong: String =
+        sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
+            .bind(order_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(status_after_wrong, "PENDING_PAYMENT");
+
+    let mismatch_incidents: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM order_incidents
+         WHERE order_id = $1 AND incident_type = 'AMOUNT_OR_CURRENCY_MISMATCH'",
+    )
+    .bind(order_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(mismatch_incidents, 1);
+
+    // 3. Cancel unpaid order via POST /v1/orders/ORD-COLLECTOR-1/cancel -> ClosedCheckout
+    Mock::given(method("POST"))
+        .and(path("/v1/orders/ORD-COLLECTOR-1/cancel"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "ORD-COLLECTOR-1",
+            "status": "canceled",
+            "status_detail": "canceled",
+            "external_reference": order_id.to_string()
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let cancel_verdict = adapter
+        .cancel_checkout_session("ORD-COLLECTOR-1", "cancel-key-1")
+        .await
+        .unwrap();
+    assert!(matches!(
+        cancel_verdict,
+        ibaretama::payments::domain::OfficialPaymentVerdict::ClosedCheckout {
+            ref provider_order_id,
+            ..
+        } if provider_order_id == "ORD-COLLECTOR-1"
+    ));
+
+    mock_server.verify().await;
+}
+
 #[tokio::test]
 #[ignore = "requires live MERCADOPAGO_ACCESS_TOKEN in environment (Sandbox POC Orders vs Preferences)"]
 async fn live_mercadopago_sandbox_orders_vs_preferences_poc() {
@@ -1077,11 +1223,31 @@ async fn live_mercadopago_sandbox_orders_vs_preferences_poc() {
         true,
     )
     .unwrap();
-    match orders_adapter.create_checkout_session(&req).await {
-        Ok(ord) => println!(
-            "Orders API OK: ref={} url={}",
-            ord.provider_reference, ord.checkout_url
-        ),
-        Err(err) => println!("Orders API response in this sandbox account: {err}"),
-    }
+    let ord = orders_adapter
+        .create_checkout_session(&req)
+        .await
+        .expect("Orders API sandbox session");
+    println!(
+        "Orders OK: ref={} url={}",
+        ord.provider_reference, ord.checkout_url
+    );
+
+    let queried = orders_adapter
+        .query_by_resource("order", &ord.provider_reference)
+        .await
+        .expect("Orders API query_by_resource");
+    println!("Orders GET verdict: {queried:?}");
+
+    let canceled = orders_adapter
+        .cancel_checkout_session(
+            &ord.provider_reference,
+            &format!("poc-cancel-{}", Uuid::new_v4()),
+        )
+        .await
+        .expect("Orders API cancel_checkout_session");
+    println!("Orders CANCEL verdict: {canceled:?}");
+    assert!(matches!(
+        canceled,
+        ibaretama::payments::domain::OfficialPaymentVerdict::ClosedCheckout { .. }
+    ));
 }

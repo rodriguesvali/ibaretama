@@ -59,6 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = AppConfig::from_env()?;
     let shipping_config = ShippingConfig::from_env()?;
     let payment_config = PaymentConfig::from_env()?;
+    payment_config.validate_for_env(config.app_env)?;
     let smtp_config = SmtpConfig::from_env()?;
 
     let max_connections: u32 = match std::env::var("DATABASE_MAX_CONNECTIONS") {

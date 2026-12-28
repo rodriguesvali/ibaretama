@@ -70,11 +70,22 @@ pub enum VerdictApplyOutcome {
 #[derive(Debug, Clone)]
 pub struct PgPaymentRepository {
     pool: PgPool,
+    expected_collector_id: Option<String>,
 }
 
 impl PgPaymentRepository {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            expected_collector_id: None,
+        }
+    }
+
+    pub fn with_expected_collector_id(mut self, collector_id: Option<String>) -> Self {
+        self.expected_collector_id = collector_id
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        self
     }
 
     pub async fn load_order_payment_context(
@@ -510,6 +521,7 @@ impl PgPaymentRepository {
             OfficialPaymentVerdict::Approved {
                 provider_payment_id,
                 external_reference,
+                collector_id,
                 currency,
                 amount,
                 provider_status,
@@ -522,6 +534,7 @@ impl PgPaymentRepository {
                     order_id,
                     provider_payment_id,
                     external_reference,
+                    collector_id.as_deref(),
                     currency,
                     *amount,
                     provider_status,
@@ -568,6 +581,7 @@ impl PgPaymentRepository {
         order_id: Uuid,
         provider_payment_id: &str,
         external_reference: &str,
+        received_collector_id: Option<&str>,
         currency: &str,
         amount: Decimal,
         provider_status: &str,
@@ -653,12 +667,14 @@ impl PgPaymentRepository {
             .try_get("total_amount")
             .map_err(|e| PaymentError::Internal(e.to_string()))?;
 
-        // 3. Validate monetary integrity, currency, and external_reference (COM-07)
+        // 3. Validate monetary integrity, currency, collector account (COM-06), and external_reference (COM-07)
         if let Err(mismatch_msg) = validate_approved_payment_integrity(
             order_id,
             &expected_currency,
             expected_amount,
+            self.expected_collector_id.as_deref(),
             external_reference,
+            received_collector_id,
             currency,
             amount,
         ) {

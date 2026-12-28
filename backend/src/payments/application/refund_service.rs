@@ -121,7 +121,28 @@ impl RefundService {
                     .flatten()
             });
             let verdict_res = match known_order {
-                Some(reference) => self.provider.query_by_resource("order", reference).await,
+                Some(reference) => {
+                    let queried = self.provider.query_by_resource("order", reference).await;
+                    match queried {
+                        Ok(OfficialPaymentVerdict::Pending {
+                            ref provider_status,
+                            ..
+                        }) if provider_status == "created" => {
+                            let cancel_key = format!("ibaretama:cancel:{order_id}:{reference}");
+                            match self
+                                .provider
+                                .cancel_checkout_session(reference, &cancel_key)
+                                .await
+                            {
+                                Ok(closed @ OfficialPaymentVerdict::ClosedCheckout { .. }) => {
+                                    Ok(closed)
+                                }
+                                _ => queried,
+                            }
+                        }
+                        other => other,
+                    }
+                }
                 None => {
                     self.provider
                         .query_by_external_reference(order_id, created_at, now)
@@ -281,7 +302,28 @@ impl RefundService {
                     .flatten()
             });
             let verdict = match known_order {
-                Some(reference) => self.provider.query_by_resource("order", reference).await?,
+                Some(reference) => {
+                    let queried = self.provider.query_by_resource("order", reference).await?;
+                    match queried {
+                        OfficialPaymentVerdict::Pending {
+                            ref provider_status,
+                            ..
+                        } if provider_status == "created" => {
+                            let cancel_key = format!("ibaretama:cancel:{order_id}:{reference}");
+                            match self
+                                .provider
+                                .cancel_checkout_session(reference, &cancel_key)
+                                .await
+                            {
+                                Ok(closed @ OfficialPaymentVerdict::ClosedCheckout { .. }) => {
+                                    closed
+                                }
+                                _ => queried,
+                            }
+                        }
+                        other => other,
+                    }
+                }
                 None => {
                     self.provider
                         .query_by_external_reference(order_id, created_at, now)
@@ -497,11 +539,14 @@ impl RefundService {
             .claim_refund_for_execution(refund_id, now)
             .await?;
 
-        // Step 1: On retry from UNKNOWN/FAILED, reconcile with Mercado Pago GET /v1/payments/{id}/refunds BEFORE re-submitting!
+        // Step 1: On retry from UNKNOWN/FAILED, reconcile with Mercado Pago BEFORE re-submitting!
         if claimed.was_reconciliation_retry {
             match self
                 .provider
-                .list_refunds(&claimed.refund.provider_payment_id)
+                .list_refunds(
+                    &claimed.refund.provider_payment_id,
+                    claimed.provider_order_id.as_deref(),
+                )
                 .await
             {
                 Ok(provider_refunds) => {
@@ -512,8 +557,10 @@ impl RefundService {
                         )
                         .await?;
                     let mut matches = provider_refunds.into_iter().filter(|refund| {
-                        refund.status == "approved"
-                            && refund.amount == claimed.requested_amount_dec
+                        matches!(
+                            refund.status.as_str(),
+                            "approved" | "refunded" | "processed"
+                        ) && refund.amount == claimed.requested_amount_dec
                             && !known_ids.contains(&refund.provider_refund_id)
                     });
                     let first = matches.next();
@@ -559,11 +606,12 @@ impl RefundService {
             }
         }
 
-        // Step 2: Execute POST /v1/payments/{id}/refunds with unique X-Idempotency-Key per RefundRequest
+        // Step 2: Execute refund with unique X-Idempotency-Key per RefundRequest
         let is_full_refund =
             claimed.requested_amount_dec.normalize() == claimed.captured_amount_dec.normalize();
         let req = CreateProviderRefundRequest {
             provider_payment_id: claimed.refund.provider_payment_id.clone(),
+            provider_order_id: claimed.provider_order_id.clone(),
             idempotency_key: claimed.refund.idempotency_key.clone(),
             amount: if is_full_refund {
                 None

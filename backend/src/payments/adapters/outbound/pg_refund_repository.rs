@@ -95,6 +95,7 @@ pub struct RefundExecution {
 pub struct ClaimedRefundForExecution {
     pub execution: RefundExecution,
     pub refund: RefundRequestRecord,
+    pub provider_order_id: Option<String>,
     pub requested_amount_dec: Decimal,
     pub captured_amount_dec: Decimal,
     pub was_reconciliation_retry: bool,
@@ -1344,12 +1345,27 @@ impl PgRefundRepository {
         .await
         .map_err(db_err)?;
 
+        let provider_order_id: Option<String> = sqlx::query_scalar(
+            "SELECT pa.provider_reference
+             FROM payment_attempts pa
+             WHERE pa.order_id = $1
+               AND pa.provider_mode = 'orders'
+               AND pa.provider_reference IS NOT NULL
+             ORDER BY pa.attempt_number DESC
+             LIMIT 1",
+        )
+        .bind(order_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err)?;
+
         let refund = map_refund_row(&updated)?;
         tx.commit().await.map_err(db_err)?;
 
         Ok(ClaimedRefundForExecution {
             execution,
             refund,
+            provider_order_id,
             requested_amount_dec: requested_amount,
             captured_amount_dec: captured_amount,
             was_reconciliation_retry,

@@ -29,7 +29,7 @@ Nenhum dos itens abaixo foi simulado como concluído; todos exigem validação e
 
 ### 2.2 Homologação Real de Integrações (`COM-06`–`09`, `LOG-03`–`05`, `LOG-08`, `UX-03`)
 - [ ] **Google Identity Services em celular real (`UX-03`):** abrir link compartilhado de stand no WebView do YouTube (com carrinho vazio e com itens), validar orientação para navegador externo e login Google.
-- [ ] **Mercado Pago Checkout Pro (`COM-06`–`09`):** executar POC vivo (`MERCADOPAGO_ACCESS_TOKEN`) comparando `orders` vs `preferences`, homologar PIX e cartão (até 3x), tarifas reais, webhook assinado vivo e estorno total/parcial real.
+- [ ] **Mercado Pago Checkout Pro (`COM-06`–`09`):** POC viva executada em 28/12/2026 com escolha pela **Orders API (`MERCADOPAGO_MODE=orders`)** ([evidência](evidence/mercadopago-orders-poc.md)); seguem pendentes homologação de PIX e cartão (até 3x) com comprador de teste, webhook assinado vivo em HTTPS (`MERCADOPAGO_WEBHOOK_SECRET`), estorno total/parcial vivo e tarifas reais da conta de produção.
 - [ ] **Melhor Envio (`LOG-03`–`05`):** homologar OAuth 2.0 real, cotação, compra de etiqueta, reimpressão PDF, cancelamento pré-despacho e sincronização de rastreamento 6 h na conta real.
 - [ ] **Gmail SMTP / Lettre (`LOG-08` / `ADR-015`):** validar senha de aplicativo, envio real de aviso seletivo, entregabilidade e porta de saída SMTP na VPS.
 
