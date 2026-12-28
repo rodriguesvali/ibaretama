@@ -42,6 +42,9 @@ jobs:
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.1'
+          components: 'rustfmt, clippy, llvm-tools-preview'
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
@@ -88,6 +91,11 @@ jobs:
 
       - name: Build production CSR bundle
         run: npm run build
+
+      - name: Build frontend Docker image (no publish)
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: docker build --file frontend/Dockerfile --tag ibaretama-frontend:ci .
 
       - name: Run Vitest unit tests
         run: npm test -- --watch=false

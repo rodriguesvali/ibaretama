@@ -1,5 +1,5 @@
 # ADR-019 / ADR-028 / ADR-030: Angular 22 CSR static build served by Caddy (ZERO Node.js in production; no `latest` tags).
-FROM node:24.14.0-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 WORKDIR /app
 
