@@ -35,8 +35,23 @@ pub async fn security_headers_middleware(
     req: Request,
     next: Next,
 ) -> Response {
+    let path = req.uri().path();
+    let is_private_api = path.starts_with("/api/v1/admin/")
+        || path == "/api/v1/me"
+        || path.starts_with("/api/v1/me/")
+        || path.starts_with("/api/v1/auth/")
+        || path.starts_with("/api/v1/checkout/")
+        || path.starts_with("/api/v1/cart");
+
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
+
+    // ADR-031 / DAT-05: guarantee authenticated/admin/cart responses are never cached by CDN/browser.
+    if is_private_api {
+        headers
+            .entry(header::CACHE_CONTROL)
+            .or_insert_with(|| HeaderValue::from_static("no-store"));
+    }
 
     headers
         .entry(header::X_CONTENT_TYPE_OPTIONS)

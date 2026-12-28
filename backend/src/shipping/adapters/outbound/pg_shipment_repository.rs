@@ -767,15 +767,30 @@ impl PgShipmentRepository {
         let length_cm: Decimal = row
             .try_get::<Option<Decimal>, _>("measured_length_cm")
             .map_err(|e| ShippingError::Internal(e.to_string()))?
-            .unwrap_or_else(|| Decimal::new(2000, 2));
+            .ok_or_else(|| {
+                ShippingError::Conflict(
+                    "Confirme o comprimento medido da caixa antes de gerar a etiqueta (LOG-02/04)."
+                        .into(),
+                )
+            })?;
         let width_cm: Decimal = row
             .try_get::<Option<Decimal>, _>("measured_width_cm")
             .map_err(|e| ShippingError::Internal(e.to_string()))?
-            .unwrap_or_else(|| Decimal::new(1600, 2));
+            .ok_or_else(|| {
+                ShippingError::Conflict(
+                    "Confirme a largura medida da caixa antes de gerar a etiqueta (LOG-02/04)."
+                        .into(),
+                )
+            })?;
         let height_cm: Decimal = row
             .try_get::<Option<Decimal>, _>("measured_height_cm")
             .map_err(|e| ShippingError::Internal(e.to_string()))?
-            .unwrap_or_else(|| Decimal::new(1200, 2));
+            .ok_or_else(|| {
+                ShippingError::Conflict(
+                    "Confirme a altura medida da caixa antes de gerar a etiqueta (LOG-02/04)."
+                        .into(),
+                )
+            })?;
         let declared_value: Decimal = order_row
             .try_get("items_subtotal")
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
@@ -953,7 +968,7 @@ impl PgShipmentRepository {
             .await
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
-        sqlx::query(
+        let update_res = sqlx::query(
             "UPDATE shipments
              SET status = 'LABEL_READY'::shipment_status,
                  version = version + 1,
@@ -976,6 +991,13 @@ impl PgShipmentRepository {
         .execute(&mut *tx)
         .await
         .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        if update_res.rows_affected() != 1 {
+            return Err(ShippingError::Conflict(
+                "Expedicao nao esta mais elegivel para receber etiqueta (possivel cancelamento concorrente)."
+                    .into(),
+            ));
+        }
 
         let audit = AuditEntry::new(
             AuditActor::User(actor_id),
@@ -1622,28 +1644,23 @@ impl PgShipmentRepository {
         err_msg: &str,
         now: DateTime<Utc>,
     ) -> Result<(), ShippingError> {
-        let current_attempts: i32 =
-            sqlx::query_scalar("SELECT tracking_sync_attempts FROM shipments WHERE id = $1")
-                .bind(shipment_id)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(|e| ShippingError::Internal(e.to_string()))?
-                .unwrap_or(0);
-        let next_attempts = current_attempts + 1;
-        let next_sync = compute_next_tracking_sync(now, next_attempts);
-
         sqlx::query(
             "UPDATE shipments
-             SET tracking_sync_attempts = $2,
-                 last_tracking_error = $3,
-                 next_tracking_sync_at = $4,
-                 updated_at = $5
+             SET tracking_sync_attempts = tracking_sync_attempts + 1,
+                 last_tracking_error = $2,
+                 next_tracking_sync_at = $3 + (
+                     CASE
+                         WHEN tracking_sync_attempts + 1 <= 1 THEN INTERVAL '15 minutes'
+                         WHEN tracking_sync_attempts + 1 = 2 THEN INTERVAL '1 hour'
+                         WHEN tracking_sync_attempts + 1 = 3 THEN INTERVAL '3 hours'
+                         ELSE INTERVAL '6 hours'
+                     END
+                 ),
+                 updated_at = $3
              WHERE id = $1",
         )
         .bind(shipment_id)
-        .bind(next_attempts)
         .bind(err_msg)
-        .bind(next_sync)
         .bind(now)
         .execute(&self.pool)
         .await
@@ -1657,13 +1674,22 @@ impl PgShipmentRepository {
         limit: i64,
     ) -> Result<Vec<(Uuid, String)>, ShippingError> {
         let rows: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, provider_cart_id
-             FROM shipments
-             WHERE status = 'SHIPPED'::shipment_status
-               AND provider_cart_id IS NOT NULL
-               AND (next_tracking_sync_at IS NULL OR next_tracking_sync_at <= $1)
-             ORDER BY next_tracking_sync_at ASC NULLS FIRST
-             LIMIT $2",
+            "WITH claimed AS (
+                SELECT id
+                FROM shipments
+                WHERE status = 'SHIPPED'::shipment_status
+                  AND provider_cart_id IS NOT NULL
+                  AND (next_tracking_sync_at IS NULL OR next_tracking_sync_at <= $1)
+                ORDER BY next_tracking_sync_at ASC NULLS FIRST
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+             )
+             UPDATE shipments s
+             SET next_tracking_sync_at = $1 + INTERVAL '5 minutes',
+                 updated_at = $1
+             FROM claimed
+             WHERE s.id = claimed.id
+             RETURNING s.id, s.provider_cart_id",
         )
         .bind(now)
         .bind(limit.max(1))
@@ -1794,19 +1820,139 @@ impl PgShipmentRepository {
         &self,
         order_id: Uuid,
     ) -> Result<Vec<ShipmentRecord>, ShippingError> {
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM shipments WHERE order_id = $1 ORDER BY created_at DESC",
+        let rows = sqlx::query(
+            "SELECT s.id, s.order_id, o.public_number AS order_public_number,
+                    s.status::text AS status, s.version, s.provider_code, s.service_code,
+                    s.service_name, s.carrier, s.quoted_shipping_amount, s.actual_label_cost,
+                    s.cost_divergence_approved_by, s.cost_divergence_note,
+                    s.measured_weight_grams, s.measured_length_cm, s.measured_width_cm,
+                    s.measured_height_cm, s.bare_root_inspected, s.provider_cart_id,
+                    s.provider_protocol, s.tracking_code, s.label_url, s.handoff_evidence,
+                    s.shipped_at, s.delivery_evidence, s.delivered_at, s.cancelled_at,
+                    s.cancellation_reason, s.last_tracking_sync_at, s.created_at, s.updated_at
+             FROM shipments s
+             INNER JOIN orders o ON o.id = s.order_id
+             WHERE s.order_id = $1
+             ORDER BY s.created_at DESC",
         )
         .bind(order_id)
         .fetch_all(&self.pool)
         .await
         .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(s) = self.load_shipment_by_id(id).await? {
-                out.push(s);
-            }
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .map(|r| r.try_get("id"))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        let event_rows = sqlx::query(
+            "SELECT id, shipment_id, status_code, description, location, occurred_at, source
+             FROM shipment_tracking_events
+             WHERE shipment_id = ANY($1)
+             ORDER BY occurred_at DESC, id DESC",
+        )
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        let mut events_by_ship: std::collections::HashMap<Uuid, Vec<TrackingEventRecord>> =
+            std::collections::HashMap::with_capacity(ids.len());
+        for r in event_rows {
+            let sid: Uuid = r
+                .try_get("shipment_id")
+                .map_err(|e| ShippingError::Internal(e.to_string()))?;
+            events_by_ship
+                .entry(sid)
+                .or_default()
+                .push(TrackingEventRecord {
+                    id: r
+                        .try_get("id")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    status_code: r
+                        .try_get("status_code")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    description: r
+                        .try_get("description")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    location: r
+                        .try_get("location")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    occurred_at: r
+                        .try_get("occurred_at")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    source: r
+                        .try_get("source")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                });
+        }
+
+        let inc_rows = sqlx::query(
+            "SELECT id, shipment_id, incident_type, status, blocking, summary,
+                    evidence_note, created_at, resolved_at
+             FROM shipment_incidents
+             WHERE shipment_id = ANY($1)
+             ORDER BY created_at DESC",
+        )
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?;
+
+        let mut incs_by_ship: std::collections::HashMap<Uuid, Vec<ShipmentIncidentRecord>> =
+            std::collections::HashMap::with_capacity(ids.len());
+        for r in inc_rows {
+            let sid: Uuid = r
+                .try_get("shipment_id")
+                .map_err(|e| ShippingError::Internal(e.to_string()))?;
+            let inc_str: String = r
+                .try_get("incident_type")
+                .map_err(|e| ShippingError::Internal(e.to_string()))?;
+            incs_by_ship
+                .entry(sid)
+                .or_default()
+                .push(ShipmentIncidentRecord {
+                    id: r
+                        .try_get("id")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    shipment_id: sid,
+                    incident_type: ShipmentIncidentType::from_db_str(&inc_str)?,
+                    status: r
+                        .try_get("status")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    blocking: r
+                        .try_get("blocking")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    summary: r
+                        .try_get("summary")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    evidence_note: r
+                        .try_get("evidence_note")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    created_at: r
+                        .try_get("created_at")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                    resolved_at: r
+                        .try_get("resolved_at")
+                        .map_err(|e| ShippingError::Internal(e.to_string()))?,
+                });
+        }
+
+        let mut out = Vec::with_capacity(rows.len());
+        for r in &rows {
+            let sid: Uuid = r
+                .try_get("id")
+                .map_err(|e| ShippingError::Internal(e.to_string()))?;
+            out.push(hydrate_shipment_row(
+                r,
+                events_by_ship.remove(&sid).unwrap_or_default(),
+                incs_by_ship.remove(&sid).unwrap_or_default(),
+            )?);
         }
         Ok(out)
     }
@@ -2085,10 +2231,8 @@ async fn load_order_physical_sku_quantities_in_tx(
     .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
     let mut totals: BTreeMap<Uuid, i32> = BTreeMap::new();
+    let mut has_kit = false;
     for r in item_rows {
-        let item_id: Uuid = r
-            .try_get("id")
-            .map_err(|e| ShippingError::Internal(e.to_string()))?;
         let product_id: Uuid = r
             .try_get("product_id")
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
@@ -2100,20 +2244,25 @@ async fn load_order_physical_sku_quantities_in_tx(
             .map_err(|e| ShippingError::Internal(e.to_string()))?;
 
         if modality == "KIT" {
-            let comp_rows: Vec<(Uuid, i32)> = sqlx::query_as(
-                "SELECT component_product_id, total_quantity
-                 FROM order_kit_components
-                 WHERE order_item_id = $1",
-            )
-            .bind(item_id)
-            .fetch_all(&mut **tx)
-            .await
-            .map_err(|e| ShippingError::Internal(e.to_string()))?;
-            for (comp_id, total_qty) in comp_rows {
-                *totals.entry(comp_id).or_insert(0) += total_qty;
-            }
+            has_kit = true;
         } else {
             *totals.entry(product_id).or_insert(0) += qty;
+        }
+    }
+
+    if has_kit {
+        let comp_rows: Vec<(Uuid, i32)> = sqlx::query_as(
+            "SELECT okc.component_product_id, okc.total_quantity
+             FROM order_kit_components okc
+             INNER JOIN order_items oi ON oi.id = okc.order_item_id
+             WHERE oi.order_id = $1",
+        )
+        .bind(order_id)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(|e| ShippingError::Internal(e.to_string()))?;
+        for (comp_id, total_qty) in comp_rows {
+            *totals.entry(comp_id).or_insert(0) += total_qty;
         }
     }
 

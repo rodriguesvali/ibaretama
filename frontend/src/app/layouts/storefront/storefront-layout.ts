@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
@@ -206,12 +206,20 @@ import { BrandMark } from '../../shared/brand-mark';
     </div>
   `,
 })
-export class StorefrontLayout {
+export class StorefrontLayout implements OnInit {
   protected readonly menuOpen = signal(false);
   protected readonly auth = inject(AuthService);
   protected readonly cart = inject(CartService);
   protected readonly network = inject(NetworkStatusService);
   private readonly router = inject(Router);
+
+  ngOnInit(): void {
+    // Non-blocking hydration keeps public nav ("Meus pedidos", "Admin", cart badge) accurate after reload.
+    void this.auth.ensureSessionLoaded();
+    void this.cart.loadCart().catch(() => {
+      // Public browsing continues cleanly if cart endpoint is temporarily unavailable.
+    });
+  }
 
   protected async logout(): Promise<void> {
     await this.auth.logout();

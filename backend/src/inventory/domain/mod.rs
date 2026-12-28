@@ -118,6 +118,7 @@ pub struct ProductAvailabilitySnapshot {
     pub product_id: Uuid,
     pub available_qty: i32,
     pub public_availability: PublicAvailability,
+    pub stock_balance: Option<StockBalance>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

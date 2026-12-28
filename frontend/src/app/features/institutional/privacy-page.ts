@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -77,13 +77,18 @@ import { extractProblemDetail } from '../../shared/format-brl';
     </article>
   `,
 })
-export class PrivacyPage {
+export class PrivacyPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
 
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly exportedJson = signal<string | null>(null);
+
+  ngOnInit(): void {
+    // Hydrate session on direct reload so authenticated users immediately see the LGPD export control (DAT-06).
+    void this.auth.ensureSessionLoaded();
+  }
 
   protected async exportData(): Promise<void> {
     this.loading.set(true);

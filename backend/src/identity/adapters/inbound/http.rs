@@ -317,6 +317,10 @@ pub async fn login_with_google(
             .await
     {
         tracing::error!(error = %err, "failed to merge anonymous cart during login");
+        // Do not leave a newly minted valid session cookie behind when login returns 500.
+        if let Err(revoke_err) = revoke_session(&session).await {
+            tracing::error!(error = %revoke_err, "failed to revoke session after cart merge error");
+        }
         return Err(ProblemDetails::internal_server_error()
             .with_request_id(request_id)
             .into_response());

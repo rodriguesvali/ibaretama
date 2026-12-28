@@ -202,13 +202,18 @@ impl SupportService {
             match self.email_sender.send_email(&msg).await {
                 Ok(receipt) => {
                     self.repo
-                        .mark_outbox_sent(item.id, &receipt.provider_message_id, now)
+                        .mark_outbox_sent(item.id, &receipt.provider_message_id, Utc::now())
                         .await?;
                     sent += 1;
                 }
                 Err(err) => {
                     self.repo
-                        .mark_outbox_attempt_failed(item.id, item.attempts, &err.to_string(), now)
+                        .mark_outbox_attempt_failed(
+                            item.id,
+                            item.attempts,
+                            &err.to_string(),
+                            Utc::now(),
+                        )
                         .await?;
                     failed += 1;
                 }

@@ -153,11 +153,21 @@ pub async fn validate_and_touch_session<R: IdentityRepository>(
         return Err(IdentityError::InvalidCredentials("session expired".into()));
     }
 
-    stored.last_seen_at_unix = now_unix;
-    session
-        .insert(AUTH_SESSION_KEY, &stored)
-        .await
-        .map_err(|e| IdentityError::Internal(format!("failed to update session activity: {e}")))?;
+    // Throttle session activity writes (60s staff / 300s customer) to avoid DB UPDATE
+    // lock contention and WAL write amplification on parallel read-only GET requests.
+    let touch_interval_secs = match user.role {
+        Role::Admin | Role::Manager => 60,
+        Role::Customer => 300,
+    };
+    if idle_secs >= touch_interval_secs {
+        stored.last_seen_at_unix = now_unix;
+        session
+            .insert(AUTH_SESSION_KEY, &stored)
+            .await
+            .map_err(|e| {
+                IdentityError::Internal(format!("failed to update session activity: {e}"))
+            })?;
+    }
 
     Ok(AuthenticatedSession {
         user,

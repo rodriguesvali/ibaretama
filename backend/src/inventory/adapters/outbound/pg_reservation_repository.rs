@@ -761,13 +761,27 @@ impl ReservationRepository for PgReservationRepository {
         now: DateTime<Utc>,
         limit: i64,
     ) -> Result<Vec<StockReservation>, InventoryError> {
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id
-             FROM stock_reservations
-             WHERE status = 'RECONCILING'::reservation_status
-               AND (next_reconcile_at IS NULL OR next_reconcile_at <= $1)
-             ORDER BY next_reconcile_at ASC NULLS FIRST, created_at ASC
-             LIMIT $2",
+        let rows = sqlx::query(
+            "WITH claimed AS (
+                SELECT id
+                FROM stock_reservations
+                WHERE status = 'RECONCILING'::reservation_status
+                  AND (next_reconcile_at IS NULL OR next_reconcile_at <= $1)
+                ORDER BY next_reconcile_at ASC NULLS FIRST, created_at ASC
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+             )
+             UPDATE stock_reservations r
+             SET next_reconcile_at = $1 + INTERVAL '2 minutes',
+                 updated_at = $1
+             FROM claimed
+             WHERE r.id = claimed.id
+             RETURNING r.id, r.customer_id, r.order_id, r.idempotency_key, r.request_hash,
+                       r.status::text AS status, r.version, r.expires_at,
+                       r.reconciliation_started_at, r.next_reconcile_at,
+                       r.reconcile_attempts, r.last_reconcile_error,
+                       r.alert_15m_emitted, r.alert_60m_emitted,
+                       r.created_at, r.updated_at, r.finalized_at",
         )
         .bind(now)
         .bind(limit.max(1))
@@ -775,11 +789,64 @@ impl ReservationRepository for PgReservationRepository {
         .await
         .map_err(map_db_err)?;
 
-        let mut results = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(r) = self.find_by_id(id).await? {
-                results.push(r);
-            }
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .map(|r| r.try_get("id"))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(map_db_err)?;
+
+        let item_rows = sqlx::query(
+            "SELECT reservation_id, product_id, quantity, deficit_qty
+             FROM reservation_items
+             WHERE reservation_id = ANY($1)
+             ORDER BY product_id ASC",
+        )
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_db_err)?;
+
+        let mut items_by_res: std::collections::HashMap<Uuid, Vec<ReservationItem>> =
+            std::collections::HashMap::with_capacity(ids.len());
+        for ir in item_rows {
+            let rid: Uuid = ir.try_get("reservation_id").map_err(map_db_err)?;
+            items_by_res.entry(rid).or_default().push(ReservationItem {
+                product_id: ir.try_get("product_id").map_err(map_db_err)?,
+                quantity: ir.try_get("quantity").map_err(map_db_err)?,
+                deficit_qty: ir.try_get("deficit_qty").map_err(map_db_err)?,
+            });
+        }
+
+        let mut results = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id: Uuid = row.try_get("id").map_err(map_db_err)?;
+            let status_raw: String = row.try_get("status").map_err(map_db_err)?;
+            results.push(StockReservation {
+                id,
+                customer_id: row.try_get("customer_id").map_err(map_db_err)?,
+                order_id: row.try_get("order_id").map_err(map_db_err)?,
+                idempotency_key: row.try_get("idempotency_key").map_err(map_db_err)?,
+                request_hash: row.try_get("request_hash").map_err(map_db_err)?,
+                status: ReservationStatus::parse(&status_raw)?,
+                version: row.try_get("version").map_err(map_db_err)?,
+                expires_at: row.try_get("expires_at").map_err(map_db_err)?,
+                reconciliation_started_at: row
+                    .try_get("reconciliation_started_at")
+                    .map_err(map_db_err)?,
+                next_reconcile_at: row.try_get("next_reconcile_at").map_err(map_db_err)?,
+                reconcile_attempts: row.try_get("reconcile_attempts").map_err(map_db_err)?,
+                last_reconcile_error: row.try_get("last_reconcile_error").map_err(map_db_err)?,
+                alert_15m_emitted: row.try_get("alert_15m_emitted").map_err(map_db_err)?,
+                alert_60m_emitted: row.try_get("alert_60m_emitted").map_err(map_db_err)?,
+                items: items_by_res.remove(&id).unwrap_or_default(),
+                created_at: row.try_get("created_at").map_err(map_db_err)?,
+                updated_at: row.try_get("updated_at").map_err(map_db_err)?,
+                finalized_at: row.try_get("finalized_at").map_err(map_db_err)?,
+            });
         }
         Ok(results)
     }

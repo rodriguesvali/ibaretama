@@ -55,11 +55,21 @@ import { StandsService } from '../stands/stands.service';
         </div>
       } @else if (stand(); as s) {
         <header class="iba-card overflow-hidden">
-          @if (s.cover_url_1600 || s.cover_url_800; as cover) {
+          @if (s.cover_url_800 || s.cover_url_1600; as cover) {
             <img
               [src]="cover"
+              [attr.srcset]="
+                s.cover_url_300 && s.cover_url_800 && s.cover_url_1600
+                  ? s.cover_url_300 + ' 300w, ' + s.cover_url_800 + ' 800w, ' + s.cover_url_1600 + ' 1600w'
+                  : null
+              "
+              sizes="(max-width: 768px) 100vw, 1200px"
               [alt]="'Capa do stand ' + s.title"
-              class="w-full max-h-80 object-cover"
+              width="1200"
+              height="675"
+              fetchpriority="high"
+              decoding="async"
+              class="w-full aspect-[16/9] max-h-80 object-cover"
             />
           }
 

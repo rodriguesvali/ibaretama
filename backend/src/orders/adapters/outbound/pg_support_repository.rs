@@ -214,8 +214,16 @@ impl PgSupportRepository {
             return Err(OrderError::NotFound(format!("order {order_id} not found")));
         }
 
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM support_tickets WHERE order_id = $1 AND customer_id = $2 ORDER BY created_at DESC",
+        let rows = sqlx::query(
+            "SELECT st.id, st.public_protocol, st.order_id, o.public_number AS order_public_number,
+                    st.customer_id, st.requester_email, st.category, st.subject,
+                    st.status::text AS status, st.assigned_to, st.resolution_summary,
+                    st.resolved_at, st.created_at, st.updated_at
+             FROM support_tickets st
+             LEFT JOIN orders o ON o.id = st.order_id
+             WHERE st.order_id = $1 AND st.customer_id = $2
+             ORDER BY st.created_at DESC, st.id DESC
+             LIMIT 100",
         )
         .bind(order_id)
         .bind(customer_id)
@@ -223,13 +231,7 @@ impl PgSupportRepository {
         .await
         .map_err(db_err)?;
 
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(t) = self.load_ticket_by_id(id).await? {
-                out.push(t);
-            }
-        }
-        Ok(out)
+        self.hydrate_tickets_batch(rows).await
     }
 
     pub async fn list_admin_tickets(
@@ -240,9 +242,17 @@ impl PgSupportRepository {
     ) -> Result<Vec<SupportTicketRecord>, OrderError> {
         let limit = limit.clamp(1, 100);
         let offset = offset.max(0);
-        let ids: Vec<Uuid> = match status_filter {
-            Some(st) => sqlx::query_scalar(
-                "SELECT id FROM support_tickets WHERE status = $1::support_ticket_status ORDER BY created_at DESC LIMIT $2 OFFSET $3",
+        let rows = match status_filter {
+            Some(st) => sqlx::query(
+                "SELECT st.id, st.public_protocol, st.order_id, o.public_number AS order_public_number,
+                        st.customer_id, st.requester_email, st.category, st.subject,
+                        st.status::text AS status, st.assigned_to, st.resolution_summary,
+                        st.resolved_at, st.created_at, st.updated_at
+                 FROM support_tickets st
+                 LEFT JOIN orders o ON o.id = st.order_id
+                 WHERE st.status = $1::support_ticket_status
+                 ORDER BY st.created_at DESC, st.id DESC
+                 LIMIT $2 OFFSET $3",
             )
             .bind(st.as_db_str())
             .bind(limit)
@@ -250,8 +260,15 @@ impl PgSupportRepository {
             .fetch_all(&self.pool)
             .await
             .map_err(db_err)?,
-            None => sqlx::query_scalar(
-                "SELECT id FROM support_tickets ORDER BY created_at DESC LIMIT $1 OFFSET $2",
+            None => sqlx::query(
+                "SELECT st.id, st.public_protocol, st.order_id, o.public_number AS order_public_number,
+                        st.customer_id, st.requester_email, st.category, st.subject,
+                        st.status::text AS status, st.assigned_to, st.resolution_summary,
+                        st.resolved_at, st.created_at, st.updated_at
+                 FROM support_tickets st
+                 LEFT JOIN orders o ON o.id = st.order_id
+                 ORDER BY st.created_at DESC, st.id DESC
+                 LIMIT $1 OFFSET $2",
             )
             .bind(limit)
             .bind(offset)
@@ -260,11 +277,73 @@ impl PgSupportRepository {
             .map_err(db_err)?,
         };
 
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(t) = self.load_ticket_by_id(id).await? {
-                out.push(t);
-            }
+        self.hydrate_tickets_batch(rows).await
+    }
+
+    async fn hydrate_tickets_batch(
+        &self,
+        rows: Vec<sqlx::postgres::PgRow>,
+    ) -> Result<Vec<SupportTicketRecord>, OrderError> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<Uuid> = rows
+            .iter()
+            .map(|r| r.try_get("id"))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+
+        let msg_rows = sqlx::query(
+            "SELECT id, ticket_id, actor_type, actor_id, body, evidence_reference, created_at
+             FROM support_ticket_messages
+             WHERE ticket_id = ANY($1)
+             ORDER BY created_at ASC, id ASC",
+        )
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+
+        let mut msgs_by_ticket: std::collections::HashMap<Uuid, Vec<SupportTicketMessageRecord>> =
+            std::collections::HashMap::with_capacity(ids.len());
+        for r in msg_rows {
+            let tid: Uuid = r.try_get("ticket_id").map_err(db_err)?;
+            msgs_by_ticket
+                .entry(tid)
+                .or_default()
+                .push(SupportTicketMessageRecord {
+                    id: r.try_get("id").map_err(db_err)?,
+                    ticket_id: tid,
+                    actor_type: r.try_get("actor_type").map_err(db_err)?,
+                    actor_id: r.try_get("actor_id").map_err(db_err)?,
+                    body: r.try_get("body").map_err(db_err)?,
+                    evidence_reference: r.try_get("evidence_reference").map_err(db_err)?,
+                    created_at: r.try_get("created_at").map_err(db_err)?,
+                });
+        }
+
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id: Uuid = row.try_get("id").map_err(db_err)?;
+            let cat: String = row.try_get("category").map_err(db_err)?;
+            let st: String = row.try_get("status").map_err(db_err)?;
+            out.push(SupportTicketRecord {
+                id,
+                public_protocol: row.try_get("public_protocol").map_err(db_err)?,
+                order_id: row.try_get("order_id").map_err(db_err)?,
+                order_public_number: row.try_get("order_public_number").map_err(db_err)?,
+                customer_id: row.try_get("customer_id").map_err(db_err)?,
+                requester_email: row.try_get("requester_email").map_err(db_err)?,
+                category: SupportCategory::from_db_str(&cat)?,
+                subject: row.try_get("subject").map_err(db_err)?,
+                status: SupportTicketStatus::from_db_str(&st)?,
+                assigned_to: row.try_get("assigned_to").map_err(db_err)?,
+                resolution_summary: row.try_get("resolution_summary").map_err(db_err)?,
+                resolved_at: row.try_get("resolved_at").map_err(db_err)?,
+                created_at: row.try_get("created_at").map_err(db_err)?,
+                updated_at: row.try_get("updated_at").map_err(db_err)?,
+                messages: msgs_by_ticket.remove(&id).unwrap_or_default(),
+            });
         }
         Ok(out)
     }
@@ -675,13 +754,23 @@ impl PgSupportRepository {
         now: DateTime<Utc>,
         batch_size: i64,
     ) -> Result<Vec<DueOutboxItem>, OrderError> {
+        // Atomic lease claim prevents duplicate SMTP sends across overlapping ticks/restarts.
         let rows = sqlx::query(
-            "SELECT id, recipient_email, subject, body_text, attempts
-             FROM email_outbox
-             WHERE status = 'PENDING'::email_outbox_status
-               AND next_attempt_at <= $1
-             ORDER BY next_attempt_at ASC
-             LIMIT $2",
+            "WITH claimed AS (
+                SELECT id
+                FROM email_outbox
+                WHERE status = 'PENDING'::email_outbox_status
+                  AND next_attempt_at <= $1
+                ORDER BY next_attempt_at ASC
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+             )
+             UPDATE email_outbox eo
+             SET next_attempt_at = $1 + INTERVAL '2 minutes',
+                 updated_at = $1
+             FROM claimed
+             WHERE eo.id = claimed.id
+             RETURNING eo.id, eo.recipient_email, eo.subject, eo.body_text, eo.attempts",
         )
         .bind(now)
         .bind(batch_size.clamp(1, 50))

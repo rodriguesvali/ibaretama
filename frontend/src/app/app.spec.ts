@@ -69,6 +69,21 @@ describe('App foundation, lazy layouts, and auth guards', () => {
     fixture.detectChanges();
     const standsReq = await waitForHttpRequest(httpMock, '/api/v1/stands');
     standsReq.flush([]);
+    for (const req of httpMock.match('/api/v1/me')) {
+      req.flush({}, { status: 401, statusText: 'Unauthorized' });
+    }
+    for (const req of httpMock.match('/api/v1/cart')) {
+      req.flush({
+        cart_id: null,
+        status: 'ACTIVE',
+        version: 0,
+        expires_at: null,
+        items: [],
+        subtotal: '0.00',
+        total_items: 0,
+        has_blocking_divergences: false,
+      });
+    }
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -89,6 +104,18 @@ describe('App foundation, lazy layouts, and auth guards', () => {
     meReq.flush({}, { status: 401, statusText: 'Unauthorized' });
     await navPromise;
     await fixture.whenStable();
+    for (const req of httpMock.match('/api/v1/cart')) {
+      req.flush({
+        cart_id: null,
+        status: 'ACTIVE',
+        version: 0,
+        expires_at: null,
+        items: [],
+        subtotal: '0.00',
+        total_items: 0,
+        has_blocking_divergences: false,
+      });
+    }
 
     const cfgReq = await waitForHttpRequest(httpMock, '/api/v1/auth/config');
     cfgReq.flush({ google_client_id: null });
@@ -108,6 +135,18 @@ describe('App foundation, lazy layouts, and auth guards', () => {
     fixture.detectChanges();
     const standsReq = await waitForHttpRequest(httpMock, '/api/v1/stands');
     standsReq.flush([]);
+    for (const req of httpMock.match('/api/v1/cart')) {
+      req.flush({
+        cart_id: null,
+        status: 'ACTIVE',
+        version: 0,
+        expires_at: null,
+        items: [],
+        subtotal: '0.00',
+        total_items: 0,
+        has_blocking_divergences: false,
+      });
+    }
     await fixture.whenStable();
 
     expect(router.url).toBe('/');

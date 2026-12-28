@@ -157,9 +157,16 @@
             @if (stand.cover_url_800; as cover) {
               <img
                 [src]="cover"
+                [attr.srcset]="
+                  stand.cover_url_300 && stand.cover_url_800
+                    ? stand.cover_url_300 + ' 300w, ' + stand.cover_url_800 + ' 800w'
+                    : null
+                "
+                sizes="(max-width: 767px) calc(100vw - 2.5rem), 560px"
                 [alt]="'Capa do stand ' + stand.title"
                 class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 loading="lazy"
+                decoding="async"
               />
             } @else {
               <div

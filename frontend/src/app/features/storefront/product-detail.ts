@@ -95,7 +95,13 @@ export class ImageZoomDialog {
                 >
                   <img
                     [src]="activeImg.url_800"
+                    [attr.srcset]="
+                      activeImg.url_300 + ' 300w, ' + activeImg.url_800 + ' 800w, ' + activeImg.url_1600 + ' 1600w'
+                    "
+                    sizes="(max-width: 767px) calc(100vw - 2.5rem), 560px"
                     [alt]="activeImg.alt_text || p.commercial_name"
+                    fetchpriority="high"
+                    decoding="async"
                     class="w-full aspect-square object-cover block"
                   />
                 </button>
@@ -130,6 +136,8 @@ export class ImageZoomDialog {
                       <img
                         [src]="img.url_300"
                         [alt]="img.alt_text || p.commercial_name"
+                        loading="lazy"
+                        decoding="async"
                         class="w-full h-full object-cover block"
                       />
                     </button>

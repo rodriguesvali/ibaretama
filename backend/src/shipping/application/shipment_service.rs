@@ -393,6 +393,7 @@ impl ShipmentService {
     }
 
     /// Periodic 6-hour background tracking sync tick (LOG-05).
+    /// Reuses the already-fetched `provider_cart_id` without hydrating events/incidents twice per shipment.
     pub async fn run_tracking_sync_tick(
         &self,
         now: DateTime<Utc>,
@@ -403,9 +404,44 @@ impl ShipmentService {
             .list_due_tracking_shipments(now, batch_size)
             .await?;
         let mut synced = 0usize;
-        for (shipment_id, _) in due {
-            if self.sync_shipment_tracking(shipment_id, now).await.is_ok() {
-                synced += 1;
+        for (shipment_id, provider_cart_id) in due {
+            match self.provider.get_order_status(&provider_cart_id).await {
+                Ok(status) => {
+                    if self
+                        .repository
+                        .record_tracking_events_and_schedule(
+                            shipment_id,
+                            status.tracking_code.as_deref(),
+                            &status.events,
+                            now,
+                        )
+                        .await
+                        .is_ok()
+                    {
+                        if status.is_delivered {
+                            let ev_note = match status.delivered_at {
+                                Some(dt) => {
+                                    format!("Entrega confirmada pela transportadora em {dt}")
+                                }
+                                None => {
+                                    "Entrega confirmada pelo rastreamento oficial da transportadora"
+                                        .to_string()
+                                }
+                            };
+                            let _ = self
+                                .repository
+                                .confirm_delivery(shipment_id, &ev_note, None, None, now)
+                                .await;
+                        }
+                        synced += 1;
+                    }
+                }
+                Err(err) => {
+                    let _ = self
+                        .repository
+                        .record_tracking_sync_failure(shipment_id, &err.to_string(), now)
+                        .await;
+                }
             }
         }
         Ok(synced)

@@ -556,18 +556,13 @@ pub async fn list_admin_products(
     let now = Utc::now();
     let mut dtos = Vec::with_capacity(page.items.len());
     for prod in page.items {
+        let snapshot = avail_map.get(&prod.id);
         let balance = if prod.modality == ProductModality::Kit {
             None
         } else {
-            state
-                .inventory_service
-                .get_single_balance(prod.id)
-                .await
-                .map_err(|err| {
-                    map_catalog_error(CatalogError::Internal(err.to_string()), request_id.clone())
-                })?
+            snapshot.and_then(|s| s.stock_balance)
         };
-        let available_qty = avail_map.get(&prod.id).map_or(0, |s| s.available_qty);
+        let available_qty = snapshot.map_or(0, |s| s.available_qty);
         dtos.push(to_admin_product_dto(
             prod,
             auth.user.role,
@@ -917,24 +912,18 @@ async fn build_single_admin_dto(
     viewer_role: Role,
     request_id: Option<String>,
 ) -> Result<AdminProductDto, ApiError> {
-    let balance = if product.modality == ProductModality::Kit {
-        None
-    } else {
-        state
-            .inventory_service
-            .get_single_balance(product.id)
-            .await
-            .map_err(|err| {
-                map_catalog_error(CatalogError::Internal(err.to_string()), request_id.clone())
-            })?
-    };
-
-    let available_qty = state
+    let snapshot = state
         .inventory_service
         .get_product_availability(product.id)
         .await
-        .map_err(|err| map_catalog_error(CatalogError::Internal(err.to_string()), request_id))?
-        .map_or(0, |s| s.available_qty);
+        .map_err(|err| map_catalog_error(CatalogError::Internal(err.to_string()), request_id))?;
+
+    let balance = if product.modality == ProductModality::Kit {
+        None
+    } else {
+        snapshot.and_then(|s| s.stock_balance)
+    };
+    let available_qty = snapshot.map_or(0, |s| s.available_qty);
 
     Ok(to_admin_product_dto(
         product,

@@ -1,11 +1,13 @@
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use image::{
     DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, imageops::FilterType,
     metadata::Orientation,
 };
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use crate::catalog::{
@@ -19,17 +21,21 @@ use crate::catalog::{
 /// Maximum memory allocation permitted for decoding a single image (256 MiB safety cap per TEC-23).
 const MAX_DECODE_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DIMENSION_EDGE: u32 = 25_000;
+/// Cap concurrent 50 MP decodes to protect single-VPS memory from OOM spikes (H6).
+const MAX_CONCURRENT_DECODES: usize = 2;
 
 /// Local filesystem adapter for persistent WebP image variants (ADR-013 / ADR-022 / TEC-23).
 #[derive(Debug, Clone)]
 pub struct LocalImageStorage {
     root_dir: PathBuf,
+    decode_semaphore: Arc<Semaphore>,
 }
 
 impl LocalImageStorage {
     pub fn new(root_dir: impl Into<PathBuf>) -> Self {
         Self {
             root_dir: root_dir.into(),
+            decode_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_DECODES)),
         }
     }
 
@@ -57,6 +63,12 @@ impl ImageStorage for LocalImageStorage {
             )));
         }
 
+        let _permit = self
+            .decode_semaphore
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| CatalogError::Internal("image decode semaphore closed".into()))?;
         let root_dir = self.root_dir.clone();
         tokio::task::spawn_blocking(move || process_and_write_blocking(&root_dir, &raw_bytes))
             .await
@@ -148,28 +160,44 @@ fn process_and_write_blocking(
     })?;
     image.apply_orientation(orientation);
 
-    // 4. Generate 300 / 800 / 1600 WebP variants without upscaling; re-encoding strips all EXIF/GPS.
+    // 4. Cascade resize 1600 -> 800 -> 300 without upscaling (avoids 3x resizes from a 50 MP source)
+    // and reuse encoded WebP bytes whenever a smaller variant does not shrink dimensions further.
     let storage_key = Uuid::new_v4();
     let item_dir = root_dir.join(storage_key.to_string());
     fs::create_dir_all(&item_dir).map_err(|err| {
         CatalogError::Internal(format!("failed to create image storage directory: {err}"))
     })?;
 
-    let mut large_dims = (image.width(), image.height());
+    let large = resize_without_upscaling(&image, ImageVariant::Large1600.max_dimension());
+    let large_dims = (large.width(), large.height());
+    let medium = resize_without_upscaling(&large, ImageVariant::Medium800.max_dimension());
+    let small = resize_without_upscaling(&medium, ImageVariant::Small300.max_dimension());
 
-    for variant in ImageVariant::ALL {
-        let target = variant.max_dimension();
-        let resized = resize_without_upscaling(&image, target);
-        if variant == ImageVariant::Large1600 {
-            large_dims = (resized.width(), resized.height());
-        }
+    let large_encoded = encode_webp_strip_metadata(&large)?;
+    let medium_encoded = if (medium.width(), medium.height()) == large_dims {
+        None
+    } else {
+        Some(encode_webp_strip_metadata(&medium)?)
+    };
+    let small_encoded = if (small.width(), small.height()) == (medium.width(), medium.height()) {
+        None
+    } else {
+        Some(encode_webp_strip_metadata(&small)?)
+    };
 
-        let encoded = encode_webp_strip_metadata(&resized)?;
+    let medium_bytes: &[u8] = medium_encoded.as_deref().unwrap_or(&*large_encoded);
+    let small_bytes: &[u8] = small_encoded.as_deref().unwrap_or(medium_bytes);
+
+    for (variant, bytes) in [
+        (ImageVariant::Large1600, &*large_encoded),
+        (ImageVariant::Medium800, medium_bytes),
+        (ImageVariant::Small300, small_bytes),
+    ] {
         let final_path = item_dir.join(format!("{}.webp", variant.as_str()));
         let tmp_path = item_dir.join(format!("{}.webp.tmp", variant.as_str()));
 
         if let Err(err) =
-            fs::write(&tmp_path, &*encoded).and_then(|()| fs::rename(&tmp_path, &final_path))
+            fs::write(&tmp_path, bytes).and_then(|()| fs::rename(&tmp_path, &final_path))
         {
             let _ = fs::remove_dir_all(&item_dir);
             return Err(CatalogError::Internal(format!(
@@ -200,7 +228,14 @@ fn resize_without_upscaling(image: &DynamicImage, max_edge: u32) -> DynamicImage
 }
 
 fn encode_webp_strip_metadata(image: &DynamicImage) -> Result<webp::WebPMemory, CatalogError> {
-    let rgba = image.to_rgba8();
-    let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
-    Ok(encoder.encode(WEBP_QUALITY))
+    if image.color().has_alpha() {
+        let rgba = image.to_rgba8();
+        let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
+        Ok(encoder.encode(WEBP_QUALITY))
+    } else {
+        // Avoid allocating/encoding an unused alpha channel for opaque JPEGs (~33% RAM saved).
+        let rgb = image.to_rgb8();
+        let encoder = webp::Encoder::from_rgb(rgb.as_raw(), rgb.width(), rgb.height());
+        Ok(encoder.encode(WEBP_QUALITY))
+    }
 }

@@ -220,13 +220,16 @@ export function incidentTypeLabel(type: StockIncidentType): string {
   }
 }
 
+const PT_BR_SAO_PAULO_DATE_TIME = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+  timeZone: 'America/Sao_Paulo',
+});
+
 export function formatPtBrDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return iso;
   }
-  return new Intl.DateTimeFormat('pt-BR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(date);
+  return PT_BR_SAO_PAULO_DATE_TIME.format(date);
 }

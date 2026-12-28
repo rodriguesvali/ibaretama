@@ -499,7 +499,8 @@ impl StandRepository for PgStandRepository {
                         published_at, created_at, updated_at
                  FROM stands
                  WHERE status = $1::stand_status
-                 ORDER BY updated_at DESC, id DESC",
+                 ORDER BY updated_at DESC, id DESC
+                 LIMIT 100",
             )
             .bind(st.as_str())
             .fetch_all(&self.pool)
@@ -511,7 +512,8 @@ impl StandRepository for PgStandRepository {
                         has_ever_been_published, cover_storage_key, youtube_url,
                         published_at, created_at, updated_at
                  FROM stands
-                 ORDER BY updated_at DESC, id DESC",
+                 ORDER BY updated_at DESC, id DESC
+                 LIMIT 100",
             )
             .fetch_all(&self.pool)
             .await
@@ -528,7 +530,8 @@ impl StandRepository for PgStandRepository {
                     published_at, created_at, updated_at
              FROM stands
              WHERE status = 'PUBLISHED'::stand_status
-             ORDER BY published_at DESC NULLS LAST, id DESC",
+             ORDER BY published_at DESC NULLS LAST, id DESC
+             LIMIT 100",
         )
         .fetch_all(&self.pool)
         .await

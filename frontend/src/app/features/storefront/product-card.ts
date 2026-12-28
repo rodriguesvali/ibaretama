@@ -24,9 +24,12 @@ import { CartService } from '../checkout/cart.service';
         @if (primaryImage(); as img) {
           <img
             [src]="img.url_800"
+            [attr.srcset]="img.url_300 + ' 300w, ' + img.url_800 + ' 800w'"
+            sizes="(max-width: 639px) calc(100vw - 2.5rem), (max-width: 1023px) 45vw, 360px"
             [alt]="img.alt_text || product().commercial_name"
             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
+            decoding="async"
           />
           <span
             class="absolute bottom-2.5 left-2.5 rounded-full bg-[#1E2A22]/80 backdrop-blur-xs text-[#FAF7F2] px-2.5 py-0.5 text-[11px] font-medium"

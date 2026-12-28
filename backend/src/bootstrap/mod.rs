@@ -556,6 +556,7 @@ fn build_cors_layer(allowed_origins: &[String]) -> CorsLayer {
         .allow_headers([
             header::CONTENT_TYPE,
             HeaderName::from_static(CSRF_HEADER_NAME),
+            HeaderName::from_static("idempotency-key"),
             HeaderName::from_static("x-request-id"),
         ])
 }

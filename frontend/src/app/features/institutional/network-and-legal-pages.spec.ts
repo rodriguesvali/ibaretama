@@ -85,6 +85,7 @@ describe('Onda 6B — Honest Offline Banner (UX-06), Institutional/LGPD Pages, a
   it('renders ReturnPolicyPage and enables authenticated LGPD export on PrivacyPage (DAT-06)', async () => {
     const authStub = {
       isAuthenticated: signal(true).asReadonly(),
+      ensureSessionLoaded: () => Promise.resolve(true),
     };
     await TestBed.configureTestingModule({
       imports: [ReturnPolicyPage, PrivacyPage],

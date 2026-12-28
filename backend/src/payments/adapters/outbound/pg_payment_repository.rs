@@ -397,12 +397,22 @@ impl PgPaymentRepository {
         limit: i64,
     ) -> Result<Vec<PaymentInboxRow>, PaymentError> {
         let rows = sqlx::query(
-            "SELECT id, provider_code, dedup_key, event_type, provider_resource_id, attempts
-             FROM payment_inbox
-             WHERE status IN ('RECEIVED', 'FAILED')
-               AND next_attempt_at <= $1
-             ORDER BY next_attempt_at ASC, created_at ASC
-             LIMIT $2",
+            "WITH claimed AS (
+                SELECT id
+                FROM payment_inbox
+                WHERE status IN ('RECEIVED', 'FAILED')
+                  AND next_attempt_at <= $1
+                  AND attempts < 20
+                ORDER BY next_attempt_at ASC, created_at ASC
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+             )
+             UPDATE payment_inbox pi
+             SET next_attempt_at = $1 + INTERVAL '2 minutes',
+                 updated_at = $1
+             FROM claimed
+             WHERE pi.id = claimed.id
+             RETURNING pi.id, pi.provider_code, pi.dedup_key, pi.event_type, pi.provider_resource_id, pi.attempts",
         )
         .bind(now)
         .bind(limit.max(1))
@@ -572,25 +582,9 @@ impl PgPaymentRepository {
             .await
             .map_err(|e| PaymentError::Internal(e.to_string()))?;
 
-        // 1. Strict idempotency by (provider_code, provider_payment_id)
-        let already_applied: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM payment_effects
-             WHERE provider_code = $1 AND provider_payment_id = $2",
-        )
-        .bind(MERCADO_PAGO_PROVIDER_CODE)
-        .bind(provider_payment_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| PaymentError::Internal(e.to_string()))?;
-
-        if already_applied.is_some() {
-            tx.commit()
-                .await
-                .map_err(|e| PaymentError::Internal(e.to_string()))?;
-            return Ok(VerdictApplyOutcome::AlreadyProcessedIdempotent);
-        }
-
-        // 2. Canonical lock order: stock_reservations -> orders -> inventories (prevents deadlocks with Onda 3!)
+        // 1. Canonical lock order: stock_reservations -> orders -> inventories (prevents deadlocks with Onda 3!)
+        // Checking payment_effects AFTER acquiring the reservation lock prevents concurrent inline webhook
+        // and drain-worker calls from both passing the check and racing into a 23505 duplicate insert.
         let Some(res_row) = sqlx::query(
             "SELECT id, status::text AS res_status, version
              FROM stock_reservations
@@ -607,6 +601,24 @@ impl PgPaymentRepository {
                 .map_err(|e| PaymentError::Internal(e.to_string()))?;
             return Ok(VerdictApplyOutcome::OrderNotFound);
         };
+
+        // 2. Strict idempotency by (provider_code, provider_payment_id) under reservation lock
+        let already_applied: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM payment_effects
+             WHERE provider_code = $1 AND provider_payment_id = $2",
+        )
+        .bind(MERCADO_PAGO_PROVIDER_CODE)
+        .bind(provider_payment_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| PaymentError::Internal(e.to_string()))?;
+
+        if already_applied.is_some() {
+            tx.commit()
+                .await
+                .map_err(|e| PaymentError::Internal(e.to_string()))?;
+            return Ok(VerdictApplyOutcome::AlreadyProcessedIdempotent);
+        }
 
         let reservation_id: Uuid = res_row
             .try_get("id")

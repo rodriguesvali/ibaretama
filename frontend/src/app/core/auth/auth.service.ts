@@ -20,6 +20,7 @@ export class AuthService {
   private readonly profileState = signal<CustomerProfileDto | null>(null);
   private readonly csrfTokenState = signal<string | null>(null);
   private readonly initializedState = signal(false);
+  private inFlightSessionPromise: Promise<boolean> | null = null;
 
   readonly user = this.userState.asReadonly();
   readonly profile = this.profileState.asReadonly();
@@ -41,19 +42,27 @@ export class AuthService {
   }
 
   async loadSession(): Promise<boolean> {
-    try {
-      const response = await firstValueFrom(
-        this.http.get<MeResponse>(`${API_BASE}/me`, { withCredentials: true }),
-      );
-      this.applySession(response);
-      return true;
-    } catch (error) {
-      if (error instanceof HttpErrorResponse && error.status === 401) {
-        this.clearSession();
-      }
-      this.initializedState.set(true);
-      return false;
+    if (this.inFlightSessionPromise) {
+      return this.inFlightSessionPromise;
     }
+    this.inFlightSessionPromise = (async () => {
+      try {
+        const response = await firstValueFrom(
+          this.http.get<MeResponse>(`${API_BASE}/me`, { withCredentials: true }),
+        );
+        this.applySession(response);
+        return true;
+      } catch (error) {
+        // Only finalize initialization on explicit 401; transient 5xx/offline stays retryable.
+        if (error instanceof HttpErrorResponse && error.status === 401) {
+          this.clearSession();
+        }
+        return false;
+      } finally {
+        this.inFlightSessionPromise = null;
+      }
+    })();
+    return this.inFlightSessionPromise;
   }
 
   async getAuthConfig(): Promise<AuthConfigResponse> {

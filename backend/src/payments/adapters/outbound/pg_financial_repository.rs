@@ -58,83 +58,108 @@ impl PgFinancialRepository {
         from: Option<DateTime<Utc>>,
         to: Option<DateTime<Utc>>,
     ) -> Result<FinancialSummaryReport, PaymentError> {
-        let mut rows = sqlx::query(FINANCIAL_ORDERS)
-            .bind(from)
-            .bind(to)
-            .bind(None::<i64>)
-            .bind(0_i64)
-            .fetch(&self.pool);
+        // Compute financial totals directly in PostgreSQL via pre-aggregated CTEs (no full row streaming / ORDER BY).
+        let row = sqlx::query(
+            "WITH refunds_by_order AS (
+                SELECT order_id, SUM(requested_amount)::numeric(14,2) AS confirmed_refunds
+                FROM refund_requests
+                WHERE status = 'CONFIRMED'
+                GROUP BY order_id
+             ),
+             latest_shipment AS (
+                SELECT DISTINCT ON (order_id) order_id, actual_label_cost
+                FROM shipments
+                WHERE status <> 'CANCELLED'
+                ORDER BY order_id, created_at DESC
+             ),
+             cost_by_order AS (
+                SELECT order_id,
+                       BOOL_AND(unit_cost_snapshot IS NOT NULL) AS cost_complete,
+                       SUM(quantity * unit_cost_snapshot)::numeric(14,2) AS known_product_cost
+                FROM order_items
+                GROUP BY order_id
+             ),
+             base AS (
+                SELECT
+                    o.items_subtotal,
+                    o.shipping_amount,
+                    COALESCE(pe.amount, 0)::numeric(14,2) AS captured_amount,
+                    COALESCE(fe.gateway_fee_amount, 0)::numeric(14,2) AS gateway_fee_amount,
+                    COALESCE(fe.settlement_status, 'RECEIVABLE') AS settlement_status,
+                    COALESCE(r.confirmed_refunds, 0)::numeric(14,2) AS confirmed_refunds_amount,
+                    ls.actual_label_cost,
+                    COALESCE(c.cost_complete, FALSE) AS cost_complete,
+                    c.known_product_cost
+                FROM orders o
+                LEFT JOIN payment_effects pe
+                  ON pe.order_id = o.id AND pe.effect_type = 'APPLIED_TO_ORDER'
+                LEFT JOIN financial_order_entries fe ON fe.order_id = o.id
+                LEFT JOIN refunds_by_order r ON r.order_id = o.id
+                LEFT JOIN latest_shipment ls ON ls.order_id = o.id
+                LEFT JOIN cost_by_order c ON c.order_id = o.id
+                WHERE ($1::timestamptz IS NULL OR o.created_at >= $1)
+                  AND ($2::timestamptz IS NULL OR o.created_at <= $2)
+             )
+             SELECT
+                COUNT(*)::bigint AS orders_count,
+                COUNT(*) FILTER (WHERE captured_amount > 0)::bigint AS paid_orders_count,
+                COALESCE(SUM(items_subtotal) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS gross_products_total,
+                COALESCE(SUM(shipping_amount) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS shipping_charged_total,
+                COALESCE(SUM(captured_amount) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS captured_total,
+                COALESCE(SUM(gateway_fee_amount) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS gateway_fees_total,
+                COALESCE(SUM(confirmed_refunds_amount) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS confirmed_refunds_total,
+                COALESCE(SUM(captured_amount - confirmed_refunds_amount - gateway_fee_amount) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS net_revenue_total,
+                COALESCE(SUM(COALESCE(actual_label_cost, 0)) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS actual_label_cost_total,
+                COALESCE(SUM(CASE WHEN actual_label_cost IS NOT NULL THEN shipping_amount - actual_label_cost ELSE 0 END) FILTER (WHERE captured_amount > 0), 0)::numeric(14,2) AS shipping_difference_total,
+                COUNT(*) FILTER (WHERE captured_amount > 0 AND settlement_status NOT IN ('CONFIRMED_SETTLED', 'RECONCILED'))::bigint AS receivable_orders_count,
+                COUNT(*) FILTER (WHERE captured_amount > 0 AND settlement_status = 'CONFIRMED_SETTLED')::bigint AS confirmed_settled_orders_count,
+                COUNT(*) FILTER (WHERE captured_amount > 0 AND settlement_status = 'RECONCILED')::bigint AS reconciled_orders_count,
+                COUNT(*) FILTER (WHERE captured_amount > 0 AND cost_complete)::bigint AS orders_with_complete_cost_count,
+                COUNT(*) FILTER (WHERE captured_amount > 0 AND NOT cost_complete)::bigint AS orders_with_unknown_cost_count,
+                SUM(
+                    captured_amount - confirmed_refunds_amount - gateway_fee_amount
+                    - actual_label_cost - known_product_cost
+                ) FILTER (
+                    WHERE captured_amount > 0 AND cost_complete AND actual_label_cost IS NOT NULL AND known_product_cost IS NOT NULL
+                )::numeric(14,2) AS complete_margin_sum
+             FROM base",
+        )
+        .bind(from)
+        .bind(to)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_err)?;
 
-        let mut orders_count = 0i64;
-        let mut paid_orders_count = 0i64;
-        let mut gross_products_total = Decimal::ZERO;
-        let mut shipping_charged_total = Decimal::ZERO;
-        let mut captured_total = Decimal::ZERO;
-        let mut gateway_fees_total = Decimal::ZERO;
-        let mut confirmed_refunds_total = Decimal::ZERO;
-        let mut net_revenue_total = Decimal::ZERO;
-        let mut actual_label_cost_total = Decimal::ZERO;
-        let mut shipping_difference_total = Decimal::ZERO;
-        let mut receivable_orders_count = 0i64;
-        let mut confirmed_settled_orders_count = 0i64;
-        let mut reconciled_orders_count = 0i64;
-        let mut orders_with_complete_cost_count = 0i64;
-        let mut orders_with_unknown_cost_count = 0i64;
-        let mut margin_sum = Decimal::ZERO;
-        let mut has_any_complete_margin = false;
-
-        while let Some(row) = rows.try_next().await.map_err(db_err)? {
-            orders_count += 1;
-            let input = financial_input(&row);
-            if input.captured_amount <= Decimal::ZERO {
-                continue;
-            }
-
-            let calc = calculate_order_financials(input);
-            paid_orders_count += 1;
-            gross_products_total += row.get::<Decimal, _>("items_subtotal");
-            shipping_charged_total += input.shipping_charged;
-            captured_total += input.captured_amount;
-            gateway_fees_total += input.gateway_fee;
-            confirmed_refunds_total += input.confirmed_refunds;
-            net_revenue_total += calc.net_revenue;
-            actual_label_cost_total += input.actual_label_cost.unwrap_or_default();
-            shipping_difference_total += calc.shipping_difference.unwrap_or_default();
-
-            match row.get::<&str, _>("settlement_status") {
-                "CONFIRMED_SETTLED" => confirmed_settled_orders_count += 1,
-                "RECONCILED" => reconciled_orders_count += 1,
-                _ => receivable_orders_count += 1,
-            }
-            if input.cost_complete {
-                orders_with_complete_cost_count += 1;
-            } else {
-                orders_with_unknown_cost_count += 1;
-            }
-            if let Some(margin) = calc.operational_margin {
-                margin_sum += margin;
-                has_any_complete_margin = true;
-            }
-        }
-
+        let complete_margin_sum: Option<Decimal> = row.get("complete_margin_sum");
         Ok(FinancialSummaryReport {
-            orders_count,
-            paid_orders_count,
-            gross_products_total: format!("{:.2}", gross_products_total),
-            shipping_charged_total: format!("{:.2}", shipping_charged_total),
-            captured_total: format!("{:.2}", captured_total),
-            gateway_fees_total: format!("{:.2}", gateway_fees_total),
-            confirmed_refunds_total: format!("{:.2}", confirmed_refunds_total),
-            net_revenue_total: format!("{:.2}", net_revenue_total),
-            actual_label_cost_total: format!("{:.2}", actual_label_cost_total),
-            shipping_difference_total: format!("{:.2}", shipping_difference_total),
-            receivable_orders_count,
-            confirmed_settled_orders_count,
-            reconciled_orders_count,
-            orders_with_complete_cost_count,
-            orders_with_unknown_cost_count,
-            margin_on_complete_cost_orders: has_any_complete_margin
-                .then(|| format!("{:.2}", margin_sum)),
+            orders_count: row.get("orders_count"),
+            paid_orders_count: row.get("paid_orders_count"),
+            gross_products_total: format!("{:.2}", row.get::<Decimal, _>("gross_products_total")),
+            shipping_charged_total: format!(
+                "{:.2}",
+                row.get::<Decimal, _>("shipping_charged_total")
+            ),
+            captured_total: format!("{:.2}", row.get::<Decimal, _>("captured_total")),
+            gateway_fees_total: format!("{:.2}", row.get::<Decimal, _>("gateway_fees_total")),
+            confirmed_refunds_total: format!(
+                "{:.2}",
+                row.get::<Decimal, _>("confirmed_refunds_total")
+            ),
+            net_revenue_total: format!("{:.2}", row.get::<Decimal, _>("net_revenue_total")),
+            actual_label_cost_total: format!(
+                "{:.2}",
+                row.get::<Decimal, _>("actual_label_cost_total")
+            ),
+            shipping_difference_total: format!(
+                "{:.2}",
+                row.get::<Decimal, _>("shipping_difference_total")
+            ),
+            receivable_orders_count: row.get("receivable_orders_count"),
+            confirmed_settled_orders_count: row.get("confirmed_settled_orders_count"),
+            reconciled_orders_count: row.get("reconciled_orders_count"),
+            orders_with_complete_cost_count: row.get("orders_with_complete_cost_count"),
+            orders_with_unknown_cost_count: row.get("orders_with_unknown_cost_count"),
+            margin_on_complete_cost_orders: complete_margin_sum.map(|m| format!("{:.2}", m)),
         })
     }
 
@@ -243,10 +268,12 @@ impl PgFinancialRepository {
         admin_actor_id: Uuid,
         request_id: Option<String>,
     ) -> Result<String, PaymentError> {
+        // Safety ceiling avoids unbounded in-memory CSV allocation on giant date ranges (H4).
+        const MAX_CSV_EXPORT_ROWS: i64 = 10_000;
         let mut rows = sqlx::query(FINANCIAL_ORDERS)
             .bind(from)
             .bind(to)
-            .bind(None::<i64>)
+            .bind(Some(MAX_CSV_EXPORT_ROWS))
             .bind(0_i64)
             .fetch(&self.pool);
 

@@ -925,10 +925,15 @@ impl InventoryRepository for PgInventoryRepository {
                     COALESCE(i.sold_qty, 0) AS sold_qty,
                     COALESCE(i.reserved_deficit_qty, 0) AS reserved_deficit_qty,
                     COALESCE(i.sold_deficit_qty, 0) AS sold_deficit_qty,
-                    (SELECT COUNT(*) FROM stock_incidents si
-                     WHERE si.product_id = p.id AND si.status = 'OPEN'::stock_incident_status) AS open_incidents_count
+                    COALESCE(oi.open_incidents_count, 0)::bigint AS open_incidents_count
              FROM products p
              LEFT JOIN inventories i ON i.product_id = p.id
+             LEFT JOIN (
+                 SELECT product_id, COUNT(*)::bigint AS open_incidents_count
+                 FROM stock_incidents
+                 WHERE status = 'OPEN'::stock_incident_status
+                 GROUP BY product_id
+             ) oi ON oi.product_id = p.id
              WHERE p.modality <> 'KIT'::product_modality",
         );
 
@@ -941,7 +946,7 @@ impl InventoryRepository for PgInventoryRepository {
             qb.push(")");
         }
 
-        qb.push(" ORDER BY open_incidents_count DESC, p.commercial_name ASC");
+        qb.push(" ORDER BY open_incidents_count DESC, p.commercial_name ASC LIMIT 500");
 
         let rows = qb.build().fetch_all(&self.pool).await.map_err(db_err)?;
         let mut out = Vec::with_capacity(rows.len());
@@ -1065,7 +1070,7 @@ impl InventoryRepository for PgInventoryRepository {
             qb.push(" AND si.product_id = ");
             qb.push_bind(pid);
         }
-        qb.push(" ORDER BY si.blocking DESC, si.created_at DESC, si.id DESC");
+        qb.push(" ORDER BY si.blocking DESC, si.created_at DESC, si.id DESC LIMIT 200");
 
         let rows = qb.build().fetch_all(&self.pool).await.map_err(db_err)?;
         rows.iter().map(map_incident_row).collect()
@@ -1211,6 +1216,7 @@ impl InventoryRepository for PgInventoryRepository {
                             product_id: id,
                             available_qty: 0,
                             public_availability: PublicAvailability::OutOfStock,
+                            stock_balance: None,
                         },
                     );
                 }
@@ -1238,6 +1244,7 @@ impl InventoryRepository for PgInventoryRepository {
                         available_qty,
                         modality == "UNIQUE",
                     ),
+                    stock_balance: Some(balance),
                 },
             );
         }
@@ -1279,6 +1286,7 @@ impl InventoryRepository for PgInventoryRepository {
                         product_id: kit_id,
                         available_qty,
                         public_availability: PublicAvailability::from_kit(available_qty),
+                        stock_balance: None,
                     },
                 );
             }
