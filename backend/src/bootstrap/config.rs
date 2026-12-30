@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::shipping::domain::eligibility::ShippingPolicy;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppEnv {
     Development,
@@ -55,6 +57,7 @@ pub struct ShippingConfig {
     pub origin_postal_code: String,
     pub origin_state: String,
     pub melhor_envio: Option<MelhorEnvioConfig>,
+    pub policy: ShippingPolicy,
 }
 
 impl Default for ShippingConfig {
@@ -63,6 +66,7 @@ impl Default for ShippingConfig {
             origin_postal_code: "30140071".to_string(),
             origin_state: "MG".to_string(),
             melhor_envio: None,
+            policy: ShippingPolicy::default(),
         }
     }
 }
@@ -143,12 +147,50 @@ impl ShippingConfig {
             None
         };
 
+        let allowed_service_codes = parse_csv_list(lookup("SHIPPING_ALLOWED_SERVICES"));
+        let blocked_service_codes = parse_csv_list(lookup("SHIPPING_BLOCKED_SERVICES"));
+        let max_transit_days = match lookup("SHIPPING_MAX_TRANSIT_DAYS") {
+            Some(raw) if !raw.trim().is_empty() => {
+                let days = raw
+                    .trim()
+                    .parse::<i32>()
+                    .map_err(|err| ConfigError::InvalidVar {
+                        var: "SHIPPING_MAX_TRANSIT_DAYS",
+                        reason: format!("expected positive integer days: {err}"),
+                    })?;
+                if days <= 0 {
+                    return Err(ConfigError::InvalidVar {
+                        var: "SHIPPING_MAX_TRANSIT_DAYS",
+                        reason: "must be greater than zero".to_string(),
+                    });
+                }
+                Some(days)
+            }
+            _ => None,
+        };
+
         Ok(Self {
             origin_postal_code,
             origin_state,
             melhor_envio,
+            policy: ShippingPolicy {
+                allowed_service_codes,
+                blocked_service_codes,
+                max_transit_days,
+            },
         })
     }
+}
+
+fn parse_csv_list(raw: Option<String>) -> Vec<String> {
+    raw.map(|value| {
+        value
+            .split(',')
+            .map(|item| item.trim().to_string())
+            .filter(|item| !item.is_empty())
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Mercado Pago Checkout Pro configuration (ADR-003 / COM-06..08).
@@ -465,7 +507,7 @@ fn parse_bool(raw: &str, var: &'static str) -> Result<bool, ConfigError> {
 mod tests {
     use std::collections::HashMap;
 
-    use super::{AppConfig, AppEnv, ConfigError, PaymentConfig};
+    use super::{AppConfig, AppEnv, ConfigError, PaymentConfig, ShippingConfig};
 
     fn valid_vars() -> HashMap<&'static str, &'static str> {
         HashMap::from([
@@ -596,5 +638,34 @@ mod tests {
         vars.insert("MERCADOPAGO_USE_SANDBOX_INIT_POINT", "false");
         let cfg_ok = PaymentConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string())).unwrap();
         assert!(cfg_ok.validate_for_env(AppEnv::Production).is_ok());
+    }
+
+    #[test]
+    fn shipping_config_parses_optional_guardrails_and_rejects_invalid_max_transit_days() {
+        let empty = ShippingConfig::from_lookup(|_| None).unwrap();
+        assert!(empty.policy.allowed_service_codes.is_empty());
+        assert!(empty.policy.blocked_service_codes.is_empty());
+        assert_eq!(empty.policy.max_transit_days, None);
+
+        let vars = HashMap::from([
+            ("SHIPPING_ALLOWED_SERVICES", " 1, 2 , "),
+            ("SHIPPING_BLOCKED_SERVICES", "31,17"),
+            ("SHIPPING_MAX_TRANSIT_DAYS", "10"),
+        ]);
+        let cfg = ShippingConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_string())).unwrap();
+        assert_eq!(cfg.policy.allowed_service_codes, vec!["1", "2"]);
+        assert_eq!(cfg.policy.blocked_service_codes, vec!["31", "17"]);
+        assert_eq!(cfg.policy.max_transit_days, Some(10));
+
+        let bad_zero = HashMap::from([("SHIPPING_MAX_TRANSIT_DAYS", "0")]);
+        let err = ShippingConfig::from_lookup(|k| bad_zero.get(k).map(|v| (*v).to_string()))
+            .expect_err("zero max_transit_days must fail");
+        assert!(matches!(
+            err,
+            ConfigError::InvalidVar {
+                var: "SHIPPING_MAX_TRANSIT_DAYS",
+                ..
+            }
+        ));
     }
 }

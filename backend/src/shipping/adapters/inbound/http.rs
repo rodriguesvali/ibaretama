@@ -47,7 +47,8 @@ use crate::shipping::{
         },
     },
     domain::{
-        BARE_ROOT_NOTICE, ShippingError, eligibility::EligibleShippingOption,
+        BARE_ROOT_NOTICE, ShippingError,
+        eligibility::{EligibleShippingOption, ShippingPolicy},
         packaging::PackagePlan,
     },
 };
@@ -60,6 +61,7 @@ pub struct ShippingHttpState {
     pub service: ShippingQuoteService<PgShippingRepository>,
     pub melhor_envio_oauth: Option<MelhorEnvioShippingAdapter>,
     pub allowed_origins: Vec<String>,
+    pub public_base_url: String,
     pub session_policy: SessionPolicy,
     pub quote_limiter: FixedWindowRateLimiter,
 }
@@ -83,9 +85,20 @@ impl ShippingHttpState {
             ),
             melhor_envio_oauth: None,
             allowed_origins,
+            public_base_url: String::new(),
             session_policy: SessionPolicy::default(),
             quote_limiter: FixedWindowRateLimiter::new(30, Duration::from_secs(60)),
         }
+    }
+
+    pub fn with_policy(mut self, policy: ShippingPolicy) -> Self {
+        self.service = self.service.with_policy(policy);
+        self
+    }
+
+    pub fn with_public_base_url(mut self, public_base_url: impl Into<String>) -> Self {
+        self.public_base_url = public_base_url.into().trim_end_matches('/').to_string();
+        self
     }
 
     pub fn with_melhor_envio_oauth(mut self, adapter: Option<MelhorEnvioShippingAdapter>) -> Self {
@@ -526,6 +539,7 @@ pub async fn melhor_envio_oauth_callback(
     Query(query): Query<MelhorEnvioCallbackQuery>,
 ) -> Result<Response, Response> {
     let request_id = extract_request_id(&headers);
+    let prefers_html = request_prefers_html(&headers);
     let admin = require_admin(&state, &session, request_id.clone()).await?;
 
     let expected_state: Option<String> = session.remove(OAUTH_STATE_SESSION_KEY).await.map_err(
@@ -538,6 +552,9 @@ pub async fn melhor_envio_oauth_callback(
     )?;
 
     if let Some(err_param) = query.error.filter(|s| !s.trim().is_empty()) {
+        if prefers_html {
+            return Ok(admin_oauth_redirect(&state.public_base_url, "denied"));
+        }
         return Err(ProblemDetails::bad_request(
             "MELHOR_ENVIO_OAUTH_DENIED",
             format!("Autorizacao Melhor Envio recusada: {err_param}"),
@@ -555,6 +572,12 @@ pub async fn melhor_envio_oauth_callback(
     };
 
     if !state_valid {
+        if prefers_html {
+            return Ok(admin_oauth_redirect(
+                &state.public_base_url,
+                "invalid_state",
+            ));
+        }
         return Err(ProblemDetails::forbidden(
             "Parametro state OAuth invalido ou expirado. Inicie a autorizacao novamente.",
         )
@@ -564,6 +587,9 @@ pub async fn melhor_envio_oauth_callback(
 
     let code = query.code.unwrap_or_default();
     let Some(adapter) = &state.melhor_envio_oauth else {
+        if prefers_html {
+            return Ok(admin_oauth_redirect(&state.public_base_url, "error"));
+        }
         return Err(ProblemDetails::conflict(
             "MELHOR_ENVIO_NOT_CONFIGURED",
             "Credenciais OAuth 2.0 do Melhor Envio nao configuradas.",
@@ -572,7 +598,7 @@ pub async fn melhor_envio_oauth_callback(
         .into_response());
     };
 
-    let status = adapter
+    let status = match adapter
         .exchange_authorization_code(
             &code,
             Some(admin.user.id.into_inner()),
@@ -580,9 +606,45 @@ pub async fn melhor_envio_oauth_callback(
             Utc::now(),
         )
         .await
-        .map_err(|err| map_shipping_error(err, request_id).into_response())?;
+    {
+        Ok(status) => status,
+        Err(err) => {
+            if prefers_html {
+                tracing::warn!(error = %err, "Melhor Envio OAuth callback exchange failed");
+                return Ok(admin_oauth_redirect(&state.public_base_url, "error"));
+            }
+            return Err(map_shipping_error(err, request_id).into_response());
+        }
+    };
+
+    if prefers_html {
+        return Ok(admin_oauth_redirect(&state.public_base_url, "connected"));
+    }
 
     Ok(no_store_json(MelhorEnvioOAuthStatusDto::from(status)))
+}
+
+fn request_prefers_html(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"))
+}
+
+fn admin_oauth_redirect(public_base_url: &str, outcome: &str) -> Response {
+    let location = if public_base_url.is_empty() {
+        format!("/admin?melhor_envio={outcome}")
+    } else {
+        format!("{public_base_url}/admin?melhor_envio={outcome}")
+    };
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    if let Ok(val) = HeaderValue::from_str(&location) {
+        response.headers_mut().insert(header::LOCATION, val);
+    }
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 fn no_store_json<T: Serialize>(body: T) -> Response {

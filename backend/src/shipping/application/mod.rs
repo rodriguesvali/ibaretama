@@ -18,7 +18,8 @@ use crate::shipping::{
     domain::{
         BARE_ROOT_NOTICE, ShippingError, compute_quote_expiration,
         eligibility::{
-            compute_checkout_quote_hash, eligible_service_codes_for_route, filter_eligible_options,
+            ShippingPolicy, compute_checkout_quote_hash, filter_quote_options,
+            resolve_provider_service_codes,
         },
         infer_brazilian_state_from_postal_code, normalize_postal_code,
         packaging::select_single_volume_box,
@@ -31,6 +32,7 @@ pub struct ShippingQuoteService<R> {
     provider: SharedShippingProvider,
     origin_postal_code: String,
     origin_state: String,
+    policy: ShippingPolicy,
 }
 
 impl<R: ShippingRepository> ShippingQuoteService<R> {
@@ -45,7 +47,13 @@ impl<R: ShippingRepository> ShippingQuoteService<R> {
             provider,
             origin_postal_code: origin_postal_code.into(),
             origin_state: origin_state.into(),
+            policy: ShippingPolicy::default(),
         }
+    }
+
+    pub fn with_policy(mut self, policy: ShippingPolicy) -> Self {
+        self.policy = policy;
+        self
     }
 
     /// Public or authenticated estimated shipping quote by CEP for the caller's active cart (LOG-01/02/03).
@@ -94,17 +102,13 @@ impl<R: ShippingRepository> ShippingQuoteService<R> {
             .list_active_eligibility_rules(provider_code, &self.origin_state)
             .await?;
 
-        let allowed_services = eligible_service_codes_for_route(
+        let allowed_services = resolve_provider_service_codes(
             &rules,
+            &self.policy,
             provider_code,
             &self.origin_state,
             &dest_state,
-        );
-        if allowed_services.is_empty() {
-            return Err(ShippingError::Unprocessable(format!(
-                "Nenhuma modalidade homologada para envio em raiz nua atende o destino {dest_state} no momento (LOG-01)."
-            )));
-        }
+        )?;
 
         // Network call strictly outside any DB transaction/lock (DOM-10)
         let raw_options = self
@@ -123,16 +127,17 @@ impl<R: ShippingRepository> ShippingQuoteService<R> {
             .filter_map(|o| o.provider_expires_at)
             .min();
 
-        let eligible = filter_eligible_options(
+        let eligible = filter_quote_options(
             &raw_options,
             &rules,
+            &self.policy,
             provider_code,
             &self.origin_state,
             &dest_state,
         );
         if eligible.is_empty() {
             return Err(ShippingError::Unprocessable(format!(
-                "Nenhuma transportadora elegivel retornou prazo compativel com plantas vivas em raiz nua para {dest_state}."
+                "Nenhuma opcao de frete disponivel atendeu os criterios de envio para {dest_state} no momento."
             )));
         }
 

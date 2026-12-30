@@ -33,7 +33,9 @@ use crate::inventory::{
 use crate::orders::domain::{OrderAddressSnapshot, OrderShippingSnapshot};
 use crate::shared::audit::{AuditActor, AuditEntry, PgBusinessAuditWriter};
 use crate::shipping::domain::{
-    BARE_ROOT_NOTICE, eligibility::compute_checkout_quote_hash, packaging::PackagePlan,
+    BARE_ROOT_NOTICE,
+    eligibility::{ShippingPolicy, compute_checkout_quote_hash},
+    packaging::PackagePlan,
 };
 
 const MAX_TX_RETRIES: usize = 3;
@@ -41,6 +43,7 @@ const MAX_TX_RETRIES: usize = 3;
 #[derive(Debug, Clone)]
 pub struct PgConfirmCheckoutRepository {
     pool: PgPool,
+    shipping_policy: ShippingPolicy,
 }
 
 enum TxErr {
@@ -50,7 +53,15 @@ enum TxErr {
 
 impl PgConfirmCheckoutRepository {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            shipping_policy: ShippingPolicy::default(),
+        }
+    }
+
+    pub fn with_shipping_policy(mut self, shipping_policy: ShippingPolicy) -> Self {
+        self.shipping_policy = shipping_policy;
+        self
     }
 
     async fn confirm_once(
@@ -260,27 +271,55 @@ impl PgConfirmCheckoutRepository {
             )));
         }
 
-        let origin_state: Option<String> = quote_row.try_get("origin_state").map_err(TxErr::Db)?;
-        let rule_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM shipping_eligibility_rules
-             WHERE provider_code = $1 AND service_code = $2 AND allowed_origin_state = $3
-               AND $4::text = ANY(allowed_destination_states) AND is_active AND bare_root_confirmed
-               AND $5 <= max_transit_days
-             FOR SHARE",
-        )
-        .bind(&provider_code)
-        .bind(&selected_service_code)
-        .bind(origin_state)
-        .bind(&address_snapshot.state)
-        .bind(estimated_delivery_days)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(TxErr::Db)?;
-        if rule_id.is_none() {
+        if !self
+            .shipping_policy
+            .allows_service_code(&selected_service_code)
+            || !self
+                .shipping_policy
+                .allows_delivery_days(estimated_delivery_days)
+        {
             return Err(TxErr::Domain(CheckoutError::Conflict(
                 "O frete cotado não está mais disponível para este endereço. Recalcule o frete."
                     .into(),
             )));
+        }
+
+        let origin_state: Option<String> = quote_row.try_get("origin_state").map_err(TxErr::Db)?;
+        let has_explicit_rules: bool = sqlx::query_scalar(
+            "SELECT EXISTS(
+                SELECT 1 FROM shipping_eligibility_rules
+                WHERE provider_code = $1 AND allowed_origin_state = $2
+                  AND is_active = TRUE AND bare_root_confirmed = TRUE
+             )",
+        )
+        .bind(&provider_code)
+        .bind(origin_state.as_deref())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(TxErr::Db)?;
+
+        if has_explicit_rules {
+            let rule_id: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM shipping_eligibility_rules
+                 WHERE provider_code = $1 AND service_code = $2 AND allowed_origin_state = $3
+                   AND $4::text = ANY(allowed_destination_states) AND is_active AND bare_root_confirmed
+                   AND $5 <= max_transit_days
+                 FOR SHARE",
+            )
+            .bind(&provider_code)
+            .bind(&selected_service_code)
+            .bind(origin_state)
+            .bind(&address_snapshot.state)
+            .bind(estimated_delivery_days)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(TxErr::Db)?;
+            if rule_id.is_none() {
+                return Err(TxErr::Domain(CheckoutError::Conflict(
+                    "O frete cotado não está mais disponível para este endereço. Recalcule o frete."
+                        .into(),
+                )));
+            }
         }
 
         // Load cart items

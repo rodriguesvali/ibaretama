@@ -415,7 +415,7 @@ async fn melhor_envio_oauth_admin_routes_enforce_rbac_state_csrf_and_never_leak_
             "access_token": "super-secret-access-token",
             "refresh_token": "super-secret-refresh-token"
         })))
-        .expect(1)
+        .expect(2)
         .mount(&mock_server)
         .await;
 
@@ -607,4 +607,54 @@ async fn melhor_envio_oauth_admin_routes_enforce_rbac_state_csrf_and_never_leak_
     assert!(status_dto.configured);
     assert!(status_dto.connected);
     assert!(status_dto.expires_at.is_some());
+
+    // 6. Browser callback (Accept: text/html) redirects cleanly back to /admin?melhor_envio=connected
+    let auth_resp3 = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/admin/shipping/melhor-envio/authorize")
+                .header(header::COOKIE, &admin_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let auth_dto3: MelhorEnvioAuthorizeResponseDto =
+        serde_json::from_slice(&auth_resp3.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    let html_state = auth_dto3
+        .authorize_url
+        .split("state=")
+        .nth(1)
+        .unwrap()
+        .split('&')
+        .next()
+        .unwrap()
+        .to_string();
+
+    let html_cb = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri(format!(
+                    "/api/v1/admin/shipping/melhor-envio/callback?code=valid-code&state={html_state}"
+                ))
+                .header(header::COOKIE, &admin_cookie)
+                .header(header::ACCEPT, "text/html,application/xhtml+xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(html_cb.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        html_cb
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("http://localhost:4200/admin?melhor_envio=connected")
+    );
 }

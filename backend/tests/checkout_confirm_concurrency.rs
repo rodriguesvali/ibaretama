@@ -617,3 +617,100 @@ async fn confirm_checkout_enforces_idempotency_expired_quote_price_change_and_po
         other => panic!("expected ExistingOpenReservation, got {other:?}"),
     }
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn confirm_checkout_succeeds_in_nationwide_open_mode_and_respects_policy_guardrails(
+    pool: PgPool,
+) {
+    // Deliberately keep shipping_eligibility_rules empty (nationwide open mode)
+    let prod_id = seed_active_product(&pool, "OPEN-BR-CONF-1", "STANDARD", "40.00").await;
+    let inv_svc = InventoryService::new(PgInventoryRepository::new(pool.clone()));
+    inv_svc
+        .register_initial_entry(prod_id, 5, Uuid::new_v4(), "Entrada inicial", None)
+        .await
+        .unwrap();
+
+    let (cust_id, addr_id) = seed_customer_with_address(&pool).await;
+    let now = Utc::now();
+    let cart_svc = CartService::new(PgCartRepository::new(pool.clone()));
+    cart_svc
+        .add_item(AddCartItemCommand {
+            owner: CartOwner::Customer(cust_id),
+            product_id: prod_id,
+            quantity: 1,
+            origin_stand_id: None,
+            expected_version: None,
+            now,
+        })
+        .await
+        .unwrap();
+
+    let ship_svc = ShippingQuoteService::new(
+        PgShippingRepository::new(pool.clone()),
+        SharedShippingProvider::new(StubShippingProvider),
+        "30140071",
+        "MG",
+    );
+    let cq = ship_svc
+        .create_checkout_quote(cust_id, addr_id, "2", None, now)
+        .await
+        .expect("checkout quote must succeed with empty shipping_eligibility_rules");
+
+    // 1. Guardrail violation (max_transit_days = 2 vs quote delivery_days = 3) rejects confirmation
+    let strict_repo = PgConfirmCheckoutRepository::new(pool.clone()).with_shipping_policy(
+        ibaretama::shipping::domain::eligibility::ShippingPolicy {
+            allowed_service_codes: vec![],
+            blocked_service_codes: vec![],
+            max_transit_days: Some(2),
+        },
+    );
+    let strict_svc = ConfirmCheckoutService::new(
+        strict_repo,
+        SharedCheckoutPaymentStarter::new(ControllablePaymentStarter {
+            fail_provider: Arc::new(AtomicBool::new(false)),
+        }),
+    );
+    let blocked = strict_svc
+        .confirm(ConfirmCheckoutCommand {
+            customer_id: cust_id,
+            checkout_quote_id: cq.id,
+            quote_hash: cq.quote_hash.clone(),
+            terms_version: "2026-v1".into(),
+            terms_accepted: true,
+            bare_root_acknowledged: true,
+            idempotency_key: "idem-open-br-blocked-1".into(),
+            request_id: None,
+            now,
+        })
+        .await;
+    assert!(matches!(blocked, Err(CheckoutError::Conflict(_))));
+
+    // 2. Default open policy confirms checkout without requiring rows in shipping_eligibility_rules
+    let open_svc = ConfirmCheckoutService::new(
+        PgConfirmCheckoutRepository::new(pool),
+        SharedCheckoutPaymentStarter::new(ControllablePaymentStarter {
+            fail_provider: Arc::new(AtomicBool::new(false)),
+        }),
+    );
+    let confirmed = open_svc
+        .confirm(ConfirmCheckoutCommand {
+            customer_id: cust_id,
+            checkout_quote_id: cq.id,
+            quote_hash: cq.quote_hash,
+            terms_version: "2026-v1".into(),
+            terms_accepted: true,
+            bare_root_acknowledged: true,
+            idempotency_key: "idem-open-br-ok-1".into(),
+            request_id: None,
+            now,
+        })
+        .await
+        .expect("confirm_checkout must succeed in nationwide open mode");
+    assert!(matches!(
+        confirmed,
+        ConfirmCheckoutResult::Confirmed {
+            replayed: false,
+            ..
+        }
+    ));
+}

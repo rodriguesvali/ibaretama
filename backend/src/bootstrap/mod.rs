@@ -392,7 +392,8 @@ pub fn build_router_with_runtime_deps(
         config.cookie_secure,
     )
     .with_confirm_checkout(
-        PgConfirmCheckoutRepository::new(db.clone()),
+        PgConfirmCheckoutRepository::new(db.clone())
+            .with_shipping_policy(shipping_config.policy.clone()),
         SharedCheckoutPaymentStarter::new(payment_service.clone()),
     );
     let shipping_state = ShippingHttpState::new(
@@ -403,6 +404,8 @@ pub fn build_router_with_runtime_deps(
         shipping_config.origin_state.clone(),
         config.allowed_origins.clone(),
     )
+    .with_policy(shipping_config.policy.clone())
+    .with_public_base_url(config.public_base_url.clone())
     .with_melhor_envio_oauth(melhor_envio_oauth.clone());
     let identity_state = IdentityHttpState::new(
         identity_repo.clone(),

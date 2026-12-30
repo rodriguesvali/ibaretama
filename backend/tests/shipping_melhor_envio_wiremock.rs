@@ -569,3 +569,137 @@ async fn live_melhor_envio_sandbox_calculate_smoke_test() {
         "expected at least one shipping option from Melhor Envio sandbox"
     );
 }
+
+#[sqlx::test(migrator = "ibaretama::bootstrap::MIGRATOR")]
+async fn nationwide_open_mode_quotes_brazil_without_eligibility_rules_and_omits_services(
+    pool: PgPool,
+) {
+    let mock_server = MockServer::start().await;
+
+    // Zero rows in shipping_eligibility_rules (default clean DB): must quote nationwide!
+    let active_rules: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shipping_eligibility_rules")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(active_rules, 0);
+
+    Mock::given(method("POST"))
+        .and(path("/api/v2/me/shipment/calculate"))
+        .and(body_partial_json(json!({
+            "from": { "postal_code": "30140071" },
+            "to": { "postal_code": "38950000" }
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {
+                "id": 1,
+                "name": "PAC",
+                "price": "22.50",
+                "custom_price": "22.50",
+                "delivery_time": 6,
+                "company": { "id": 1, "name": "Correios" }
+            },
+            {
+                "id": 2,
+                "name": "SEDEX",
+                "price": "34.90",
+                "custom_price": "34.90",
+                "delivery_time": 2,
+                "company": { "id": 1, "name": "Correios" }
+            },
+            {
+                "id": 31,
+                "name": "Standard",
+                "price": "19.90",
+                "delivery_time": 12,
+                "company": { "id": 9, "name": "J&T Express" }
+            }
+        ])))
+        .mount(&mock_server)
+        .await;
+
+    let inv_svc = InventoryService::new(PgInventoryRepository::new(pool.clone()));
+    let cart_svc = CartService::new(PgCartRepository::new(pool.clone()));
+    let staff = Uuid::new_v4();
+    let (customer_id, address_id) = seed_customer_with_address(&pool, "38950000", "MG").await;
+    let prod = seed_product_with_dims(
+        &pool,
+        "ME-OPEN-BR-1",
+        "STANDARD",
+        Decimal::new(3500, 2),
+        Some(150),
+    )
+    .await;
+    inv_svc
+        .register_initial_entry(prod, 5, staff, "Inicial", None)
+        .await
+        .unwrap();
+
+    let now = Utc::now();
+    let owner = CartOwner::Customer(customer_id);
+    cart_svc
+        .add_item(AddCartItemCommand {
+            owner: owner.clone(),
+            product_id: prod,
+            quantity: 1,
+            origin_stand_id: None,
+            expected_version: None,
+            now,
+        })
+        .await
+        .unwrap();
+
+    let adapter = MelhorEnvioShippingAdapter::new(
+        mock_server.uri(),
+        "me-token-open-br",
+        "Ibaretama (dev@ibaretama.example)",
+    )
+    .unwrap();
+    let ship_svc = ShippingQuoteService::new(
+        PgShippingRepository::new(pool),
+        SharedShippingProvider::new(adapter),
+        "30140071",
+        "MG",
+    );
+
+    // 1. Quotes 38950-000 (Ibia - MG) even with empty shipping_eligibility_rules
+    let quote = ship_svc
+        .quote_cart_by_postal_code(&owner, "38950-000", None, now)
+        .await
+        .expect("nationwide open mode must quote valid Brazilian CEP without DB rules");
+
+    assert_eq!(quote.options.len(), 3);
+    assert_eq!(quote.options[0].service_code, "31");
+    assert_eq!(quote.options[1].service_code, "1");
+    assert_eq!(quote.options[2].service_code, "2");
+    assert!(quote.options[0].bare_root_notice.contains("raiz nua"));
+
+    // Verify outbound request omitted the optional `services` key so Melhor Envio quotes all active services
+    let received = mock_server.received_requests().await.unwrap();
+    assert_eq!(received.len(), 1);
+    let sent_body: serde_json::Value = serde_json::from_slice(&received[0].body).unwrap();
+    assert!(
+        sent_body.get("services").is_none(),
+        "expected `services` field to be omitted when no service allowlist is configured, got: {sent_body}"
+    );
+
+    // 2. Definitive checkout quote also succeeds without eligibility rows
+    let cq = ship_svc
+        .create_checkout_quote(customer_id, address_id, "2", Some(quote.id), now)
+        .await
+        .expect("checkout quote must succeed in nationwide open mode");
+    assert_eq!(cq.shipping_amount, Decimal::new(3490, 2));
+
+    // 3. With lightweight guardrails (block service 31 + max 5 transit days), only SEDEX (2 days) remains
+    let guarded_svc =
+        ship_svc.with_policy(ibaretama::shipping::domain::eligibility::ShippingPolicy {
+            allowed_service_codes: vec![],
+            blocked_service_codes: vec!["31".into()],
+            max_transit_days: Some(5),
+        });
+    let guarded_quote = guarded_svc
+        .quote_cart_by_postal_code(&owner, "38950-000", None, now)
+        .await
+        .expect("guarded nationwide quote must succeed");
+    assert_eq!(guarded_quote.options.len(), 1);
+    assert_eq!(guarded_quote.options[0].service_code, "2");
+}

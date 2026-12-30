@@ -260,8 +260,12 @@ impl MelhorEnvioShippingAdapter {
                     .load_oauth_token(MELHOR_ENVIO_PROVIDER_CODE)
                     .await?
                     .ok_or_else(|| {
+                        tracing::warn!(
+                            provider = MELHOR_ENVIO_PROVIDER_CODE,
+                            "Melhor Envio OAuth 2.0 account has not been authorized by an ADMIN yet"
+                        );
                         ShippingError::ProviderUnavailable(
-                            "Conta Melhor Envio ainda nao autorizada via OAuth 2.0 pelo administrador."
+                            "Servico de cotacao de frete temporariamente indisponivel. Tente novamente em instantes."
                                 .into(),
                         )
                     })?;
@@ -514,9 +518,8 @@ impl ShippingProvider for MelhorEnvioShippingAdapter {
         req: &ShippingQuoteProviderRequest,
     ) -> Result<Vec<RawShippingOption>, ShippingError> {
         let endpoint = format!("{}/api/v2/me/shipment/calculate", self.base_url);
-        let services_csv = req.service_codes.join(",");
 
-        let payload = json!({
+        let mut payload = json!({
             "from": { "postal_code": req.origin_postal_code },
             "to": { "postal_code": req.destination_postal_code },
             "volumes": [
@@ -531,9 +534,16 @@ impl ShippingProvider for MelhorEnvioShippingAdapter {
                 "receipt": false,
                 "own_hand": false,
                 "insurance_value": decimal_to_json_number(req.declared_value)
-            },
-            "services": services_csv
+            }
         });
+        if !req.service_codes.is_empty()
+            && let Some(obj) = payload.as_object_mut()
+        {
+            obj.insert(
+                "services".to_string(),
+                Value::String(req.service_codes.join(",")),
+            );
+        }
 
         let now = Utc::now();
         let bearer = self.resolve_bearer_token(now).await?;

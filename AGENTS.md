@@ -14,7 +14,7 @@ Antes de alterar o projeto, leia README.md, docs/PRODUCT.md, docs/ARCHITECTURE.m
 - Valide autorização no servidor, integridade monetária, concorrência de estoque, idempotência e tratamento de falhas.
 - Execute os testes disponíveis e informe resultados e limitações; não declare homologação sem evidência.
 - Não inicie funcionalidades ainda indefinidas sem esclarecer os critérios de aceitação.
-- Fases 1–7 aprovadas integralmente em 19/12/2026 (relatório v0.1). Seguir COM-01–10, LOG-01–10, UX-01–06, DAT-01–08 e FIN-01–05 nos documentos normativos. Parâmetros sujeitos à homologação não são garantias de provedores; não iniciar produção sem gates FIN-04. IA (DOM-11) fora do MVP. Expedição exclusivamente em raiz nua, bloquear rotas/modalidades/documentação não homologadas.
+- Fases 1–7 aprovadas integralmente em 19/12/2026 (relatório v0.1). Seguir COM-01–10, LOG-01–10, UX-01–06, DAT-01–08 e FIN-01–05 nos documentos normativos. Parâmetros sujeitos à homologação não são garantias de provedores; não iniciar produção sem gates FIN-04. IA (DOM-11) fora do MVP. Expedição exclusivamente em raiz nua; território nacional liberado por padrão (decisão de 30/12/2026) com salvaguardas leves opcionais (`ShippingPolicy` / regras explícitas opcionais), mantendo bloqueio para envio internacional e documentação obrigatória na expedição.
 - Use o JEV sempre que precisar fazer uma tomada de decisão.
 - Use o Context7 como fonte preferencial para acesso à documentação atualizada alinhada às versões utilizadas na stack.
 - Use as skills `graphify` e `using-agent-skills` em toda análise para planejar uma implementação.

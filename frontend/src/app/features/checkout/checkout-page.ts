@@ -246,10 +246,10 @@ const CURRENT_TERMS_VERSION = '2026-v1';
               }
             </section>
 
-            <!-- Passo 2: Modalidade de frete homologada -->
+            <!-- Passo 2: Modalidade de frete -->
             <section class="rounded-lg border border-black/10 bg-white p-4 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-base font-semibold m-0">2. Frete homologado (raiz nua)</h2>
+                <h2 class="text-base font-semibold m-0">2. Opções de frete (raiz nua)</h2>
                 @if (selectedAddress(); as addr) {
                   <button
                     mat-stroked-button
@@ -264,11 +264,11 @@ const CURRENT_TERMS_VERSION = '2026-v1';
 
               @if (!selectedAddress()) {
                 <p class="text-xs text-neutral-600 m-0">
-                  Selecione ou cadastre um endereço para visualizar as modalidades elegíveis.
+                  Selecione ou cadastre um endereço para visualizar as opções de frete.
                 </p>
               } @else if (quotingShipping()) {
                 <p role="status" class="text-xs text-neutral-600 m-0">
-                  Consultando opções homologadas para envio em raiz nua...
+                  Consultando opções de frete para envio em raiz nua...
                 </p>
               } @else if (shippingError()) {
                 <div role="alert" class="rounded border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
