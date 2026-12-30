@@ -29,7 +29,6 @@ pub struct PaymentService {
     repository: PgPaymentRepository,
     provider: SharedPaymentProvider,
     public_base_url: String,
-    notification_url: Option<String>,
     webhook_secret: Option<String>,
 }
 
@@ -38,14 +37,12 @@ impl PaymentService {
         repository: PgPaymentRepository,
         provider: SharedPaymentProvider,
         public_base_url: impl Into<String>,
-        notification_url: Option<String>,
         webhook_secret: Option<String>,
     ) -> Self {
         Self {
             repository,
             provider,
             public_base_url: public_base_url.into(),
-            notification_url,
             webhook_secret,
         }
     }
@@ -137,7 +134,6 @@ impl PaymentService {
             total_amount: ctx.total_amount,
             expires_at: ctx.reservation_expires_at,
             return_base_url: self.public_base_url.clone(),
-            notification_url: self.notification_url.clone(),
         };
 
         if !self

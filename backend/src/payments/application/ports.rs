@@ -57,7 +57,6 @@ pub struct CreateCheckoutSessionRequest {
     pub total_amount: Decimal,
     pub expires_at: DateTime<Utc>,
     pub return_base_url: String,
-    pub notification_url: Option<String>,
 }
 
 #[derive(Debug, Clone)]

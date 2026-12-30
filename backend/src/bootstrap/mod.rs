@@ -219,7 +219,6 @@ pub fn build_payment_service(
             .with_expected_collector_id(payment_config.mercado_pago.collector_id.clone()),
         provider,
         config.public_base_url.clone(),
-        payment_config.mercado_pago.notification_url.clone(),
         payment_config.mercado_pago.webhook_secret.clone(),
     )
 }

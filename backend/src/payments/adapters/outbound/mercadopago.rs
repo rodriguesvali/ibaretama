@@ -337,13 +337,6 @@ impl MercadoPagoPaymentAdapter {
         if let Some(email) = req.payer_email.as_deref().filter(|s| !s.trim().is_empty()) {
             payload["payer"] = json!({ "email": email.trim() });
         }
-        if let Some(notif) = req
-            .notification_url
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-        {
-            payload["notification_url"] = json!(notif.trim());
-        }
 
         let response = self
             .client

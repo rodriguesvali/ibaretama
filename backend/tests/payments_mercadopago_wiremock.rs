@@ -337,7 +337,6 @@ async fn mercadopago_webhook_security_happy_path_duplicate_and_second_payment_ex
         PgPaymentRepository::new(pool.clone()),
         SharedPaymentProvider::new(adapter),
         "http://localhost:4200",
-        Some("https://ibaretama.example/api/v1/webhooks/mercado-pago".into()),
         Some(WEBHOOK_SECRET.into()),
     );
 
@@ -566,7 +565,6 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
         PgPaymentRepository::new(pool.clone()),
         SharedPaymentProvider::new(adapter),
         "http://localhost:4200",
-        Some("https://ibaretama.example/api/v1/webhooks/mercado-pago".into()),
         Some(WEBHOOK_SECRET.into()),
     );
 
@@ -664,15 +662,16 @@ async fn mercadopago_mismatch_timeout_retry_recovery_late_payment_and_worker_inb
         app.clone().oneshot(retry_request()).await.unwrap().status(),
         StatusCode::SERVICE_UNAVAILABLE
     );
+    let requests = mock_server.received_requests().await.unwrap();
+    let mut preferences = requests
+        .iter()
+        .filter(|req| req.url.path() == "/checkout/preferences");
+    let payload = preferences.next().unwrap().body_json::<Value>().unwrap();
+    assert!(preferences.next().is_none());
+    assert!(payload.get("notification_url").is_none());
     assert_eq!(
-        mock_server
-            .received_requests()
-            .await
-            .unwrap()
-            .iter()
-            .filter(|req| req.url.path() == "/checkout/preferences")
-            .count(),
-        1
+        payload["back_urls"]["success"],
+        format!("http://localhost:4200/checkout/retorno?order_id={order_a}&status=success")
     );
 
     Mock::given(method("GET"))
@@ -863,7 +862,6 @@ async fn closed_orders_session_releases_stock_and_late_approval_is_recorded_once
         PgPaymentRepository::new(pool.clone()),
         SharedPaymentProvider::new(adapter),
         "http://localhost:4200",
-        None,
         Some(WEBHOOK_SECRET.into()),
     );
     let app = build_router_with_all(
@@ -1069,7 +1067,6 @@ async fn orders_api_schema_cancel_and_collector_id_validation_wiremock(pool: PgP
             .with_expected_collector_id(Some("3972722994".to_string())),
         SharedPaymentProvider::new(adapter.clone()),
         "http://localhost:4200",
-        None,
         Some(WEBHOOK_SECRET.to_string()),
     );
     let app = build_router_with_all(
@@ -1197,7 +1194,6 @@ async fn live_mercadopago_sandbox_orders_vs_preferences_poc() {
         total_amount: Decimal::new(6990, 2),
         expires_at: Utc::now() + Duration::minutes(30),
         return_base_url: "https://ibaretama.example".into(),
-        notification_url: None,
     };
 
     let pref_adapter = MercadoPagoPaymentAdapter::new(

@@ -284,7 +284,6 @@ async fn com09_cancellations_admin_only_refunds_reconciliation_returns_and_concu
             collector_id: None,
             mode: MercadoPagoMode::Orders,
             use_sandbox_init_point: true,
-            notification_url: None,
         },
     };
     let payment_service = build_payment_service(
@@ -828,7 +827,6 @@ async fn orders_api_refund_and_reconciliation_wiremock(pool: PgPool) {
             collector_id: Some("3972722994".into()),
             mode: MercadoPagoMode::Orders,
             use_sandbox_init_point: true,
-            notification_url: None,
         },
     };
     let payment_service = build_payment_service(

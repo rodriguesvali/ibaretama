@@ -159,7 +159,6 @@ pub struct MercadoPagoConfig {
     pub webhook_secret: Option<String>,
     pub collector_id: Option<String>,
     pub mode: crate::payments::domain::MercadoPagoMode,
-    pub notification_url: Option<String>,
     pub use_sandbox_init_point: bool,
 }
 
@@ -179,7 +178,6 @@ impl Default for PaymentConfig {
                 webhook_secret: None,
                 collector_id: None,
                 mode: crate::payments::domain::MercadoPagoMode::Orders,
-                notification_url: None,
                 use_sandbox_init_point: true,
             },
         }
@@ -224,9 +222,6 @@ impl PaymentConfig {
         let collector_id = lookup("MERCADOPAGO_COLLECTOR_ID")
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
-        let notification_url = lookup("MERCADOPAGO_NOTIFICATION_URL")
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty());
 
         let use_sandbox_init_point = match lookup("MERCADOPAGO_USE_SANDBOX_INIT_POINT") {
             Some(raw) if !raw.trim().is_empty() => {
@@ -242,7 +237,6 @@ impl PaymentConfig {
                 webhook_secret,
                 collector_id,
                 mode,
-                notification_url,
                 use_sandbox_init_point,
             },
         })
