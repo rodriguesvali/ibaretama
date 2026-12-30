@@ -35,6 +35,20 @@ async fn initial_entry_records_balance_movement_and_audit_and_enforces_rules(poo
     let uniq_id = seed_product(&pool, "UNQ-01", "UNIQUE", "ACTIVE").await;
     let kit_id = seed_product(&pool, "KIT-01", "KIT", "ACTIVE").await;
 
+    // 0. Before INITIAL_ENTRY, single-SKU products have stock_balance = None (no inventory row yet)
+    let before_map = service
+        .list_availabilities(&[std_id, uniq_id, kit_id])
+        .await
+        .expect("availability batch query before initial entry");
+    assert_eq!(before_map[&std_id].stock_balance, None);
+    assert_eq!(before_map[&std_id].available_qty, 0);
+    assert_eq!(
+        before_map[&std_id].public_availability,
+        PublicAvailability::OutOfStock
+    );
+    assert_eq!(before_map[&uniq_id].stock_balance, None);
+    assert_eq!(before_map[&kit_id].stock_balance, None);
+
     // 1. KIT cannot hold own inventory
     let kit_err = service
         .register_initial_entry(kit_id, 2, actor_id, "Entrada kit", None)

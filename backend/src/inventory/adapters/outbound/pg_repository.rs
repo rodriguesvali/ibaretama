@@ -1190,6 +1190,7 @@ impl InventoryRepository for PgInventoryRepository {
 
         let product_rows = sqlx::query(
             "SELECT p.id, p.modality::text AS modality, p.status::text AS status,
+                    (i.product_id IS NOT NULL) AS has_inventory,
                     COALESCE(i.physical_qty, 0) AS physical_qty,
                     COALESCE(i.reserved_qty, 0) AS reserved_qty,
                     COALESCE(i.sold_qty, 0) AS sold_qty
@@ -1227,14 +1228,19 @@ impl InventoryRepository for PgInventoryRepository {
                 continue;
             }
 
-            let balance = StockBalance::new(
-                row.try_get("physical_qty").map_err(db_err)?,
-                row.try_get("reserved_qty").map_err(db_err)?,
-                row.try_get("sold_qty").map_err(db_err)?,
-            )?;
+            let has_inventory: bool = row.try_get("has_inventory").map_err(db_err)?;
+            let stock_balance = if has_inventory {
+                Some(StockBalance::new(
+                    row.try_get("physical_qty").map_err(db_err)?,
+                    row.try_get("reserved_qty").map_err(db_err)?,
+                    row.try_get("sold_qty").map_err(db_err)?,
+                )?)
+            } else {
+                None
+            };
 
             let available_qty = if status == "ACTIVE" {
-                balance.available()
+                stock_balance.map_or(0, StockBalance::available)
             } else {
                 0
             };
@@ -1248,7 +1254,7 @@ impl InventoryRepository for PgInventoryRepository {
                         available_qty,
                         modality == "UNIQUE",
                     ),
-                    stock_balance: Some(balance),
+                    stock_balance,
                 },
             );
         }

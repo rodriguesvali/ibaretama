@@ -252,6 +252,10 @@ async fn admin_catalog_enforces_rbac_and_withholds_cost_price_from_manager(pool:
     let prod_id = adm_prod["id"].as_str().unwrap();
     assert_eq!(adm_prod["price_regular"], "89.90");
     assert_eq!(adm_prod["cost_price"], "18.50");
+    assert!(
+        adm_prod["stock_balance"].is_null(),
+        "new product before INITIAL_ENTRY must have null stock_balance: {adm_prod}"
+    );
 
     // 4. MANAGER reads the same product -> cost_price MUST BE ABSENT (ADR-006 / LOG-09)
     let mgr_get = app
@@ -271,6 +275,10 @@ async fn admin_catalog_enforces_rbac_and_withholds_cost_price_from_manager(pool:
     assert!(
         mgr_prod.get("cost_price").is_none(),
         "MANAGER must never see cost_price: {mgr_prod}"
+    );
+    assert!(
+        mgr_prod["stock_balance"].is_null(),
+        "product before INITIAL_ENTRY must have null stock_balance: {mgr_prod}"
     );
 
     // 5. MANAGER attempting to PATCH cost_price gets 403 Forbidden
@@ -342,5 +350,8 @@ async fn admin_catalog_enforces_rbac_and_withholds_cost_price_from_manager(pool:
         serde_json::from_slice(&act_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(act_json["status"], "ACTIVE");
     assert_eq!(act_json["available_qty"], 1);
+    assert_eq!(act_json["stock_balance"]["physical"], 1);
+    assert_eq!(act_json["stock_balance"]["reserved"], 0);
+    assert_eq!(act_json["stock_balance"]["sold"], 0);
     assert!(act_json.get("cost_price").is_none());
 }
