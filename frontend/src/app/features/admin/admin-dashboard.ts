@@ -3,10 +3,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { MelhorEnvioOAuthCard } from './shipping/melhor-envio-oauth-card';
 
 @Component({
   selector: 'app-admin-dashboard',
-  imports: [RouterLink, MatButtonModule],
+  imports: [RouterLink, MatButtonModule, MelhorEnvioOAuthCard],
   template: `
     <section class="space-y-6">
       <!-- Warm botanical welcome header -->
@@ -135,6 +136,8 @@ import { AuthService } from '../../core/auth/auth.service';
               </a>
             </div>
           </article>
+
+          <app-melhor-envio-oauth-card />
         }
 
         <article class="iba-card iba-card-interactive p-5 flex flex-col justify-between gap-4">
